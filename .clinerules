@@ -1,0 +1,39 @@
+# QuestTube
+
+Seated Meta Quest 3 theater. Meta Spatial SDK 0.15.0, Kotlin, one `AppSystemActivity`. Flat YouTube in a WebView via the IFrame Player API. The viewer has YouTube Premium, so a normal embed and the WebView cookie jar are the plan. Do not add a 3D, VR180, or ExoPlayer path for this flat player.
+
+## Versions
+
+Keep `gradle/libs.versions.toml` aligned: Spatial SDK, `com.meta.spatial.plugin`, and every `com.meta.spatial` artifact share `spatialsdk`. Current toolchain matches Meta's samples: AGP 8.11.1, Gradle 9.4.1, Kotlin 2.1.0, JDK 17, compileSdk 34, Horizon OS SDK 69.
+
+## Where things live
+
+- `QuestTubeActivity` — features, panel registration, scene, locomotion removal.
+- `youtube/YouTubeWebViewSetup.kt` — WebView flags and cookie acceptance.
+- `youtube/YouTubePlayerBridge.kt` — `seekTo` / `playVideo` / `pauseVideo` via `evaluateJavascript` into `window.QuestTube`.
+- `assets/youtube/player.html` — loads `https://www.youtube.com/iframe_api`. `YT.Player` is not constructed yet.
+- `input/ThumbstickScrubSystem.kt` — digital stick directions. The activity callback does not seek yet.
+- `screen/ScreenPlacement.kt` — distance along +Z and a Scale write.
+
+## Spatial rules for this app
+
+- Floor origin, `ReferenceSpace.LOCAL_FLOOR`. +Z is in front of the user. The panel needs yaw 180 so it faces them. Closer means a smaller Z. Follow `ScreenPlacement.facingUser`.
+- Resize and move in the headset go through `IsdkPanelResize` (Relayout, preserve aspect) and `IsdkGrabbable`. `setUniformScale` stacks with relayout dimensions. Do not bind both size paths at once.
+- `VRFeature` is registered and `LocomotionSystem` is unregistered so thumbsticks stay free for scrubbing.
+- `Controller` in 0.15 has `isDown` / `isPressed` / `isReleased` and `ButtonBits` cardinals (`ButtonThumbL*`, `ButtonThumbR*`). There is no analog `getThumbstick` on `Controller`. Keep scrub on those bits unless a newer SDK reference shows an analog API.
+- The scrub callback runs every frame the stick is held. Integrate with frame time before calling `seekTo`. A first rate to try is about 8 seconds of media per second of hold.
+
+## Playback, when it is implemented
+
+- Construct `YT.Player` in `onYouTubeIframeAPIReady` inside `player.html`. Keep the Kotlin bridge calling `window.QuestTube.seekTo/playVideo/pauseVideo`.
+- Load the HTML with `loadDataWithBaseURL("https://www.youtube.com", ...)`. A `file://` origin breaks the IFrame API.
+- Sign-in has to happen in this same WebView so Premium cookies apply to the embed. `CookieManager` already accepts first- and third-party cookies.
+- Stay on a quad UI panel with layer rendering (the `UIPanelSettings` default). `VideoSurfacePanelRegistration` is for ExoPlayer surfaces, not the IFrame player.
+
+## Scene export
+
+The screen is spawned with `Entity.createPanelEntity`. Do not add a `scenes { exportItems }` block until `app/scenes/Main.metaspatial` exists. That task shells out to the Spatial Editor CLI and fails the build when the CLI is missing. A scene that also places `@id/youtube_screen` plus the code spawn would show two screens.
+
+## Build
+
+Debug-only features: `CastInputForwardFeature`, `HotReloadFeature`, `DataModelInspectorFeature`. Leave them inside `BuildConfig.DEBUG`.

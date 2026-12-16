@@ -1,0 +1,25 @@
+# Android / Gradle / Kotlin
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+**/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.hprof
+output-metadata.json
+
+# Meta Spatial Editor machine-local scene settings
+*.localsettings
+app/scenes/**/Main.localsettings
+
+# Keystores
+*.jks
+*.keystore
