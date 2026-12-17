@@ -4,13 +4,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Phase:** 0. Agent checks passed. Waiting on the headset checklist below.
-- **Next task:** your Phase 0 headset check. After that, P1-1. The branch is `phase-0`. It is not merged.
-- **Blocked on:** nothing. The Quest 3 proximity sensor is overridden, so the display stays awake with the headset on the desk.
+- **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
+- **Next task:** P1-1, once the test account is seeded. `phase-0` is merged into local `main`. It has not been pushed.
+- **Blocked on:** the test account, below. The Quest 3 proximity sensor is still overridden, so the display stays awake with the headset on the desk.
 
 ## Waiting on you
 
-- Phase 0 headset check. Put the headset on with QuestTube running: you are standing in a dark space with a floor, and a blank screen sits in front of you at a comfortable height. Looking around is smooth.
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Choose the secondary Google account for Phases 1 to 7, the test account. Before Phase 1, seed it and give its channel handle (list at the top of Phase 1 in `04-roadmap.md`).
@@ -19,6 +18,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 0 headset check
+
+- You confirmed the room: dark space, floor, blank screen at a comfortable height, looking around is smooth.
+- `phase-0` merged into local `main` after that. Not pushed. Phase 1 has not started.
 
 ### 2026-12-17 — P0-7 README and SETUP
 
