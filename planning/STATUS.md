@@ -7,7 +7,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 started on 17 Dec 2026. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P2-2, codec capability probe.
+- **Next task:** P2-3, resolver to format selection to DASH source, playing the test list.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -18,6 +18,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P2-2 Codec capability probe
+
+- `:app` now uses `:youtube` (Android VR resolver). `playback/CodecProbe` finds the hardware decoders for AV1, VP9 and H.264, logs their limits at startup, and answers `accepts(codec, width, height, fps)`. Debug command `probe [ID…]` resolves the test list (`playback/TestVideos`) and logs a verdict per video format.
+- Check:
+  - The log lists `c2.qti.av1.decoder`, `c2.qti.vp9.decoder` and `c2.qti.avc.decoder` with their limits.
+  - Every test-list format is accepted, up to 8K60 AV1, 360 at 7680×4320 and VR180 at 7680×4096p60.
+- Finding: a fresh install's first Android VR request is refused with a bot check. The next one passes, because the refusal hands out a visitor ID. P2-3 keeps the visitor ID across launches, and keeps that first refusal from marking Android VR as blocked. Details in `planning/spikes/P2-playback.md`.
 
 ### 2026-12-17 — P2-1 Direct-to-surface video panel
 

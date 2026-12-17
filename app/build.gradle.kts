@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.androidx.ui)
     implementation(libs.androidx.material3)
 
+    implementation(project(":youtube"))
     implementation(libs.media3.exoplayer)
 
     implementation(libs.meta.spatial.sdk.base)

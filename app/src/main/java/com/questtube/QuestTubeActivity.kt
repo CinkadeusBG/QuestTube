@@ -25,7 +25,18 @@ import com.meta.spatial.toolkit.createPanelEntity
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
 import com.questtube.input.DebugCommands
+import com.questtube.playback.CodecProbe
 import com.questtube.playback.PlaybackController
+import com.questtube.playback.TestVideos
+import com.questtube.youtube.innertube.InnerTube
+import com.questtube.youtube.streams.AndroidVrResolver
+import com.questtube.youtube.streams.StreamException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.questtube.scene.spawnFloor
 import com.questtube.screen.ScreenPlacement
 import com.questtube.ui.PlaceholderScreen
@@ -37,6 +48,8 @@ import com.questtube.ui.PlaceholderScreen
 class QuestTubeActivity : AppSystemActivity() {
     private var sceneConfigured = false
     private val playback by lazy { PlaybackController(this) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val innerTube by lazy { InnerTube() }
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
@@ -63,6 +76,7 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         playback.release()
         super.onDestroy()
     }
@@ -86,6 +100,7 @@ class QuestTubeActivity : AppSystemActivity() {
             systemManager.unregisterSystem<LocomotionSystem>()
         }
 
+        CodecProbe.logDecoders()
         spawnFloor()
         // The screen is the video panel for now. The placeholder UI panel returns in Phase 3,
         // in front of the video by zIndex.
@@ -121,7 +136,42 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun debugCommand(command: String): String? = when (command) {
         "stats" -> playback.sessionLine()
-        else -> null
+        "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
+        else -> if (command.startsWith("probe ")) {
+            val ids = command.removePrefix("probe ").split(' ').filter { it.length == 11 }
+            probeTestList(ids.map { it to it })
+            "probe started"
+        } else null
+    }
+
+    /**
+     * P2-2: resolves each test video once with Android VR, one after another with a pause between, and
+     * logs whether the hardware decoder accepts each video format's exact size and frame rate.
+     */
+    private fun probeTestList(videos: List<Pair<String, String>>) = scope.launch(Dispatchers.IO) {
+        val tag = QuestLog.tag("Codec")
+        val resolver = AndroidVrResolver(innerTube)
+        for ((id, label) in videos) {
+            try {
+                val streams = resolver.resolve(id)
+                val formats = streams.video.distinctBy { listOf(it.codec, it.width, it.height, it.fps, it.isHdr) }
+                if (formats.isEmpty()) Log.i(tag, "probe $label: no adaptive video formats (live uses its manifest)")
+                for (f in formats.sortedWith(compareBy({ it.codec }, { it.height }, { it.fps }))) {
+                    val codec = f.codec ?: continue
+                    val fps = (f.fps ?: 30).toDouble()
+                    val ok = CodecProbe.accepts(codec, f.width ?: 0, f.height ?: 0, fps)
+                    Log.i(
+                        tag,
+                        "probe $label: $codec ${f.width}x${f.height}@${f.fps}${if (f.isHdr) " HDR" else ""} " +
+                            "${if (ok) "accepted" else "REFUSED"} by ${CodecProbe.decoderFor(codec)?.name ?: "no hardware decoder"}",
+                    )
+                }
+            } catch (e: StreamException) {
+                Log.i(tag, "probe $label: ${e.failure}")
+            }
+            delay(2000)
+        }
+        Log.i(tag, "probe done")
     }
 
     private fun screenRegistration(): ComposeViewPanelRegistration {
