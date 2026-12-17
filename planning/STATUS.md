@@ -5,21 +5,24 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1, all agent checks pass (P1-1 to P1-10), on branch `phase-1`. Waiting on your Phase 1 items below. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** Phase 2 (playback spike), once you have done the Phase 1 items under "Waiting on you".
+- **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
+- **Phase:** 2 started on 17 Dec 2026. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
+- **Next task:** P2-1, Media3 into a direct-to-surface video panel.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- P1-3: check that `playlist PLbygaAp1O5sE` (your "test23") lists its three videos in the order your phone shows. The first one printed matches the playlist's cover picture.
-
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
-- Confirm the test video list (`test-videos.md`). P1-6 swapped in new 8K, stereo 360 and 1080p picks.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 1 closed
+
+- You accepted the test video list ("fine, continue on"). The P1-3 playlist-order check was left unchecked by you. The bench's order matched the playlist's cover picture.
+- Phase 2 starts.
 
 ### 2026-12-17 — D2 checked on the test account
 
