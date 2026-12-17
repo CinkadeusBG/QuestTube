@@ -5,12 +5,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-5 done. P1-1 is on local `main`; P1-2 to P1-5 are committed on `phase-1`. Nothing is pushed.
-- **Next task:** P1-6, the stream resolver spike. It needs the rest of `test-videos.md` filled in first.
-- **Heads-up for P1-6:** yt-dlp now reports the Android VR client gets every format refused (403) since 17 Aug 2026 without a proof-of-origin token. That is the planned first resolver. P1-6 measures it; if it holds, D1's default is overturned and the agent stops and asks (`06-research.md`).
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-5 done. P1-6 is part done and **stopped for a decision** (D1, below). Nothing is pushed.
+- **Next task:** P1-6, finish once D1 is answered: the signed-in TV resolver on the age-restricted and made-for-kids videos, plus replacement picks for the 8K and stereo 360 rows.
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
+
+- **D1, resolver order.** The P1-6 results are in `planning/spikes/P1-youtube-access.md`. Android VR has everything except speed: 8K, AV1, projection, one request, no solving, and yt-dlp's 403 warning did not reproduce. But its URLs are paced to about playback speed at 4K60 and 8K, 25 to 40 Mbit/s against an 81 Mbit/s line. NewPipe's URLs run at full line speed, but it stops at 2160p, often offers no AV1, gives no projection, and takes about 4 requests a video. The default says Android VR first. Choose how to proceed.
 
 - P1-3: check that `playlist PLbygaAp1O5sE` (your "test23") lists its three videos in the order your phone shows. The first one printed matches the playlist's cover picture.
 
@@ -21,6 +22,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-6 Stream resolvers, part one (stopped for D1)
+
+- `:youtube` has `StreamResolver`, `AndroidVrResolver` (one signed-out `player` call, request body per yt-dlp) and `NewPipeResolver` (NewPipeExtractor v0.27.1 from JitPack, its HTTP made serial with no retries). Bench command `resolve ID… [--resolver …] [--download] [--chunk-mb N] [--formats]`. JitPack is limited to the two NewPipe group names.
+- The test list was filled by search on 17 Dec 2026, at your word. The results table, download speeds, findings and suggested swaps are in `planning/spikes/P1-youtube-access.md`.
+- In short: both resolvers play everything except the age-restricted and made-for-kids videos. Android VR alone reaches 8K, AV1 and projection, with direct URLs and no solving. Its downloads are paced to about playback speed. NewPipe's run at line speed, but it tops out at 2160p.
 
 ### 2026-12-17 — P1-5 Channel page and search
 
