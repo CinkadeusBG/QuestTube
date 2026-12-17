@@ -83,6 +83,7 @@ object PlayerResponseParser {
             contentLength = f.str("contentLength")?.toLongOrNull(),
             url = url,
             needsSignatureSolving = url == null && cipher != null,
+            signatureCipher = if (url == null) cipher else null,
             hasNParameter = (url ?: cipher)?.let { Regex("""[?&]n=""").containsMatchIn(java.net.URLDecoder.decode(it, Charsets.UTF_8)) } == true,
             projection = f.str("projectionType"),
             stereoLayout = f.str("stereoLayout"),

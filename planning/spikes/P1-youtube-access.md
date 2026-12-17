@@ -23,11 +23,14 @@ The PC's line speed, measured with a plain 25 MB download from Cloudflare's spee
 | `L_LUpnjgPso` | Over 3 hours | 1080p25, 36 085 s | 1080p25 |
 | `tR8ZtyhSDYw` | 360 | **7680×3840 AV1, projection `MESH`** (`RECTANGULAR` on low rungs) | 2160p, no projection |
 | `Q7UwGaom0XA` | "Stereo 360" pick | 2160p25 AV1, projection `EQUIRECTANGULAR`, 16:9 frame, so probably mono | not run |
+| `2y2Z06hVmWE` | 8K SDR (replacement) | **4320p60 AV1 in SDR** (itag 571) | not run |
+| `G6-hgdatqFc` | Stereo 360 (replacement) | **7680×4320p30 AV1, projection `EQUIRECTANGULAR_THREED_TOP_BOTTOM`** | not run |
+| `apiu3pTIwuY` | Flat 3D (seen while searching) | 3840×4320 AV1, projection `RECTANGULAR`, `stereoLayout: STEREO_LAYOUT_TOP_BOTTOM` | not run |
 | `4SuahQ5YRhg` | VR180 | **7680×4096p60 AV1, projection `MESH`**, `vrConfig.partialSpherical: true` | 2160p60, no projection |
 | `DVvpPhY-a5Y` | Solid colours | 1080p60 | not run |
 
 - **URL solving.** Neither resolver needed any. Android VR gave direct URLs on every format: no `signatureCipher`, no `n` parameter. NewPipe solves internally and hands back finished URLs.
-- **Projection.** Android VR names it on every format (`projectionType`), and an `xtags` field says `vproj=mesh`. It gives **no stereo layout**. That has to come from the file's own `st3d`/`sv3d` boxes in Phase 8. NewPipe gives no projection at all, as the architecture expected.
+- **Projection.** Android VR names it on every format (`projectionType`), and an `xtags` field says `vproj=mesh`. Stereo comes two ways. A stereo 360 video says so in the projection itself (`EQUIRECTANGULAR_THREED_TOP_BOTTOM`). A flat 3D video carries a `stereoLayout` field (`STEREO_LAYOUT_TOP_BOTTOM`, `STEREO_LAYOUT_LEFT_RIGHT`). The `MESH` videos (the 360 and VR180 picks) say nothing about stereo, so for them it has to come from the file's own `st3d`/`sv3d` boxes in Phase 8. Low rungs of a 360 video are often `RECTANGULAR`, so the projection is read per format, not per video. NewPipe gives no projection at all, as the architecture expected.
 - **Bot check (R23).** No request in the run was refused with a bot check.
 - **yt-dlp's warning,** that Android VR formats are all 403'd without a proof-of-origin token since Aug 2026, **did not reproduce.** Every Android VR URL downloaded.
 
@@ -52,10 +55,16 @@ This was measured on the PC's wired line. The headset on Wi-Fi is Phase 2's ques
 ### Test list changes this suggests
 
 - The 1080p row becomes `9bZkp7q19f0`. `dQw4w9WgXcQ` is 2160p25.
-- The 8K pick is 8K only in HDR, and the first version skips HDR. A flat 8K SDR video is still needed.
-- The "stereo top-bottom 360" pick looks mono (a 16:9 equirectangular frame). A true top-bottom video is still needed.
+- The 8K pick is 8K only in HDR, and the first version skips HDR. Replaced by `2y2Z06hVmWE`, 4320p60 in SDR.
+- The "stereo top-bottom 360" pick is mono. Replaced by `G6-hgdatqFc`, whose projection names top-bottom stereo.
 
-### Not yet done in P1-6
+### The signed-in TV client
 
-- Taking the signed-in TV resolver far enough to see whether it opens the age-restricted and made-for-kids videos, and which solver it would need.
-- Replacement picks for the 8K and stereo 360 rows.
+Run with the bench's spike command `tvplayer`, one video at a time. It is a spike, not a resolver: nothing in `:youtube` uses it.
+
+- **The TV `player` call needs a signature timestamp.** Without one the answer is "The page needs to be reloaded". The timestamp is the 8-digit `sts` in the TV player script `tv-player-ias-tcl.js` (player `1ba5f3ca` on the day, `sts 20801001`). The player ID comes from `iframe_api`.
+- **With it, signed in, TV opens both videos the other resolvers refuse.** The age-restricted `HtVdAasjOgU` and the made-for-kids `XqZsoesa55w` both answer `OK`, top 1080p.
+- **But every adaptive format is SABR-only.** `streamingData` holds `serverAbrStreamingUrl`, and no adaptive format has a `url` or a `signatureCipher`. The only format with a URL is itag 18, 360p muxed H.264 and AAC. It carries an `n` parameter that needs solving. The 1080p control video `9bZkp7q19f0` gives the same pattern, so this is the TV client, not the videos.
+- **NewPipe's solver cannot solve it.** Asked to deobfuscate the itag 18 URL, NewPipeExtractor fails with "Could not run throttling parameter deobfuscation JavaScript function". Its solver is built for the web player, not the TV player. yt-dlp's solver scripts run in an outside JavaScript engine, which Android does not have.
+
+**Finding.** A solver on the signed-in TV client would unlock 360p only, for the two kinds of video nobody else plays. HD on TV needs a SABR client, which is risk R2's fallback and a large task. Risk R2 ("today only the web client is SABR-only") is now true of the signed-in TV client too, for adaptive formats.

@@ -31,7 +31,8 @@ fun main(args: Array<String>) {
         println("  channel CHANNEL_ID [--more]")
         println("  search QUERY [--pages N]")
         println("  suggest QUERY")
-        println("  resolve VIDEO_ID... [--resolver android_vr|newpipe|both] [--download] [--formats]")
+        println("  resolve VIDEO_ID... [--resolver android_vr|newpipe|both] [--download] [--chunk-mb N] [--formats]")
+        println("  tvplayer VIDEO_ID... [--solve-newpipe] [--download]   (P1-6 spike: signed-in TV player)")
         return
     }
     val code = try {
@@ -45,6 +46,7 @@ fun main(args: Array<String>) {
             "search" -> searchCommand(args.drop(1))
             "suggest" -> suggestCommand(args.drop(1))
             "resolve" -> resolveCommand(args.drop(1))
+            "tvplayer" -> tvPlayerSpike(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }

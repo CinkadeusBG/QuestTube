@@ -13,6 +13,8 @@ data class StreamFormat(
     /** A direct URL, or null when the format only has a `signatureCipher` that needs solving. */
     val url: String?,
     val needsSignatureSolving: Boolean,
+    /** The raw `signatureCipher` (`s=…&sp=…&url=…`) when [needsSignatureSolving]. */
+    val signatureCipher: String? = null,
     /** The URL carries an `n` parameter. Unsolved, YouTube throttles or refuses it. */
     val hasNParameter: Boolean,
     /** `RECTANGULAR`, `EQUIRECTANGULAR`, `EQUIRECTANGULAR_THREED_TOP_BOTTOM`, `MESH`… as YouTube names it. */
