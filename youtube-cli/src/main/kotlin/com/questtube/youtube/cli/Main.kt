@@ -47,6 +47,7 @@ fun main(args: Array<String>) {
             "suggest" -> suggestCommand(args.drop(1))
             "resolve" -> resolveCommand(args.drop(1))
             "tvplayer" -> tvPlayerSpike(args.drop(1))
+            "live" -> liveCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }

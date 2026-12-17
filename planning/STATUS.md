@@ -5,8 +5,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-6 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P1-7 live streams.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-7 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
+- **Next task:** P1-8 actions on the test account (like, subscribe, save, each undone in the same run).
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -21,6 +21,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-7 Live
+
+- `:youtube` has `HlsPlaylistParser` (master variants and media playlists, with relative URIs resolved), tested in `HlsPlaylistParserTest` (3 tests). Bench command `live ID [--resolver android_vr|newpipe|both]`.
+- Check, `live rFZHOHl-L8A --resolver both`: Android VR's master playlist downloads and lists 6 variants, 144p to 1080p30 H.264. Its top variant is still live with a 4-hour window, and the newest segment downloads at 20.9 Mbit/s. NewPipe's lists 7 variants with a 1-hour window. Android VR also gives a DASH manifest with 8 representations. Details in `planning/spikes/P1-youtube-access.md`.
+- `:youtube:test` passes.
 
 ### 2026-12-17 — P1-6 Stream resolvers, part two 
 

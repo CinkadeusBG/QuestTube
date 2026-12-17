@@ -1,6 +1,6 @@
 # Spike P1: YouTube access
 
-The Phase 1 spike report. P1-6 (stream resolvers) is below; P1-7 to P1-10 add their sections when they run.
+The Phase 1 spike report. P1-6 (stream resolvers) and P1-7 (live) are below; P1-8 to P1-10 add their sections when they run.
 
 ## P1-6 Stream resolvers
 
@@ -68,3 +68,18 @@ Run with the bench's spike command `tvplayer`, one video at a time. It is a spik
 - **NewPipe's solver cannot solve it.** Asked to deobfuscate the itag 18 URL, NewPipeExtractor fails with "Could not run throttling parameter deobfuscation JavaScript function". Its solver is built for the web player, not the TV player. yt-dlp's solver scripts run in an outside JavaScript engine, which Android does not have.
 
 **Finding.** A solver on the signed-in TV client would unlock 360p only, for the two kinds of video nobody else plays. HD on TV needs a SABR client, which is risk R2's fallback and a large task. Risk R2 ("today only the web client is SABR-only") is now true of the signed-in TV client too, for adaptive formats.
+
+## P1-7 Live
+
+Run on 17 Dec 2026 with the bench's `live rFZHOHl-L8A --resolver both`. Per resolver: the resolve call, then four GETs in order (master playlist, top variant playlist, newest segment, DASH manifest when given). Output in the git-ignored `captures/p1-7-live.txt`.
+
+| | Android VR | NewPipe |
+| --- | --- | --- |
+| Manifests | HLS and DASH | HLS only |
+| HLS variants | 6, 144p15 to 1080p30, H.264 with AAC muxed | 7, the same ladder plus a second 240p |
+| Top variant playlist | 2880 segments of 5 s (a 4-hour rewind window), still live | 720 segments (1 hour), still live |
+| Newest segment | 2250 KB in 0.88 s, 20.9 Mbit/s | 464 KB in 0.14 s, 26.5 Mbit/s |
+| DASH manifest | 8 representations | n/a |
+
+**Finding.** Both resolvers give a live HLS master playlist that downloads and lists its variants. Live segments are not paced the way Android VR's video files are: the 1080p segment arrived at about 4.5 times its bitrate. This stream tops out at 1080p30, so 4K live is untested. The app hands the master playlist to Media3's HLS source.
+
