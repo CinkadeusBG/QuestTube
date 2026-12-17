@@ -1,6 +1,6 @@
 # Decisions and open questions
 
-The first half records what was decided on 16 Dec 2026, in three rounds. The second half lists what is still open, each with a default and the thing that settles it.
+The first half records what was decided on 16 Dec 2026, in four rounds. The second half lists what is still open, each with a default and the thing that settles it.
 
 ## Decided
 
@@ -15,7 +15,7 @@ The first half records what was decided on 16 Dec 2026, in three rounds. The sec
 | Q5 | Is smart-TV style sign-in acceptable? | **Yes.** | The app shows a code. You approve it on a phone or PC. |
 | Q6 | Controllers or hands? | **Controllers only.** | No gesture equivalents needed. |
 | Q7 | Extras in the first version? | **Search. Like, subscribe and save. Live streams.** | Captions move to the backlog. |
-| Q8 | Which coding agent? | **Claude Code.** | Rules live in `CLAUDE.md` at the repo root. `.clinerules` is retired in Phase 0. |
+| Q8 | Which coding agent? | **Any AI coding agent.** First answered as Claude Code, widened in round four (Q16). | Rules live in `AGENTS.md` at the repo root. |
 
 Why the other answers to Q1 lost: official APIs have no home feed, Watch Later, History or related videos. An embedded website runs into Google's block on sign-in from embedded browsers and caps picture quality at the panel's resolution. Details are in `01-groundwork-audit.md`.
 
@@ -36,12 +36,18 @@ Why the other answers to Q1 lost: official APIs have no home feed, Watch Later, 
 | --- | --- | --- | --- |
 | Q15 | How is the screen moved? | **Grab it with the grip trigger and drag.** Left, right, up and down within your view. Like dragging, but with grip, not the index trigger. | Point at the screen, hold grip, move the controller, and the screen follows. Let go and it stays. The side panels, top bar, transport controls and glow come along. Dragging leaves the distance alone, since that is the thumbstick's job (Q9). The index trigger stays free for selecting. |
 
+### Round four
+
+| # | Question | Decision | What it means for the plan |
+| --- | --- | --- | --- |
+| Q16 | Is the project tied to one coding agent? | **No. Any AI coding agent can do the work, and it can change hands.** | Q8 is widened. The rules moved from `CLAUDE.md` to `AGENTS.md`, the filename most coding agents read. `CLAUDE.md` stays as a one-line import of it, and `.clinerules` is gone. Tooling setup (P0-1) goes through the Meta VR CLI's own installer, which registers with whichever agent is in use. `planning/STATUS.md` is the handover between sessions and between tools. Nothing in the plan may lean on one tool's plugins, memory or commands. |
+
 ## Still open
 
 | # | Question | Default | Settled by |
 | --- | --- | --- | --- |
 | D1 | Which stream source is primary, and is a JavaScript challenge solver needed in the first version? | Own request as the Quest YouTube client first, NewPipeExtractor second, signed-in TV client with a solver last. | Phase 1 |
-| D2 | Is the signed-in TV client's home feed close enough to the normal YouTube home page? | Yes, flattened into a grid. | Phase 1, then your eyes in Phase 4 |
+| D2 | Is the signed-in TV client's home feed close enough to the normal YouTube home page? | Yes, flattened into a grid. | Phases 1 and 4 on the test account, compared with the same account on your phone. Then your eyes in Phase 7, on your own account. |
 | D3 | What is the highest resolution the headset plays cleanly, and which codec is preferred at each resolution? | Whatever the decoder reports it can handle. AV1 preferred above 2160p. | Phase 2 |
 | D4 | Where does the glow get its colour from during playback? | A tiny low-resolution copy of the video feeding a projection light. | Phase 6 |
 | D5 | Can VR180 be rendered correctly with what the SDK offers? | Unknown. 360 first. | Phase 8 |
@@ -62,8 +68,14 @@ Used unless you say otherwise. Any of these is cheap to change before its phase 
 - The screen turns to keep facing you as it is dragged, including when it is raised overhead.
 - Where the screen was left is saved between sessions. The reset in settings puts it back straight ahead.
 - One sideways flick of the thumbstick is one 10-second step. Holding it repeats.
+- The thumbstick is read as four digital directions, which is all the SDK documents. So the screen moves closer or farther at one fixed speed that eases in, however far the stick is pushed.
+- A push of the stick counts for one axis only. The first direction to register owns the stick until it returns to centre, so a seek flick never moves the screen and a pull never seeks.
 - The left thumbstick does what the right one does, but nothing ever needs it.
 - Trigger selects. A is play/pause while watching. B toggles the menus while watching and goes back a page while browsing.
+- B acts when it is released, so holding it to leave a video (D7) does not flash the menus first. On the first page B does nothing. Leaving the app is the Meta button's job.
+- Shorts shelves are left out of the home grid. A Short reached any other way plays as an ordinary vertical video.
+- Feed items that are not videos, playlists or channels (posts, promotions, games) are skipped.
+- The test account is a secondary Google account that has been used enough to have feeds: a few subscriptions, some watch history, a playlist. Everything is built and checked on it. Your own account signs in at the end of Phase 7.
 - Selecting a channel name during playback stops the video and shows the channel on the screen.
 - Comments are read-only.
 - Where a video has more than one audio track, the English one plays if there is one. Otherwise the original plays.

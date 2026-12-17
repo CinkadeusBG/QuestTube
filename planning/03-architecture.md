@@ -60,7 +60,7 @@ QuestTube/
 ├── youtube-cli/    JVM console app that exercises :youtube against the real service
 ├── planning/       These files
 ├── SAMPLES/        Reference images
-└── CLAUDE.md       Rules for the coding agent
+└── AGENTS.md       Rules for the coding agent, whichever tool runs it
 ```
 
 Rules that keep this honest:
@@ -68,6 +68,7 @@ Rules that keep this honest:
 - `:youtube` imports nothing from Android or Spatial SDK. It exposes suspend functions and plain data classes.
 - `:app` never builds an InnerTube request itself. It calls `:youtube` interfaces.
 - `:youtube-cli` has one subcommand per capability (`signin`, `home`, `subs`, `history`, `watchlater`, `channel`, `search`, `watch`, `comments`, `resolve`, `like`, `subscribe`, `save`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
+- The bench knows which account it is signed in to. You name the test account once, in the bench's local config. The write subcommands (`like`, `subscribe`, `save`, and the history test) compare the signed-in account with that name and refuse on a mismatch. `doctor` is read-only. `doctor --writes` adds the write round-trips, under the same guard.
 
 Inside `:app`:
 
@@ -135,6 +136,8 @@ Every profile asks YouTube for English (LNG-1). There is no language setting.
 
 Parsers walk the response as a JSON tree with small helper functions and tolerate missing fields. InnerTube responses are deeply nested and change shape often, so rigid data classes would break on the first surprise. An item that fails to parse is skipped and logged, never fatal.
 
+The home feed keeps videos, playlists and channels. Shorts shelves are left out, and so is anything else: posts, promotions, games. Both are working assumptions in `02-open-questions.md`.
+
 ### 4.5 Stream resolver chain
 
 Stream URLs are the part YouTube works hardest to protect and the part most likely to break. Three independent resolvers sit behind `StreamResolver`. The chain tries them in order and remembers which one last worked.
@@ -146,6 +149,8 @@ Stream URLs are the part YouTube works hardest to protect and the part most like
 | 3 | **TV, signed in**, plus a JavaScript challenge solver | Covers what the first two cannot. | Needs YouTube's player script solved. Two candidate solvers: NewPipeExtractor's built-in one, or yt-dlp's solver scripts run in an embedded JavaScript engine. |
 
 The order is a default. Phase 1 measures all three against real videos and decision D1 fixes the order. Resolver 3 is built only if D1 says the first version needs it.
+
+A signed-out request can also be refused outright with a "sign in to confirm you're not a bot" answer. That is about the network address, not the video, so it takes out resolvers 1 and 2 together. The chain treats it as that resolver being unavailable, moves on, and leaves it alone for a while. It never retries in a loop. That is risk R23, and it is one more thing D1 weighs when deciding whether resolver 3 is built.
 
 If YouTube one day serves only its SABR protocol to every client, none of these works and a SABR client is required. That is risk R2.
 
@@ -160,7 +165,8 @@ The account is the thing at risk, so the client behaves like one person watching
 - One request in flight per feed. No polling. No prefetching of pages the user has not scrolled to.
 - Feeds are cached in memory for a few minutes.
 - Errors back off. A 4xx is never retried in a loop.
-- Development and automated tests run against a secondary Google account until the client is stable. The Premium account signs in once the app is in daily use.
+- Development and automated tests run against a secondary Google account, the test account, until the client is stable. The Premium account signs in at the end of Phase 7.
+- After that, the agent sends the app no command that writes to the account without asking first.
 
 ### 4.8 When YouTube breaks it
 
@@ -174,12 +180,12 @@ It will. `youtube-cli doctor` runs every capability once and prints a pass or fa
 
 | Step | Design |
 | --- | --- |
-| Capability probe | At startup, query `MediaCodecList` for the largest size and frame rate each of AV1, VP9 and H.264 can decode in hardware. Log it. Format selection uses this, not a hard-coded table. |
+| Capability probe | At startup, find the hardware decoders for AV1, VP9 and H.264 in `MediaCodecList` and log their limits. Format selection then asks the decoder about each candidate's exact width, height and frame rate (`areSizeAndRateSupported`). It does not compare against one "largest size". Meta states the limit as 8192×4096, and YouTube's 8K frame is 7680×4320: fewer pixels, but taller. Only the decoder's answer for the exact size is reliable. |
 | Format selection | The highest resolution the probe says is decodable, on every video, unless a lower one was picked in the quality menu. At equal resolution prefer AV1, then VP9, then H.264. Above 2160p prefer AV1, and use VP9 there only if Phase 2 shows it plays cleanly. Skip HDR variants in the first version. Best Opus or AAC stereo audio, in English where a video has several audio tracks, otherwise the original. |
 | Default quality | The highest resolution available, flat or immersive. There is no cap. The only limit is what the headset decodes cleanly, which decision D3 establishes in Phase 2. The quality picker lowers it for the current video. 8K costs more bandwidth, heat and battery than 4K for little visible gain on a flat screen, so the picker stays one click away. |
 | Media source | Separate video and audio streams joined through a generated DASH manifest. Requests are made in ranged chunks the way NewPipe does it, because YouTube has a history of throttling plain downloads. Phase 1 measures this. |
 | Live | The HLS or DASH manifest from the player response, through Media3's own HLS and DASH support. Seek works inside the DVR window. |
-| Output | `VideoSurfacePanelRegistration`, with a quad shape for the flat screen and a cylinder shape when the curved setting is on. The picture never passes through Android's view system. |
+| Output | `VideoSurfacePanelRegistration`, with a quad shape for the flat screen and a cylinder shape when the curved setting is on. The picture never passes through Android's view system. It is a compositor layer, and layers are ordered by `zIndex`, not by distance. The video layer is given a `zIndex` behind the UI panels so the transport bar draws in front of it. Whether the controller and its pointer also draw in front is not documented, so Phase 2 checks it (risk R24). |
 | Aspect ratio | The video panel takes the video's aspect inside the screen's bounds. A 21:9 film gets a wide panel. There are no black bars, because bars would glow in a void. |
 | Seek | `seekBack()` and `seekForward()` with both increments set to 10 000 ms. Steps accumulate while a seek is pending, so three quick flicks move 30 seconds. |
 | Frame pacing | Ask for a display rate that matches the video's frame rate with `Scene.requestExactDisplayRate()`. Polish, Phase 7. |
@@ -245,7 +251,7 @@ The transport bar floats just in front of the screen's lower edge, as in both re
 
 ### 6.3 Panels
 
-Six panel entities. Fewer panels means less work per frame.
+Six panel entities, plus one small hidden one if the glow takes option G1 (section 9). Fewer panels means less work per frame.
 
 | Entity | Type | Visible | Shows |
 | --- | --- | --- | --- |
@@ -258,6 +264,8 @@ Six panel entities. Fewer panels means less work per frame.
 
 Screen UI and Screen video occupy the same place and are never visible together.
 
+Menus such as quality and speed are drawn inside the panel that opens them, as ordinary Compose content. They do not use Compose's `Popup` or `Dialog`. Those open a window of their own, and whether a window opened from a panel shows up in the scene is unverified.
+
 Clock comes from the system time. Battery comes from Android's `BatteryManager`. Neither needs a permission.
 
 ### 6.4 Resizing and moving the screen
@@ -267,6 +275,7 @@ Clock comes from the system time. Battery comes from Android's `BatteryManager`.
 - Pull the thumbstick back and the screen comes toward you, so it looks larger.
 - Push it forward and the screen moves away, so it looks smaller.
 - It moves smoothly for as long as the stick is held, between a nearest and a farthest limit tuned in the headset.
+- The speed is fixed and eases in over the first moments of a hold. The SDK documents the thumbstick only as digital directions, so the speed cannot follow how far the stick is pushed.
 
 **Moving** is a grab with the grip trigger.
 
@@ -312,9 +321,15 @@ Two rows are defaults for open decisions. How scrolling and moving the screen sh
 
 A sideways flick is one 10-second step. Held, it repeats four times a second after half a second. The left controller's thumbstick does the same things as the right, but nothing ever needs it.
 
+The stick arrives as four digital direction bits (`ButtonThumbRU`, `RD`, `RL`, `RR`), and a diagonal push can set two at once. A push therefore belongs to one axis: the first direction to register owns the stick until it returns to centre. A seek flick cannot move the screen, and a pull toward you cannot seek.
+
+Grip is `ButtonSqueezeR` and the index trigger is `ButtonTriggerR`. B acts on release, so holding it to leave a video does not flash the menus first. On the first page of the back stack B does nothing.
+
+Whether the SDK scrolls a panel under the pointer by itself when the stick moves is not documented on the pages read. D6's rule needs the app to own that choice, so P3-7 finds out before building the scroll.
+
 Locomotion stays unregistered so the sticks are never claimed by the SDK.
 
-A debug-only command receiver accepts the same intents over `adb` (`play <id>`, `seek +10`, `menus`, `goto subscriptions`, `back`). It lets the agent drive the app for screenshots with the headset on a desk, and it goes through the same reducer as real input.
+A debug-only command receiver accepts the same intents over `adb` (`play <id>`, `seek +10`, `menus`, `goto subscriptions`, `back`, `drag`, and `doctor` for the YouTube layer's read-only checks). It lets the agent drive the app for screenshots with the headset on a desk, and it goes through the same reducer as real input.
 
 ## 8. App state
 
@@ -352,11 +367,11 @@ The decision was a soft glow: a pool of coloured light on the floor that follows
 
 | | Source | For | Against |
 | --- | --- | --- | --- |
-| G1, default | A second, tiny copy of the video: the lowest-resolution stream played by a second ExoPlayer into a small readable panel hidden behind the screen. The light's `sourcePanel` points at it. | Main picture stays on the best path at every resolution. A 144p decode costs almost nothing. | Two players to keep in step. The glow tolerates a tenth of a second of drift, so this is forgiving. |
+| G1, default | A second, tiny copy of the video: the lowest-resolution stream played by a second ExoPlayer into a small readable panel hidden behind the screen. The light's `sourcePanel` points at it. The copy is decoded in software, so it never competes with the main picture for the hardware decoder. | Main picture stays on the best path at every resolution. A 144p decode costs almost nothing. | Two players to keep in step. The glow tolerates a tenth of a second of drift, so this is forgiving. A second stream of the same video is fetched from YouTube, which no official client does. It is small, and the glow setting's "off" removes it. |
 | G2 | Render the main picture through the readable path, as Meta's sample does for flat video. | One player. Simplest. | Lower performance, and Meta warns of artefacts on 4K panels. |
 | G3, fallback | Average colours from YouTube's storyboard thumbnails. | No second decode. | Updates every few seconds at best. A slow ambient wash, not a live glow. |
 
-When browsing, the light reads the Screen UI panel, so the floor glows faintly with the page.
+When browsing, the light reads the Screen UI panel, so the floor glows faintly with the page. That works only if the light can read a panel that is drawn as a compositor layer. P6-4 checks, and if it cannot, the browsing glow is a fixed dim wash.
 
 If a point or spot light looks too crude, the upgrade path is the area-light shader from Meta's Premium Media sample, which shapes the pool to the screen's rectangle.
 
@@ -375,8 +390,8 @@ Nice to have, last phase, and the architecture leaves room: `StreamResolver` alr
 ## 11. Storage, security, privacy
 
 - The refresh token is stored encrypted on the headset and never logged.
-- The PC test bench keeps its token outside the repo, under the user's home folder.
-- Captured API responses contain account data: your feed, your history. They live in a git-ignored folder. Only hand-trimmed, anonymised fixtures are committed. This matters because the repo has a GitHub remote.
+- The PC test bench keeps its token outside the repo, in `.questtube/` under the user's home folder. The same folder holds the name of the test account.
+- Captured API responses contain account data: your feed, your history. They live in `captures/` at the repo root, which is git-ignored. Only hand-trimmed, anonymised fixtures are committed, and a unit test fails if a fixture holds anything shaped like a token or an email address. This matters because the repo has a GitHub remote.
 - To cut off the app's access at any time: Google Account, security, third-party connections, remove the YouTube TV entry.
 - The native player requests video and audio streams only. Ads are not part of those streams, which matches what a Premium account sees anyway. Nothing in the app blocks or strips anything.
 
@@ -387,8 +402,9 @@ Nice to have, last phase, and the architecture leaves room: `StreamResolver` alr
 | `:youtube` | Unit tests on parsers against fixtures. The CLI against the live service. |
 | State logic | Reducer unit tests on the JVM. |
 | App builds | `gradlew :app:assembleDebug`. |
-| App on the headset | Deploy and launch with Meta VR CLI, drive it with debug commands, capture screenshots, read logcat. The headset can sit on a desk with its proximity sensor overridden from Meta Quest Developer Hub. |
-| Playback | A log line per session: decoder name, video size, frames rendered and dropped. |
+| App on the headset | Deploy and launch with Meta VR CLI, drive it with debug commands, capture screenshots, read logcat. The CLI works through its MCP server or as plain commands, and `adb` covers the same jobs, so no step depends on one coding tool. The headset can sit on a desk with its proximity sensor overridden from Meta Quest Developer Hub. |
+| YouTube layer on the headset | A `doctor` debug command runs the bench's read-only checks inside the app. The PC and the headset differ in network stack and runtime, so passing on one does not prove the other (risk R25). |
+| Playback | A log line per session: decoder name, video size, frames rendered and dropped. Whether a screenshot includes the direct-to-surface video layer is not documented. P2-1 finds out. If it does not, this log line is the evidence for the picture, and screenshots cover the UI only. |
 
 What only a person can judge goes on the per-phase headset checklist in the roadmap: sharpness, smoothness, comfort, whether the controls feel right, whether the glow looks good.
 

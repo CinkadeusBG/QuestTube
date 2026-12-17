@@ -27,6 +27,9 @@ Items marked **(unverified)** come from general knowledge of how these systems w
 - Browse IDs: `FEsubscriptions`, `FEhistory`, `FElibrary`, Watch Later as playlist `WL`, Liked as playlist `LL`. The home feed's ID differs by client.
 - Watch history is recorded by calling the tracking URLs in a signed-in `player` response (`playbackTracking`).
 - Device-code endpoints live under `https://www.youtube.com/o/oauth2/`.
+- Signed-out clients send a visitor ID that they obtain on first contact and then reuse. The reference clients show how. Requests without one are more likely to be challenged.
+- A signed-out request can be refused with "Sign in to confirm you're not a bot". The refusal follows the network address, not the video (risk R23).
+- An account call on the TV client returns the signed-in account's name and channel. The test bench's write guard needs one stable identifier from it.
 
 Take exact values from current reference source at build time, never from memory: yt-dlp's client table, YouTube.js (MIT licence), NewPipeExtractor (GPL-3.0). SmartTube is worth reading for behaviour but check its licence before copying anything.
 
@@ -39,6 +42,7 @@ Take exact values from current reference source at build time, never from memory
 | The official YouTube VR app plays 8K60 on Quest 3 from version 1.54. HDR tops out at 4K. | [Mixed News](https://mixed-news.com/en/youtube-vr-8k-playback-quest-3/), [Yahoo Tech](https://www.yahoo.com/tech/google-just-updated-youtube-vr-212243093.html) |
 | For flat video, 8K is likely wasted on the Quest 3's 2064×2208 per-eye displays. | [TechRadar](https://www.techradar.com/computing/virtual-reality-augmented-reality/youtube-can-stream-8k-videos-to-your-meta-quest-3-even-though-its-displays-arent-8k) |
 | User reports of VP9 above 4K failing on Quest 3. Unconfirmed, but a reason to prefer AV1 above 2160p. | [itch.io thread](https://itch.io/post/8977312) |
+| Meta's stated limit of 8192×4096 is shorter than YouTube's 8K frame of 7680×4320, though it holds more pixels. The official app plays 8K, so the decoder accepts it. A probe has to ask the decoder about the exact size and not compare against a maximum. | Follows from the first and third rows above |
 
 ## Spatial SDK
 
@@ -55,7 +59,17 @@ Take exact values from current reference source at build time, never from memory
 | Compose panels: add `meta-spatial-sdk-compose`, register `ComposeFeature`, use `ComposeViewPanelRegistration`. View-based panels are the lighter option and can share a view model with the immersive activity. | [Jetpack Compose in panels](https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-2dpanel-compose/) |
 | Text entry: the UI Set's `SpatialTextField` and `SpatialSearchBar` bring up the system keyboard when focused in a panel. A plain `EditText` has been reported as unreliable. | [UI Set input](https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-ui-input/), [forum thread](https://communityforums.atmeta.com/discussions/Questions_Discussions/spatial-sdk-virtual-keyboard-is-not-shown-/1319590) |
 | `CylinderShapeOptions(radius, width, height)` makes a curved panel. A smaller radius curves more. Width is arc length. Its declaration lists both the UI-panel and the media-panel shape interfaces. The media playback guide itself shows only quad and equirectangular shapes, and does not say whether a shape can change after creation. | [CylinderShapeOptions, 0.15.0](https://developers.meta.com/vr/reference/spatial-sdk/v0.15.0/com_meta_spatial_toolkit_cylindershapeoptions), [declaration as shown for 0.12.0](https://developers.meta.com/horizon/reference/spatial-sdk/v0.12.0/com_meta_spatial_toolkit_cylindershapeoptions) |
-| Raw input: the `Controller` component exposes `buttonState` and `changedButtons` against `ButtonBits` (`ButtonA`, `ButtonB`, `ButtonX`, `ButtonY`, thumbstick directions and so on). | [Inputs and controllers](https://developers.meta.com/vr/documentation/spatial-sdk/spatial-sdk-inputs-controllers/) |
+| Raw input: the `Controller` component exposes `buttonState` and `changedButtons` against `ButtonBits` (`ButtonA`, `ButtonB`, `ButtonX`, `ButtonY`, thumbstick directions and so on), with `isDown`, `isPressed` and `isReleased`. | [Inputs and controllers](https://developers.meta.com/vr/documentation/spatial-sdk/spatial-sdk-inputs-controllers/) |
+| Thumbsticks appear only as digital direction bits: `ButtonThumbRU`, `RD`, `RL`, `RR` and the matching left-hand set. No analog stick, trigger or grip value is documented for 0.15.0. Grip is `ButtonSqueezeL` and `ButtonSqueezeR`. The index trigger is `ButtonTriggerL` and `ButtonTriggerR`. A panel's `clickButtons` chooses which buttons click it. | [Controller reference, 0.15.0](https://developers.meta.com/vr/reference/spatial-sdk/v0.15.0/com_meta_spatial_toolkit_controller), [ButtonBits reference, 0.15.0](https://developers.meta.com/vr/reference/spatial-sdk/v0.15.0/com_meta_spatial_runtime_buttonbits) |
+| Compositor layers are ordered with `zIndex`: `LayerConfig(zIndex = …)` on a UI panel and `MediaPanelRenderOptions(zIndex = -1)` on a media panel. The media guide uses `-1` to put video behind UI panels. | [Panel layers](https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-2dpanel-layers/), [Media playback](https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-media-playback) |
+
+**(unverified)** for Phases 2, 3 and 6. None of these is answered on the pages read:
+
+- Whether the SDK scrolls a panel under the pointer by itself when the thumbstick moves. The panel input page could not be found on 16 Dec 2026.
+- How controller models and the pointer are ordered against a compositor layer. The layers page covers one panel against another only.
+- Whether a screenshot taken through the CLI or `adb` includes a direct-to-surface video layer.
+- Whether a Compose `Popup` or `Dialog` opened inside a panel appears in the scene.
+- Whether a `ProjectionLight` can read a UI panel that is drawn as a compositor layer.
 
 ## VR180 and 360
 
@@ -72,7 +86,11 @@ Take exact values from current reference source at build time, never from memory
 | Finding | Source |
 | --- | --- |
 | Meta VR CLI (`metavr`, 1.8.0) installs toolchains, manages devices, deploys and launches builds, captures screenshots and searches live developer docs. It runs an MCP server so an agent can call the same things. | [AI tools overview](https://developers.meta.com/vr/discover/ai-tools/), [Meta VR CLI](https://developers.meta.com/vr/downloads/package/meta-vr-cli/) |
-| In Claude Code: `/plugin marketplace add meta-quest/agentic-tools`, then `/plugin install meta-vr@meta-quest`. Verify with `/mcp`. The skills include one for Spatial SDK. Doc retrieval covers Spatial SDK and Android. | [Meta VR CLI in other tools](https://developers.meta.com/vr/essentials/metavr-other-tools), [AI tooling overview](https://developers.meta.com/horizon/documentation/unreal/ts-ai-tooling-overview/) |
+| The MCP server starts with `metavr mcp server` and speaks stdio, so any MCP client can use it. `metavr mcp install <tool>` writes the config for a named tool: Claude Code, Cursor, VS Code, Windsurf, Zed, Gemini CLI, Codex, Android Studio and others. `metavr mcp install project` writes a generic project-local config. `metavr init` sets up skills and the MCP server together. | [Install Meta VR CLI](https://developers.meta.com/vr/essentials/metavr-install), [agentic-tools README](https://github.com/meta-quest/agentic-tools) |
+| Without MCP the same jobs are plain commands: `metavr device list`, `metavr capture screenshot`, `metavr log` (a shortcut for `adb logcat`), `metavr docs search "<query>"`, `metavr doctor`, and the `metavr app` group for install and launch. `--device` picks the headset and `--json` gives machine-readable output. | same |
+| On Windows the CLI installs with a PowerShell one-liner from Meta's install page, or with `npm install -g metavr`. It lands in `.metavr\bin` under the user's home folder. | [Install Meta VR CLI](https://developers.meta.com/vr/essentials/metavr-install) |
+| The skills, including `hz-spatial-sdk` for Spatial SDK, live in `meta-quest/agentic-tools`. Each coding tool has its own plugin or skills route to them, and Meta's pages disagree with each other on some of those commands (the plugin name for Claude Code, the verb for Codex). Take the command from the tool's own help at install time. Doc retrieval covers Spatial SDK and Android. | [Meta VR CLI in other tools](https://developers.meta.com/vr/essentials/metavr-other-tools), [agentic-tools README](https://github.com/meta-quest/agentic-tools), [AI tooling overview](https://developers.meta.com/horizon/documentation/unreal/ts-ai-tooling-overview/) |
+| `AGENTS.md` is the instructions file shared across coding agents: Codex, Cursor, Copilot's coding agent, Cline, Windsurf, Zed and many more read it, and the file nearest the edited code wins. Claude Code reads it directly when the repo has no `CLAUDE.md` (version 2.1.277 or later), and otherwise through an `@AGENTS.md` import in `CLAUDE.md`. Gemini CLI reads it once `context.fileName` in its settings names it. | [agents.md](https://agents.md/), [Claude Code memory docs](https://code.claude.com/docs/en/memory), [Cline rules](https://docs.cline.bot/features/cline-rules), [Gemini CLI context files](https://geminicli.com/docs/cli/gemini-md/), [Copilot repository instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions) |
 | Meta XR Operator lets an agent drive controllers and take screenshots in a running app, but it is documented for Unity and Unreal. Do not plan on it for a Spatial SDK app. | [Meta XR Operator](https://developers.meta.com/vr/documentation/unity/meta-xr-operator/) |
 
 ## Context

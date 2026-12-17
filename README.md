@@ -68,7 +68,8 @@ QuestTube/
 ├── app/src/main/res/layout/youtube_screen.xml
 ├── gradle/libs.versions.toml
 ├── SETUP.md
-└── .clinerules
+├── AGENTS.md
+└── planning/
 ```
 
 ## Build toolchain

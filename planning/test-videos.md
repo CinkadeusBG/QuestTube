@@ -17,4 +17,6 @@ One video of each kind, used by Phases 1, 2, 5 and 8. The agent proposes candida
 | VR180 | | | PLY-10, mesh projection |
 | Solid red, green and blue frames (any test-pattern video) | | | Glow colour check in Phase 6 |
 
-Also needed on the secondary account for task P1-8: one video to like and one channel to subscribe to. Both are undone in the same run.
+Also needed on the test account for task P1-8: one video to like and one channel to subscribe to. Both are undone in the same run.
+
+The test account itself has to be seeded before Phase 1, so its feeds are not empty. The list is at the top of Phase 1 in `04-roadmap.md`.
