@@ -148,7 +148,7 @@ Stream URLs are the part YouTube works hardest to protect and the part most like
 | 2 | **NewPipeExtractor** | Maintained by others. A version bump is often the whole fix. Believed to include DASH manifest builders for YouTube, to confirm. | Signed out. Not known to expose projection metadata. |
 | 3 | **TV, signed in**, plus a JavaScript challenge solver | Covers what the first two cannot. | Needs YouTube's player script solved. Two candidate solvers: NewPipeExtractor's built-in one, or yt-dlp's solver scripts run in an embedded JavaScript engine. |
 
-The order is a default. Phase 1 measures all three against real videos and decision D1 fixes the order. Resolver 3 is built only if D1 says the first version needs it.
+The order is a default. Phase 1 measures all three against real videos and decision D1 fixes the order. Resolver 3 is built only if D1 says the first version needs it. **D1, 17 Dec 2026:** it is not built. P1-6 found the signed-in TV client's HD formats are SABR-only and only 360p has a URL. The first version chains resolvers 1 and 2, and age-restricted and made-for-kids videos show "Can't play this video here". The history request (4.6) still uses the TV `player` call, which needs the signature timestamp from the TV player script.
 
 A signed-out request can also be refused outright with a "sign in to confirm you're not a bot" answer. That is about the network address, not the video, so it takes out resolvers 1 and 2 together. The chain treats it as that resolver being unavailable, moves on, and leaves it alone for a while. It never retries in a loop. That is risk R23, and it is one more thing D1 weighs when deciding whether resolver 3 is built.
 

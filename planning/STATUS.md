@@ -5,13 +5,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-5 done. P1-6 is part done. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P1-7 live streams, once you answer the D1 solver question below.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-6 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
+- **Next task:** P1-7 live streams.
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- D1, the solver question: signed-in TV plays age-restricted and made-for-kids videos, but only at 360p without a SABR client (`spikes/P1-youtube-access.md`). The agent's proposal: no solver in the first version, and those videos show "Can't play this video here". Answer in chat or in `02-open-questions.md`.
 
 - P1-3: check that `playlist PLbygaAp1O5sE` (your "test23") lists its three videos in the order your phone shows. The first one printed matches the playlist's cover picture.
 
@@ -23,12 +22,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Log
 
-### 2026-12-17 — P1-6 Stream resolvers, part two (stopped for the D1 solver question)
+### 2026-12-17 — P1-6 Stream resolvers, part two 
 
 - Bench spike command `tvplayer ID… [--solve-newpipe] [--download] [--capture]`: the signed-in TV `player` call with the signature timestamp read from the TV player script. It lives in `:youtube-cli` only, with NewPipe added there for the solver test. `StreamFormat` keeps a format's `signatureCipher`.
 - Signed-in TV opens the age-restricted and made-for-kids videos, but all its adaptive formats are SABR-only. Only itag 18 (360p) has a URL, and NewPipe's solver fails on its `n` parameter. Details in `planning/spikes/P1-youtube-access.md`.
 - Test list: 8K is now `2y2Z06hVmWE` (4320p60 SDR), stereo 360 is now `G6-hgdatqFc` (projection `EQUIRECTANGULAR_THREED_TOP_BOTTOM`). Both checked with `resolve`.
 - Correction to part one: Android VR does give stereo, in the projection name for stereo 360 and in a `stereoLayout` field for flat 3D. Only the `MESH` videos leave it to the file.
+- D1 closed on 17 Dec 2026: no solver in v1; you chose it. Age-restricted and made-for-kids videos show a message.
 - Check: the resolvers return playable URLs for every test video except age-restricted and made-for-kids, which no resolver can open above 360p without SABR. `:youtube:test` passes.
 
 ### 2026-12-17 — P1-6 Stream resolvers, part one (stopped for D1)
