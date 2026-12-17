@@ -2,23 +2,34 @@ package com.questtube.playback
 
 import android.content.Context
 import android.media.MediaCodecList
+import android.net.Uri
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import com.questtube.QuestLog
+import com.questtube.youtube.ClientProfiles
+import com.questtube.youtube.streams.DashManifest
+import com.questtube.youtube.streams.ResolvedStreams
+import com.questtube.youtube.streams.Selection
 
 /**
  * One ExoPlayer, drawing straight onto the video panel's surface. The picture never passes through
  * Android's view system.
  *
  * Logs under `QuestTube/Playback`: the video decoder when it starts, and one line per session with the
- * decoder, video size, and frames rendered and dropped. Media URLs are never logged; the caller gives a
- * label instead.
+ * decoder, video size, frames rendered and dropped, and stalls. Media URLs are never logged; the caller
+ * gives a label instead. Call from the main thread.
  */
 @OptIn(UnstableApi::class)
 class PlaybackController(context: Context) {
@@ -27,6 +38,11 @@ class PlaybackController(context: Context) {
     private var label: String? = null
     private var decoderName: String? = null
     private var videoSize: VideoSize = VideoSize.UNKNOWN
+    private var wasReady = false
+
+    /** Times the player ran out of data after it had started. */
+    var stalls = 0
+        private set
 
     init {
         player.addAnalyticsListener(object : AnalyticsListener {
@@ -43,8 +59,32 @@ class PlaybackController(context: Context) {
             override fun onVideoSizeChanged(eventTime: AnalyticsListener.EventTime, videoSize: VideoSize) {
                 this@PlaybackController.videoSize = videoSize
             }
+
+            override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: androidx.media3.common.PlaybackException) {
+                val http = generateSequence(error as Throwable) { it.cause }
+                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+                val detail = http?.let {
+                    val track = it.dataSpec.uri.getQueryParameter("itag") ?: "?"
+                    "HTTP ${it.responseCode} on itag $track at byte ${it.dataSpec.position} (+${it.dataSpec.length}), " +
+                        "media time ${player.currentPosition / 1000} s"
+                } ?: error.cause?.javaClass?.simpleName
+                Log.w(tag, "player error ${error.errorCodeName}: $detail")
+            }
+        })
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    Player.STATE_READY -> wasReady = true
+                    Player.STATE_BUFFERING -> if (wasReady) stalls++
+                }
+            }
         })
     }
+
+    val isPlaying: Boolean get() = player.isPlaying
+    val isReady: Boolean get() = player.playbackState == Player.STATE_READY
+    val decodedSize: VideoSize get() = videoSize
+    val hasError: Boolean get() = player.playerError != null
 
     /** Called by the video panel when its surface exists. */
     fun setSurface(surface: Surface) {
@@ -52,10 +92,33 @@ class PlaybackController(context: Context) {
         Log.i(tag, "video surface attached")
     }
 
-    fun play(uri: String, label: String) {
+    /** A plain URL, such as a public test stream. */
+    fun play(uri: String, label: String) = start(label) { player.setMediaItem(MediaItem.fromUri(uri)) }
+
+    /**
+     * A resolved YouTube video. On demand: the chosen video and audio streams joined by a generated DASH
+     * manifest. Live: YouTube's own HLS manifest.
+     */
+    fun play(streams: ResolvedStreams, selection: Selection?, label: String) {
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgentFor(streams.resolver))
+            .setAllowCrossProtocolRedirects(false)
+        val source: MediaSource = if (streams.isLive) {
+            HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(streams.hlsManifestUrl!!))
+        } else {
+            val mpd = DashManifest.build(selection!!, streams.durationSeconds ?: 0)
+            val manifest = DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), mpd.byteInputStream())
+            DashMediaSource.Factory(http).createMediaSource(manifest, MediaItem.Builder().setMediaId(streams.videoId).build())
+        }
+        start(label) { player.setMediaSource(source) }
+    }
+
+    private fun start(label: String, setMedia: () -> Unit) {
         endSession("replaced")
         this.label = label
-        player.setMediaItem(MediaItem.fromUri(uri))
+        stalls = 0
+        wasReady = false
+        setMedia()
         player.prepare()
         player.playWhenReady = true
         Log.i(tag, "session start: $label")
@@ -65,17 +128,29 @@ class PlaybackController(context: Context) {
 
     fun resume() { player.playWhenReady = true }
 
-    /** The session line, without ending the session. Used by the debug `stats` command. */
+    /** The session line, without ending the session. */
     fun sessionLine(): String {
         val counters = player.videoDecoderCounters
         counters?.ensureUpdated()
         val rendered = counters?.renderedOutputBufferCount ?: 0
         val dropped = counters?.droppedBufferCount ?: 0
-        val pct = if (rendered + dropped > 0) 100.0 * dropped / (rendered + dropped) else 0.0
+        val pct = droppedPercent()
         val name = decoderName
         return "session ${label ?: "-"}: decoder ${name ?: "none"} (${name?.let(::hardwareLabel) ?: "-"}), " +
             "video ${videoSize.width}x${videoSize.height}, rendered $rendered, dropped $dropped (${"%.2f".format(pct)}%), " +
-            "position ${player.currentPosition / 1000} s"
+            "stalls $stalls, position ${player.currentPosition / 1000} s"
+    }
+
+    fun droppedPercent(): Double {
+        val c = player.videoDecoderCounters ?: return 0.0
+        c.ensureUpdated()
+        val total = c.renderedOutputBufferCount + c.droppedBufferCount
+        return if (total > 0) 100.0 * c.droppedBufferCount / total else 0.0
+    }
+
+    fun stop() {
+        endSession("stopped")
+        player.stop()
     }
 
     fun release() {
@@ -90,6 +165,9 @@ class PlaybackController(context: Context) {
         decoderName = null
         videoSize = VideoSize.UNKNOWN
     }
+
+    private fun userAgentFor(resolver: String) =
+        if (resolver == "android_vr") ClientProfiles.ANDROID_VR.userAgent else ClientProfiles.WEB.userAgent
 
     private fun hardwareLabel(decoderName: String): String {
         val info = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.firstOrNull { it.name == decoderName }

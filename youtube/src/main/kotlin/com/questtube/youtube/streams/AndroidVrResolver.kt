@@ -20,12 +20,20 @@ class AndroidVrResolver(private val innerTube: InnerTube) : StreamResolver {
     override val name = "android_vr"
 
     override suspend fun resolve(videoId: String): ResolvedStreams = withContext(Dispatchers.IO) {
+        val hadVisitorId = innerTube.hasVisitorId()
         val root = try {
             innerTube.call(ClientProfiles.ANDROID_VR, "player", playerBody(videoId)).json
         } catch (e: InnerTubeException) {
             throw StreamException(StreamFailure.ERROR, e.message ?: "player failed")
         }
-        PlayerResponseParser.parse(videoId, name, root)
+        try {
+            PlayerResponseParser.parse(videoId, name, root)
+        } catch (e: StreamException) {
+            if (e.failure == StreamFailure.BOT_CHECK && !hadVisitorId) {
+                throw StreamException(e.failure, e.message ?: "bot check", withoutVisitorId = true)
+            }
+            throw e
+        }
     }
 
     companion object {

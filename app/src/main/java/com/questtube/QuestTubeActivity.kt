@@ -27,7 +27,12 @@ import com.meta.spatial.vr.VRFeature
 import com.questtube.input.DebugCommands
 import com.questtube.playback.CodecProbe
 import com.questtube.playback.PlaybackController
+import com.questtube.playback.PlaybackTestRunner
 import com.questtube.playback.TestVideos
+import com.questtube.playback.YouTubePlayback
+import com.questtube.youtube.innertube.FileVisitorStore
+import com.questtube.youtube.streams.NewPipeResolver
+import com.questtube.youtube.streams.ResolverChain
 import com.questtube.youtube.innertube.InnerTube
 import com.questtube.youtube.streams.AndroidVrResolver
 import com.questtube.youtube.streams.StreamException
@@ -49,7 +54,11 @@ class QuestTubeActivity : AppSystemActivity() {
     private var sceneConfigured = false
     private val playback by lazy { PlaybackController(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val innerTube by lazy { InnerTube() }
+    // The visitor ID outlives the process: a fresh install's first request is refused without one (P2-2).
+    private val innerTube by lazy { InnerTube(visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json"))) }
+    private val resolver by lazy { ResolverChain(listOf(AndroidVrResolver(innerTube), NewPipeResolver())) }
+    private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
+    private var testJob: kotlinx.coroutines.Job? = null
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
@@ -108,7 +117,6 @@ class QuestTubeActivity : AppSystemActivity() {
             R.id.video_panel,
             ScreenPlacement.facingUser(),
         )
-        if (BuildConfig.DEBUG) playback.play(TEST_STREAM, "test stream (frame counter)")
 
         Log.i(QuestLog.tag("Scene"), "Dark room ready")
     }
@@ -137,11 +145,36 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun debugCommand(command: String): String? = when (command) {
         "stats" -> playback.sessionLine()
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
-        else -> if (command.startsWith("probe ")) {
+        "run-tests" -> { runPlaybackTests(); "playback tests started" }
+        "stop" -> { testJob?.cancel(); playback.stop(); "stopped" }
+        else -> if (command.startsWith("play ")) {
+            val args = command.removePrefix("play ").trim().split(' ')
+            val id = args[0]
+            val maxHeight = args.getOrNull(1)?.toIntOrNull()
+            // A third word picks one resolver for the spike: `vr` or `np`.
+            val target = when (args.getOrNull(2)) {
+                "vr" -> YouTubePlayback(playback, AndroidVrResolver(innerTube))
+                "np" -> YouTubePlayback(playback, NewPipeResolver())
+                else -> youTubePlayback
+            }
+            testJob?.cancel()
+            testJob = scope.launch { target.play(id, maxHeight, "$id ${maxHeight ?: "auto"} ${args.getOrNull(2) ?: "chain"}") }
+            "play requested"
+        } else if (command.startsWith("probe ")) {
             val ids = command.removePrefix("probe ").split(' ').filter { it.length == 11 }
             probeTestList(ids.map { it to it })
             "probe started"
         } else null
+    }
+
+    /** P2-3: the 8K video at each level, then every test video at its highest decodable level. */
+    private fun runPlaybackTests() {
+        testJob?.cancel()
+        val eightK = TestVideos.ALL.first { it.second == "8K" }.first
+        val runs = listOf(1080, 1440, 2160, 4320).map { Triple(eightK, "8K", it as Int?) } +
+            TestVideos.ALL.map { (id, name) -> Triple(id, name, null as Int?) }
+        val results = java.io.File(getExternalFilesDir(null), "playback-tests.txt")
+        testJob = scope.launch { PlaybackTestRunner(playback, youTubePlayback, results).run(runs) }
     }
 
     /**

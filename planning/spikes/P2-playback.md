@@ -47,3 +47,27 @@ YouTube offers no VP9 above 2160p on these videos, so VP9's 35 fps limit at 8K d
 
 So the app must keep the visitor ID across launches. The resolver chain must also not count a refusal of a request sent without a visitor ID as "this resolver is blocked" (R23). P2-3 does both.
 
+## P2-3 Resolver to DASH source (in progress, stopped for D1)
+
+Built: `ResolverChain` (Android VR, then NewPipe), `FormatSelector` and `DashManifest` in `:youtube`, with unit tests. In `:app`: `YouTubePlayback`, a DASH source from the generated manifest, an HLS source for live, a stall counter, the visitor ID kept in the app's files, and debug commands `play ID [height] [vr|np]` and `run-tests`. The test runner writes its results to `files/playback-tests.txt` on the headset, because the headset's log buffer turns over in minutes.
+
+First full run, 17 Dec 2026:
+
+| Run | Resolver, chosen | Result |
+| --- | --- | --- |
+| 1080p video, auto | Android VR, AV1 1080p24 | PASS: 1441 frames, 0 dropped |
+| 4K60 video, auto | Android VR, VP9 2160p60 | PASS: 3606 frames, 0 dropped |
+| 8K video at 1080p, 1440p, 2160p, 4320p, auto | Android VR, AV1 | FAIL: picture lost before 60 s |
+| Live, not 16:9 | Android VR | FAIL: picture lost before 60 s |
+
+**Finding: Android VR's URLs are refused after about one minute of video.**
+
+- Played alone, the 8K video at 1080p through Android VR got `HTTP 403 on itag 399 at byte 18434268, media time 54 s`, and the player stopped.
+- At 2160p the 403 came at 57 s, about 140 MB in. So the cut-off is by time, not by bytes.
+- The same video through NewPipe at 2160p60 AV1 played 90 s: 5415 frames, 0 dropped, 0 stalls.
+- The two passes above ended their 60 s window just before the cut-off.
+
+This matches the yt-dlp note in `06-research.md`: since Aug 2026, Android VR formats need a proof-of-origin token, and without one they are refused. Without a token, YouTube serves only about the first minute. P1-6's 20 MB download test never got that far.
+
+What the hardware showed while it played: every run that played had 0 dropped frames, up to 2160p60, before the cut-off. 4320p60 AV1 was never tested for a full minute.
+

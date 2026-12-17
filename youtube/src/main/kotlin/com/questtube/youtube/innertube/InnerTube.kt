@@ -93,6 +93,9 @@ class InnerTube(
         }
     }
 
+    /** Whether a visitor ID is stored for signed-out requests. */
+    fun hasVisitorId(): Boolean = visitor.load() != null
+
     private fun send(profile: ClientProfile, endpoint: String, body: JsonObject): InnerTubeResponse {
         val token = if (profile.signedIn) {
             (accessToken ?: throw InnerTubeException(endpoint, null, "${profile.key} needs sign-in and no one is signed in"))()

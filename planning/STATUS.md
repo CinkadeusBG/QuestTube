@@ -7,17 +7,24 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 started on 17 Dec 2026. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P2-3, resolver to format selection to DASH source, playing the test list.
-- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Next task:** P2-3, finish it once D1 is answered again (see "Waiting on you").
+- **Blocked on:** D1, reopened by P2-3: Android VR's stream URLs are refused after about one minute of video. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
+- D1, reopened (P2-3): Android VR's stream URLs get HTTP 403 after about one minute of video. NewPipe's play on (tested to 90 s at 2160p60, no dropped frames), but they top out at 2160p and carry no 360/VR180 projection. Which way to go is asked in chat. Details in `planning/spikes/P2-playback.md`.
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P2-3 part one (stopped: D1 reopened)
+
+- Built the path from resolver to player: `ResolverChain`, `FormatSelector` and `DashManifest` in `:youtube`, tested in `PlaybackPrepTest` (6). In `:app`: a DASH source from the generated manifest, HLS for live, a stall counter, the visitor ID kept in the app's files, and debug commands `play` and `run-tests`. Media3 DASH and HLS modules added.
+- First run: 1080p and 4K60 pass with 0 dropped frames. Every other run loses its picture before 60 s. The cause is `HTTP 403` on Android VR URLs at about 54–57 s of video, whatever the bitrate. NewPipe's URLs for the same video played 90 s at 2160p60 with 0 dropped frames.
+- Stopped to ask you about D1, as AGENTS.md requires when a result contradicts a default.
 
 ### 2026-12-17 — P2-2 Codec capability probe
 

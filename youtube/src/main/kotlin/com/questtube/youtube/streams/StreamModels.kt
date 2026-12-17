@@ -56,7 +56,15 @@ enum class StreamFailure {
     ERROR,
 }
 
-class StreamException(val failure: StreamFailure, message: String) : Exception(message)
+/**
+ * [withoutVisitorId]: the refused request carried no visitor ID. A fresh install's first request is
+ * refused that way, and the refusal hands one out (P2-2), so it does not mean the address is blocked.
+ */
+class StreamException(
+    val failure: StreamFailure,
+    message: String,
+    val withoutVisitorId: Boolean = false,
+) : Exception(message)
 
 /** Turns a video ID into something playable (architecture §4.5). */
 interface StreamResolver {
