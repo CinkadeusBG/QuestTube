@@ -5,8 +5,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-3 done. P1-1 is on local `main`; P1-2 and P1-3 are committed on `phase-1`. Nothing is pushed.
-- **Next task:** P1-4, watch data: details, related videos, comments.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-4 done. P1-1 is on local `main`; P1-2 to P1-4 are committed on `phase-1`. Nothing is pushed.
+- **Next task:** P1-5, channel page and search with suggestions.
 - **Heads-up for P1-6:** yt-dlp now reports the Android VR client gets every format refused (403) since 17 Aug 2026 without a proof-of-origin token. That is the planned first resolver. P1-6 measures it; if it holds, D1's default is overturned and the agent stops and asks (`06-research.md`).
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,18 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-4 Watch data
+
+- `:youtube` has `YouTubeWatch` and `TvYouTubeWatch`: one TV `next` call gives details, related videos and the comments token. Related videos page by continuation. Comments are a second `next` call, 20 a page. TV returns comments, so the Web and NewPipe comment fallbacks in architecture §4.4 are not needed for now.
+- No reference source has the TV `next` shapes any more, so they were read from captured responses: `videoMetadataRenderer` and `videoOwnerRenderer` for details, the description panel for likes and the description, `pivot` shelves of `tileRenderer` for related videos (the existing tile parser reads them), and the `comment-item-section` panel for the comments token.
+- Comments off: a comments panel with no token, or no panel at all, reads as off, with YouTube's message when there is one. This is covered by unit tests only. No comments-off video has been seen yet.
+- Bench: `watch VIDEO_ID`, `comments VIDEO_ID [--pages N]`, and `raw ENDPOINT key=value… [--profile P]` for capturing shapes. `raw` refuses any endpoint that writes.
+- Test video: you said to pick any, so the ordinary row of `test-videos.md` is `dQw4w9WgXcQ`. Its title says "4K Remaster", so P1-6 may move it to the 4K row.
+- Evidence, on `dQw4w9WgXcQ`:
+  - `watch`: title "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)", channel "Rick Astley" (`UCuAXFkgsw1L7xaCfnd5JJOw`), likes 19M, comments 2.4M and on, a 2376-character description, 33 related items with a next page.
+  - `comments`: 20 comments on page 1 with author, age, likes and replies, and a next page.
+  - `:youtube:test`: 31 tests pass, 7 of them new.
 
 ### 2026-12-17 — P1-3 Feeds and playlists
 

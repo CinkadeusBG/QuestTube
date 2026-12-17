@@ -4,7 +4,7 @@ One video of each kind, used by Phases 1, 2, 5 and 8. The agent proposes candida
 
 | Kind | Video ID | Title | Why it is here |
 | --- | --- | --- | --- |
-| Ordinary 1080p | | | Baseline for every check |
+| Ordinary 1080p | `dQw4w9WgXcQ` | Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) | Baseline for every check. Picked by the agent on 17 Dec 2026 at your word ("just pick any video"). Its title says 4K remaster, so P1-6 may show it goes above 1080p; if so it moves to the 4K row and a plain 1080p video is found. |
 | 4K at 60 fps | | | PLY-9 |
 | 8K | | | Upper limit of PLY-9 |
 | Live stream, running 24/7 | | | Live extra |

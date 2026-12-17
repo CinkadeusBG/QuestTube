@@ -23,14 +23,20 @@ fun main(args: Array<String>) {
         println("questtube bench commands:")
         println("  signin [--capture] [--force-refresh] [--sign-out]")
         println("  browse [--profile tv|android_vr|web|all] [--id BROWSE_ID] [--capture]")
+        println("  raw ENDPOINT [key=value ...] [--profile P]   (read-only endpoints, saves to captures/)")
         println("  home | subs | history | watchlater | liked | playlists [--pages N] [--capture]")
         println("  playlist ID [--pages N] [--capture]")
+        println("  watch VIDEO_ID          details and related videos")
+        println("  comments VIDEO_ID [--pages N]")
         return
     }
     val code = try {
         when (cmd) {
             "signin" -> signin(args.drop(1).toSet())
             "browse" -> browse(args.drop(1))
+            "raw" -> raw(args.drop(1))
+            "watch" -> watchCommand(args.drop(1))
+            "comments" -> commentsCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }

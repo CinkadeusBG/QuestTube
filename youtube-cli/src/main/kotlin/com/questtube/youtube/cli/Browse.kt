@@ -67,3 +67,26 @@ private fun loggedIn(root: JsonObject): String? =
         ?.mapNotNull { it as? JsonObject }
         ?.firstOrNull { (it["key"] as? JsonPrimitive)?.content == "logged_in" }
         ?.let { (it["value"] as? JsonPrimitive)?.content }
+
+/**
+ * `raw ENDPOINT [key=value ...] [--profile P]`: one call, body fields from the pairs, response saved
+ * under `captures/`. For reading response shapes before a parser exists. Read-only endpoints only:
+ * write endpoints are refused here and go through the guarded commands.
+ */
+internal fun raw(args: List<String>): Int {
+    val endpoint = args.firstOrNull { !it.startsWith("--") && "=" !in it } ?: run { System.err.println("raw needs an endpoint"); return 2 }
+    if (endpoint !in setOf("browse", "next", "player", "search", "music/get_search_suggestions", "navigation/resolve_url")) {
+        System.err.println("raw only calls read-only endpoints"); return 2
+    }
+    val profileKey = args.indexOf("--profile").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) } ?: "tv"
+    val profile = ClientProfiles.byKey(profileKey) ?: run { System.err.println("unknown profile"); return 2 }
+    val body = buildJsonObject { args.filter { "=" in it && !it.startsWith("--") }.forEach { kv -> put(kv.substringBefore('='), kv.substringAfter('=')) } }
+    return try {
+        val r = innerTube().call(profile, endpoint, body)
+        println("${profile.key} $endpoint: HTTP ${r.httpCode}, ${r.raw.length} chars")
+        capture("raw-${profile.key}-${endpoint.replace('/', '_')}-${body.values.joinToString("_") { it.toString().trim('"').take(16) }}.json", r.raw)
+        0
+    } catch (e: InnerTubeException) {
+        println("FAILED, ${e.message}"); 1
+    }
+}
