@@ -49,6 +49,7 @@ fun main(args: Array<String>) {
             "tvplayer" -> tvPlayerSpike(args.drop(1))
             "live" -> liveCommand(args.drop(1))
             "like", "subscribe", "save" -> writeCommand(cmd, args.drop(1))
+            "report-play" -> reportPlayCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
@@ -113,7 +114,7 @@ internal var innerTubeRequests = 0
 internal var innerTubeWrites = 0
     private set
 private val WRITE_PATHS = listOf("/like/like", "/like/removelike", "/like/dislike", "/subscription/subscribe",
-    "/subscription/unsubscribe", "/browse/edit_playlist", "/playlist/create", "/playlist/delete")
+    "/subscription/unsubscribe", "/browse/edit_playlist", "/playlist/create", "/playlist/delete", "/api/stats/playback", "/api/stats/watchtime")
 
 private val benchHttp: okhttp3.OkHttpClient = okhttp3.OkHttpClient.Builder()
     .addInterceptor { chain ->

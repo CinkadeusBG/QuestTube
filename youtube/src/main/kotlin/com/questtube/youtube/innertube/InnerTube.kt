@@ -69,6 +69,30 @@ class InnerTube(
         }
     }
 
+    /**
+     * A GET to a URL YouTube handed back, such as a playback-tracking URL, with [profile]'s user agent and,
+     * for a signed-in profile, its token. One at a time, never retried. Returns the HTTP status.
+     */
+    fun ping(profile: ClientProfile, url: String): Int = synchronized(lock) {
+        val name = url.substringAfter("://").substringBefore('?')
+        val token = if (profile.signedIn) {
+            (accessToken ?: throw InnerTubeException(name, null, "${profile.key} needs sign-in and no one is signed in"))()
+        } else null
+        val req = Request.Builder().url(url)
+            .header("User-Agent", profile.userAgent)
+            .header("Accept-Language", ClientProfiles.LANGUAGE)
+            .apply { if (token != null) header("Authorization", "Bearer $token") }
+            .get().build()
+        try {
+            http.newCall(req).execute().use {
+                if (!it.isSuccessful) throw InnerTubeException(name, it.code, "$name failed with HTTP ${it.code}")
+                it.code
+            }
+        } catch (e: java.io.IOException) {
+            throw InnerTubeException(name, null, "$name network error: ${e.javaClass.simpleName}")
+        }
+    }
+
     private fun send(profile: ClientProfile, endpoint: String, body: JsonObject): InnerTubeResponse {
         val token = if (profile.signedIn) {
             (accessToken ?: throw InnerTubeException(endpoint, null, "${profile.key} needs sign-in and no one is signed in"))()

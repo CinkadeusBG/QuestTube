@@ -23,18 +23,12 @@ import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerMana
 internal fun tvPlayerSpike(args: List<String>): Int {
     val ids = args.filter { !it.startsWith("--") && it.length == 11 }
     val http = OkHttpClient()
-    fun get(url: String) = http.newCall(Request.Builder().url(url).header("User-Agent", ClientProfiles.TV_SIGN_IN_PAGE_USER_AGENT).build())
-        .execute().use { if (!it.isSuccessful) error("GET ${url.substringBefore('?')} HTTP ${it.code}") else it.body!!.string() }
-
-    val iframe = get("https://www.youtube.com/iframe_api")
-    val playerId = Regex("""player\\?/([0-9a-fA-F]{8})\\?/""").find(iframe)?.groupValues?.get(1) ?: run { println("no player ID in iframe_api"); return 1 }
-    val tvJsUrl = "https://www.youtube.com/s/player/$playerId/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js"
-    val js = get(tvJsUrl)
-    val sts = Regex("""(?:signatureTimestamp|sts)\s*:\s*([0-9]{5,8})""").find(js)?.groupValues?.get(1)?.toInt()
-    println("player $playerId, TV tcl script ${js.length / 1024} KB, sts $sts")
-    if (sts == null) return 1
 
     val it = innerTube()
+    val info = com.questtube.youtube.history.TvPlayerScript(it).info()
+    val sts = info.signatureTimestamp
+    println("player ${info.playerId}, sts $sts")
+
     var failures = 0
     for (id in ids) {
         Thread.sleep(2000)

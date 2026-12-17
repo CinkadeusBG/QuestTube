@@ -67,7 +67,7 @@ Rules that keep this honest:
 
 - `:youtube` imports nothing from Android or Spatial SDK. It exposes suspend functions and plain data classes.
 - `:app` never builds an InnerTube request itself. It calls `:youtube` interfaces.
-- `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `watch`, `comments`, `resolve`, `live`, `like`, `subscribe`, `save`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
+- `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `watch`, `comments`, `resolve`, `live`, `like`, `subscribe`, `save`, `report-play`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
 - The bench knows which account it is signed in to. You name the test account once, in the bench's local config. The write subcommands (`like`, `subscribe`, `save`, and the history test) compare the signed-in account with that name and refuse on a mismatch. `doctor` is read-only. `doctor --writes` adds the write round-trips, under the same guard.
 
 Inside `:app`:
@@ -156,7 +156,7 @@ If YouTube one day serves only its SABR protocol to every client, none of these 
 
 ### 4.6 History reporting
 
-Videos played in QuestTube should land in the account's watch history and feed its recommendations, as they would from the official app. On play, the app makes a signed-in TV `player` request for the same video, takes the tracking URLs from it, and calls them at start and at intervals. This runs alongside whichever resolver supplied the streams. It is fire-and-forget: a failure is logged and never interrupts playback.
+Videos played in QuestTube should land in the account's watch history and feed its recommendations, as they would from the official app. On play, the app makes a signed-in TV `player` request for the same video, takes the tracking URLs from it, and calls them at start and at intervals. This runs alongside whichever resolver supplied the streams. It is fire-and-forget: a failure is logged and never interrupts playback. P1-9 confirmed it: the playback URL at start and the watch-time URL every 10 s, sent with the TV token, put the video first in history (`TvHistoryReporter`).
 
 ### 4.7 Being a well-behaved client
 

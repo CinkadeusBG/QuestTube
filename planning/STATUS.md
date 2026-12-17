@@ -5,8 +5,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-8 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P1-9 history reporting on the test account.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-9 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
+- **Next task:** P1-10 `doctor` and `doctor --writes`, then the Phase 1 headset-free wrap-up.
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -21,6 +21,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-9 History reporting
+
+- `:youtube` has `TvPlayerScript` (the TV player's signature timestamp, from `iframe_api` and `tv-player-ias-tcl.js`, cached 6 hours), `HistoryReporter`/`TvHistoryReporter` (the TV `player` call, then the playback-tracking pings) and `InnerTube.ping`, a GET to a URL YouTube handed back, with the token for signed-in profiles. The reporter asks the same `WriteGuard` before each ping. Tests: `HistoryReporterTest` (4). The `tvplayer` spike now uses `TvPlayerScript`.
+- Bench: `report-play VIDEO_ID`, a simulated 30-second play: start, then watch time at 10, 20 and 30 s, then a history read. History pings count as writes in the bench's request count.
+- Check, `report-play 9bZkp7q19f0` on the test account: not first in history before, first in history after. Signed out, it refused and sent 0 requests.
+- `:youtube:test`: 54 tests pass.
 
 ### 2026-12-17 — P1-8 Actions on the test account
 

@@ -1,6 +1,6 @@
 # Spike P1: YouTube access
 
-The Phase 1 spike report. P1-6 (stream resolvers), P1-7 (live) and P1-8 (actions) are below; P1-9 and P1-10 add their sections when they run.
+The Phase 1 spike report. P1-6 (stream resolvers), P1-7 (live), P1-8 (actions) and P1-9 (history) are below; P1-10 adds their sections when they run.
 
 ## P1-6 Stream resolvers
 
@@ -96,4 +96,14 @@ Run on 17 Dec 2026, signed in as the test account. Requests on the signed-in TV 
 Each change showed on the first read-back, about 1.5 s after the write. Each command sent 6 to 8 requests, 2 of them writes.
 
 **Guard.** Signed out (an empty home folder with only the config), each of the three commands refused with "not signed in" and sent 0 requests. With the config's test account name changed, each refused after one read-only `accounts_list` call and sent 0 writes. The config was restored straight after.
+
+## P1-9 History reporting
+
+Run on 17 Dec 2026 with the bench's `report-play 9bZkp7q19f0`, signed in as the test account. This is the one test write that is not undone.
+
+1. The signed-in TV `player` call, with the signature timestamp from the TV player script (two GETs, cached for 6 hours in the app). Its `playbackTracking` holds `videostatsPlaybackUrl` and `videostatsWatchtimeUrl`, and asks for flushes at 10, 20 and 30 s of wall time.
+2. The playback URL once at start, then the watch-time URL at 10, 20 and 30 s with `st`/`et` set to the span just watched. Parameters per yt-dlp `_mark_watched`: `ver=2`, one random 16-character `cpn` per playback, `cmt` the position. Each GET carries the TV OAuth token. The URLs' own `el=leanback` is kept.
+3. History read back: the video was first, on the first read 3 s after the last report.
+
+10 InnerTube requests in all, 4 of them history writes. Signed out, the command refused and sent 0 requests.
 
