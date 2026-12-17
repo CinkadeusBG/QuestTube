@@ -2,7 +2,7 @@
 
 The plan for rebuilding QuestTube as a native Quest 3 YouTube client.
 
-**Status (16 Dec 2026):** plan complete, no code changed yet. Next step is Phase 0 in the roadmap.
+**Status (16 Dec 2026):** plan complete and reviewed once. No app code changed yet. Next step is Phase 0 in the roadmap.
 
 ## The plan in five lines
 
@@ -30,6 +30,6 @@ Read in this order.
 
 Spike reports will appear under `spikes/` as phases run.
 
-`CLAUDE.md` at the repo root gives the coding agent its rules and points it here.
+`AGENTS.md` at the repo root gives the coding agent its rules and points it here. The plan is not tied to one coding tool (Q16). Any agent that reads `AGENTS.md` can pick the work up from `STATUS.md`.
 
-Requirement IDs (`BRW-1`, `PLY-4`, and so on) are defined in `00-requirements.md`. Decision IDs (`D1` to `D7`) are in `02-open-questions.md`. Risk IDs are in `05-risks.md`.
+Requirement IDs (`BRW-1`, `PLY-4`, and so on) are defined in `00-requirements.md`. Answered questions (`Q1` to `Q16`) and open decisions (`D1` to `D7`) are in `02-open-questions.md`. Risk IDs are in `05-risks.md`.

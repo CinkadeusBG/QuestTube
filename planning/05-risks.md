@@ -1,6 +1,6 @@
 # Risks
 
-Ordered by how much damage each could do. "Signal" is the first thing you would notice.
+Grouped by area, roughly in order of how much damage each could do. IDs are stable, so risks added later (R20 onward) sit at the end of their group. "Signal" is the first thing you would notice.
 
 ## YouTube
 
@@ -11,10 +11,11 @@ Ordered by how much damage each could do. "Signal" is the first thing you would 
 | R3 | The TV device-code sign-in is restricted further. Google narrowed it once already, in 2025. | Possible | No signed-in features | Sign-in or token refresh starts failing. | Keep sign-in behind `YouTubeAuth` so the method can change. | Move feeds and actions to a cookie session copied from a desktop browser, using the web client. Fiddlier to set up. Streams keep coming from the resolver chain, which does not depend on sign-in. |
 | R4 | The Google account is flagged or blocked for using an unofficial client. | Low. Large communities use such clients daily. | Severe: it is your Premium account | Sign-in challenges, "confirm you're not a bot" errors, forced sign-outs. | Behave like one person watching: no polling, no bursts, caching, backoff. Develop on a secondary account. Sign the Premium account in only when stable. | Stop using the app with that account. Revoke the grant in the Google Account. No technical fix. |
 | R5 | The signed-in TV client's home feed is not what you think of as your home page. YouTube's TV app arranges its home in themed rows, so the data may arrive that way. | Medium | BRW-1 only partly met | Phase 1 comparison with your phone. | Flatten rows into one grid, most personal rows first. Checked early, in Phase 1. | The cookie and web client route of R3, which returns the web home feed. |
-| R6 | Downloads are throttled to around playback speed, so high bitrates buffer. | Medium | 4K stutters | Phase 1 download-speed check. | Ranged chunk requests the way NewPipe makes them. | Try the next resolver. Lower the default cap. |
+| R6 | Downloads are throttled to around playback speed, so high bitrates buffer. | Medium | 4K stutters | Phase 1 download-speed check. | Ranged chunk requests the way NewPipe makes them. | Try the next resolver. If every resolver is throttled, add the ceiling setting from R21. |
 | R7 | The TV client returns no comments. | Medium | PLY-7 partly met | Phase 1, task P1-4. | Web profile, then NewPipeExtractor. | Comments show as unavailable. |
 | R8 | History reporting silently stops working. | Medium | Recommendations drift. History page misses videos. | Phase 5 check. `doctor`. | Kept separate from playback so it cannot break it. | Fix against a reference client. |
 | R9 | Some videos will not play through the first resolver: made for kids, age-restricted, members-only. | Certain | A few videos | Phase 1 test list. | Later resolvers in the chain. The signed-in TV resolver if D1 calls for it. | Clear message and a skip. |
+| R23 | Signed-out stream requests are refused with a "sign in to confirm you're not a bot" answer. The refusal is tied to the home network's address, not to the video. | Low to medium on a home connection | Resolvers 1 and 2 fail together, for every video | The refusal text in the resolver's output. `doctor` fails on `resolve`. | One request at a time, no bursts, and a refusal is never retried in a loop. Phase 1 records whether it ever happens. | The signed-in TV resolver becomes the next task, if D1 left it unbuilt. |
 
 ## Quest and Spatial SDK
 
@@ -30,14 +31,19 @@ Ordered by how much damage each could do. "Signal" is the first thing you would 
 | R20 | The cylinder shape misbehaves on the direct-to-surface video panel: it cannot be applied, text or picture softens toward the edges, or rebuilding the panel mid-video shows a visible gap. | Low to medium | SCR-2 | Phase 3, task P3-8. | Tried early. Shape fixed at panel creation, with position kept across a rebuild. | Curved applies to browsing only, or the setting waits for an SDK release that fixes it. |
 | R21 | Highest resolution by default means 8K wherever a video offers it: more bandwidth, heat and battery for little visible gain on a flat screen. | Certain on 8K videos | Shorter sessions, possible buffering on a slow link | Phase 2, then daily use. | The quality picker is one click away. | A ceiling setting for the default, if it gets annoying. |
 | R22 | A finger resting on the grip drags the screen by accident. | Medium | The screen drifts during a video | Phase 3, task P3-9. | A grab starts only with the pointer on the screen and after the controller passes a dead zone. | Require a short hold before a grab starts. |
+| R24 | Compositor layers draw in the wrong order: the transport bar, the controller or its pointer ends up behind the video. The docs cover ordering between panels only. | Low to medium | Controls hidden or hard to aim while watching | Phase 2 headset check. | A `zIndex` set on purpose for every layer, with the video behind the UI panels. | Move the transport bar below the screen's edge. Draw a pointer of our own on a UI panel if the system's is hidden. |
+| R25 | The YouTube layer passes on the PC and fails on the headset. The two differ in network stack, runtime and JavaScript engine. | Low to medium | Work proven in Phase 1 has to be revisited | P2-3, then `doctor` on the headset in Phase 3 (P3-10). | `:youtube` is pure Kotlin on OkHttp in both places. The headset `doctor` runs before any UI is built on the layer. | Fix against the headset. The PC bench stays the fast loop and the headset becomes the judge. |
+| R26 | The thumbstick is digital. Screen distance moves at one speed, and a diagonal push could seek and move the screen at once. | Certain, by design of the SDK's input | Resizing feels coarse | Phase 3 in the headset. | The speed eases in. A push counts for one axis only. | Tune the speed. Offer a short tap for a small step and a hold for travel. |
 
 ## Process
 
 | ID | Risk | Likelihood | Impact | Signal | Mitigation |
 | --- | --- | --- | --- | --- | --- |
-| R17 | The agent writes Spatial SDK or InnerTube code from stale training data. | High | Wasted cycles | Build errors. Calls that do nothing. | `CLAUDE.md` requires live doc lookup. Small tasks. Build after every change. |
-| R18 | A token or a captured response with account data is committed to a repo with a GitHub remote. | Low | Account exposure | Review before push. | Token outside the repo. Captures git-ignored. Rule in `CLAUDE.md`. If it happens: revoke the grant, rewrite history. |
-| R19 | The agent tests write actions on the wrong account. | Low | Stray likes or subscriptions | | Secondary account. Every write undone in the same run. Agent asks before any write on the Premium account. |
+| R17 | The agent writes Spatial SDK or InnerTube code from stale training data. | High | Wasted cycles | Build errors. Calls that do nothing. | `AGENTS.md` requires live doc lookup, whichever tool is in use. Small tasks. Build after every change. |
+| R18 | A token or a captured response with account data is committed to a repo with a GitHub remote. | Low | Account exposure | Review before push. The fixture test from P0-6 fails. | Token outside the repo. Captures git-ignored. A test that scans fixtures for tokens and email addresses. Rule in `AGENTS.md`. If it happens: revoke the grant, rewrite history. |
+| R19 | The agent tests write actions on the wrong account. | Low | Stray likes or subscriptions | A write command refuses to run. | Secondary account. The bench refuses writes on any account but the named test account. Every write undone in the same run. Agent asks before any write on the Premium account. |
+| R27 | What passed on the test account behaves differently on the Premium account: a fuller feed with shelf types the test account never showed, members-only videos, different handling of signed-in stream requests. | Medium | Surprises on the day the app goes into daily use | The Phase 7 checks on your own account. | A seeded test account. Parsers that skip what they do not recognise. The read-only diagnostics page run on your account straight after sign-in. |
+| R28 | The work changes hands between coding tools or sessions, and the next agent redoes or contradicts what was done. | Medium | Wasted cycles, drift from the plan | `STATUS.md` out of step with the repo. | One rules file, `AGENTS.md`, for every tool. `STATUS.md` updated after every task, with evidence. Nothing kept only in a tool's memory. |
 
 ## Standing position on the unofficial API
 

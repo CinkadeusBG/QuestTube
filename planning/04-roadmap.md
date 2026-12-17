@@ -14,7 +14,7 @@ If either fails, the plan changes while the cost is still small.
 | Phase | Outcome | Size | Headset needed | Requirements |
 | --- | --- | --- | --- | --- |
 | 0 | Clean project, agent tooling, dark room with a floor | S | Briefly | ENV-1, ENV-2 |
-| 1 | Sign-in, feeds and stream URLs working from a PC command line | M | No | ACC-1, groundwork for BRW and PLY |
+| 1 | Sign-in, feeds and stream URLs working from a PC command line | L | No | ACC-1, groundwork for BRW and PLY |
 | 2 | 4K+ video playing on the headset, thumbstick seeks 10 s | M | Yes | PLY-2, PLY-9 |
 | 3 | App shell: sign-in screen, screen rig, panels, clock and battery, resize, drag, curved screen | M | Yes | SCR-1, SCR-2, SCR-3, STA-1, ACC-1, INP-1 |
 | 4 | Browsing: home, side nav, channels, playlists, search | L | Yes | BRW-1 to BRW-4, EXT-1, LNG-1 |
@@ -33,6 +33,10 @@ Sizes are relative: S is a sitting, M a few, L several. No dates, because YouTub
 4. When all agent checks pass, you do the headset checklist.
 5. The branch merges when your checklist passes.
 
+The work is not tied to one coding tool (Q16). Any agent starts a session by reading `AGENTS.md` and `planning/STATUS.md`, and the work can change hands at any task boundary. `STATUS.md` is the whole handover, so nothing the next session needs may live only in a tool's memory or a chat.
+
+Everything through Phase 7's agent checks runs on the test account. Where a headset checklist says "your" feed or "your" playlists before then, it means the test account's, compared with the same account on your phone.
+
 ---
 
 ## Phase 0 — Foundations
@@ -41,13 +45,13 @@ Sizes are relative: S is a sitting, M a few, L several. No dates, because YouTub
 
 | Task | Work |
 | --- | --- |
-| P0-1 | Install Meta's agent tooling for Claude Code (`/plugin marketplace add meta-quest/agentic-tools`, `/plugin install meta-vr@meta-quest`). Confirm with `/mcp`. Confirm the headset is listed as a device. |
-| P0-2 | Split the Gradle build into `:app`, `:youtube`, `:youtube-cli`. Re-check every version in `libs.versions.toml` against the current Spatial SDK samples. |
-| P0-3 | Remove the IFrame path: `player.html`, `YouTubePlayerBridge`, `YouTubeWebViewSetup`, `youtube_screen.xml`. Replace `.clinerules` with one line pointing to `CLAUDE.md`. |
+| P0-1 | Install the Meta VR CLI (`metavr`) and connect it to whichever coding agent is in use. Ask the owner before installing. `metavr init`, or `metavr mcp install <tool>`, registers its MCP server and skills with the common agents. `metavr mcp server` is the stdio server for any other MCP client. An agent with no MCP support runs the `metavr` commands directly. Take exact commands from the CLI's own help, since Meta's pages disagree on some of them (`06-research.md`). Confirm with `metavr doctor`, and confirm `metavr device list` shows the headset. |
+| P0-2 | Split the Gradle build into `:app`, `:youtube`, `:youtube-cli`. The last two are plain Kotlin/JVM modules. Add the Compose and serialization compiler plugins. Re-check every version in `libs.versions.toml` against the current Spatial SDK samples. |
+| P0-3 | Remove the IFrame path: `player.html`, `YouTubePlayerBridge`, `YouTubeWebViewSetup`, `youtube_screen.xml`. Remove the `IsdkGrabbable` and `IsdkPanelResize` components from the screen (Q9, Q15) and the hand-tracking entries from the manifest (Q6). |
 | P0-4 | Scene: void, floor plane, a placeholder Compose panel where the screen will be. Floor reference space, no locomotion. |
 | P0-5 | Debug command receiver (debug builds only) with a `ping` command. Logging convention: one tag per subsystem under `QuestTube/`. |
-| P0-6 | `.gitignore`: captured responses, tokens, local scratch. |
-| P0-7 | Rewrite `README.md` and `SETUP.md` for the new shape. |
+| P0-6 | `.gitignore`: captured responses (`captures/`), tokens, local scratch. A unit test in `:youtube` that fails if a committed fixture holds anything shaped like an OAuth token or an email address. |
+| P0-7 | Rewrite `README.md` and `SETUP.md` for the new shape. No step in either may assume a particular coding tool. |
 
 **Agent checks**
 
@@ -68,25 +72,26 @@ Sizes are relative: S is a sitting, M a few, L several. No dates, because YouTub
 
 Before starting, fill in `planning/test-videos.md` with one video of each kind: ordinary 1080p, 4K at 60 fps, 8K, a live stream, age-restricted, made for kids, non-16:9, longer than three hours, 360, VR180. The agent can find candidates by search; you confirm the list.
 
-Use a secondary Google account for this phase.
+Use a secondary Google account for this phase: the test account. A brand-new account has an empty history, no playlists and a generic home page, so there is nothing to test against. Before the phase starts, use the account for ten minutes in a browser or on your phone: subscribe to five or more channels, watch a few videos, like two, save two to Watch Later, and make one playlist with three videos in it. Then give the agent the account's channel handle. It goes in the bench's local config and guards the write commands.
 
 | Task | Work | Check |
 | --- | --- | --- |
-| P1-1 | Device-code sign-in, token refresh, token stored outside the repo. CLI `signin`. | After approval, a second run needs no code. A forced refresh succeeds. |
+| P1-1 | Device-code sign-in, token refresh, token stored outside the repo in `.questtube/` under the home folder. CLI `signin`. The bench reads back which account signed in and compares it with the named test account. | After approval, a second run needs no code. A forced refresh succeeds. `signin` prints whether this is the test account. |
 | P1-2 | InnerTube transport and `ClientProfiles.kt`, values taken from current reference source. Every request asks YouTube for English. | A raw `browse` call returns HTTP 200 for each profile. Labels in the response are in English. |
-| P1-3 | Feeds: home, subscriptions, history, Watch Later, liked, with paging. Playlists: the list of playlists you created and saved, and the videos in any one of them. | Each feed command prints at least 20 items with title, channel, duration and thumbnail URL. Page two differs from page one. A playlist created on the test account is listed, and its videos print in order. |
+| P1-3 | Feeds: home, subscriptions, history, Watch Later, liked, with paging. Playlists: the list of playlists you created and saved, and the videos in any one of them. | Home and subscriptions each print at least 20 items with title, channel, duration and thumbnail URL, and page two differs from page one. History, Watch Later and liked print what the test account was seeded with. The seeded playlist is listed, and its videos print in order. |
 | P1-4 | Watch data: details, related videos, comments. | For the 1080p test video: title and channel match, at least 10 related items, at least 10 comments or a clear "comments off". |
 | P1-5 | Channel page and search with suggestions. | A known channel lists its recent uploads. A fixed query returns results. |
-| P1-6 | Stream resolvers. Run the Android VR resolver and the NewPipeExtractor resolver against the full test list. Record per video: highest resolution, codecs offered, projection metadata, whether the URLs need any solving, and whether 20 MB downloads at well above playback speed. Take the signed-in TV resolver only far enough to learn which videos need it and which solver would work. | Table of results in the spike report. |
+| P1-6 | Stream resolvers. Run the Android VR resolver and the NewPipeExtractor resolver against the full test list. Record per video: highest resolution, codecs offered, projection metadata, whether the URLs need any solving, whether 20 MB downloads at well above playback speed, and whether any request was refused with a bot check (R23). Take the signed-in TV resolver only far enough to learn which videos need it and which solver would work. | Table of results in the spike report. |
 | P1-7 | Live: resolve the live test video to a manifest. | The manifest downloads and lists variants. |
-| P1-8 | Actions on the secondary account: like then remove, subscribe then unsubscribe, save then remove. Each is undone in the same run. | A read-back after each step shows the expected state. |
-| P1-9 | History reporting. | After a simulated 30-second play, the video is first in `history`. |
-| P1-10 | `doctor` command. Spike report in `planning/spikes/P1-youtube-access.md`. | `doctor` passes every line. |
+| P1-8 | Actions on the test account: like then remove, subscribe then unsubscribe, save then remove. Each is undone in the same run. The write commands refuse any account but the named test account. | A read-back after each step shows the expected state. Signed in to no account, or with the test account's name changed in the config, each write command refuses and sends nothing. |
+| P1-9 | History reporting, under the same guard. The history entry is the one test write that is not undone. It only ever lands on the test account. | After a simulated 30-second play, the video is first in `history`. |
+| P1-10 | `doctor` command, read-only. `doctor --writes` adds the P1-8 and P1-9 round-trips. Spike report in `planning/spikes/P1-youtube-access.md`. | `doctor` and `doctor --writes` pass every line. |
 
 **You do**
 
-- Approve the sign-in code on your phone.
-- Compare the `home` output with YouTube on your phone, signed in to the same account. Is it recognisably the same feed?
+- Seed the test account and give its channel handle, as described above.
+- Approve the sign-in code on your phone, choosing the test account.
+- Compare the `home` output with YouTube on your phone, signed in to the test account. Is it recognisably the same feed?
 
 **Decisions closed:** D1 (resolver order, whether a solver is needed now), D2 (is the TV home feed good enough).
 
@@ -100,10 +105,10 @@ Use a secondary Google account for this phase.
 
 | Task | Work | Check |
 | --- | --- | --- |
-| P2-1 | Media3 into a direct-to-surface video panel. Play any public HTTP test stream first. | Picture in a screenshot. Log shows a hardware decoder. |
-| P2-2 | Codec capability probe. | Log lists maximum size and frame rate for AV1, VP9 and H.264. |
+| P2-1 | Media3 into a direct-to-surface video panel, with a `zIndex` that puts the layer behind UI panels. Play any public HTTP test stream first. | Picture in a screenshot. Log shows a hardware decoder. If the capture leaves the video layer out, say so in the spike report. From then on the playback log line is the evidence for the picture, and screenshots cover the UI. |
+| P2-2 | Codec capability probe. | Log lists the hardware decoder for each of AV1, VP9 and H.264 and, for every format on the test list, whether that decoder accepts its exact size and frame rate. |
 | P2-3 | Resolver to format selection to DASH source. Play the test list at 1080p, 1440p, 2160p60 and 4320p. Then play each video with no level chosen. | Per video: decoded size equals the chosen format, dropped frames under 1% across 60 seconds. With no level chosen, each video starts at its highest decodable resolution. |
-| P2-4 | Controller input system, right controller. Thumbstick left and right seek 10 s, one step per flick, repeat on hold. A is play/pause. Debug commands `play` and `seek`. | After `seek +10`, position is within half a second of the target. Ten rapid commands land 100 s on. |
+| P2-4 | Controller input system, right controller. Thumbstick left and right seek 10 s, one step per flick, repeat on hold. A push counts for one axis only. The forward and back axis is recognised here so that it cannot leak into a seek, and it gets its job in Phase 3. A is play/pause. Debug commands `play` and `seek`. | After `seek +10`, position is within half a second of the target. Ten rapid commands land 100 s on. A unit test feeds the input logic a diagonal push and gets one axis. |
 | P2-5 | Aspect-fit quad for non-16:9 video. | Screenshot of the non-16:9 test video shows no bars and no cropping. |
 | P2-6 | Per-session playback log line. Spike report in `planning/spikes/P2-playback.md`. | Report holds the results table. |
 
@@ -112,6 +117,7 @@ Use a secondary Google account for this phase.
 - 4K is visibly sharper than 1080p with the screen at its default distance.
 - Motion is smooth and sound is in sync.
 - One sideways flick of the right thumbstick moves exactly 10 seconds. Holding repeats.
+- Hold the controller up between your eyes and the picture. The controller and its pointer are drawn in front of the video, not hidden behind it.
 - The 8K video plays, or the report explains why not.
 
 **Decision closed:** D3 (the highest resolution that plays cleanly, codec preference).
@@ -129,14 +135,16 @@ Use a secondary Google account for this phase.
 | P3-3 | Sign-in screen showing the address and code. Encrypted token store. Sign-out. |
 | P3-4 | Top panel: clock and battery, plus back, search, home and account buttons. |
 | P3-5 | Theme: dark, large type, large targets, clear hover state under the pointer. |
-| P3-6 | Screen distance on the thumbstick's forward and back axis: back brings the screen closer, forward sends it away. Smooth movement between limits. Saved between sessions. Reset in settings. |
-| P3-7 | Browsing input, right controller only: B goes back. Lists scroll by thumbstick and by trigger-drag, following the default for D6. |
+| P3-6 | Screen distance on the thumbstick's forward and back axis: back brings the screen closer, forward sends it away. Smooth movement between limits, at a fixed speed that eases in, because the stick is digital. Saved between sessions. Reset in settings. |
+| P3-7 | Browsing input, right controller only: B goes back. Lists scroll by thumbstick and by trigger-drag, following the default for D6. First find out whether the SDK already scrolls a panel under the pointer when the stick moves, and how to turn that off. D6's rule needs the app to decide. |
 | P3-8 | Curved screen setting: both screen panels switch between the quad and cylinder shapes. Page state and playback position survive the switch. |
 | P3-9 | Grab and drag: with the pointer on the screen, holding the grip trigger makes the screen follow the controller left, right, up and down. It keeps its distance and keeps facing you. A dead zone guards against accidental grabs. While grabbed, the thumbstick's forward and back axis moves it closer or farther. Saved between sessions and covered by the reset. Debug command `drag`. |
+| P3-10 | Debug command `doctor`: the bench's read-only checks, run inside the app on the headset, one log line each. |
 
 **Agent checks**
 
 - Reducer tests pass.
+- `doctor` passes on the headset, signed in to the test account.
 - Screenshots of each state, driven by debug commands: signed out, browsing, watching with menus hidden, watching with menus visible.
 - Battery in the screenshot matches `adb shell dumpsys battery`. Clock matches device time.
 - Screen distance, position and the curved setting survive an app restart.
@@ -161,11 +169,11 @@ Use a secondary Google account for this phase.
 
 ## Phase 4 — Browsing
 
-**Goal:** BRW-1 to BRW-3 and EXT-1.
+**Goal:** BRW-1 to BRW-4, EXT-1 and LNG-1.
 
 | Task | Work |
 | --- | --- |
-| P4-1 | Home grid: thumbnail, title, channel, views and age, duration badge, live badge. Loads more as you scroll. |
+| P4-1 | Home grid: thumbnail, title, channel, views and age, duration badge, live badge. Loads more as you scroll. Shorts shelves and non-video items are left out. |
 | P4-2 | Left navigation: Home, Subscriptions, Watch Later, History, Liked, Playlists. Current page highlighted. |
 | P4-3 | Playlists: a list of the playlists you created and the ones you saved. A playlist page lists its videos. Channel page with header, uploads and the channel's playlists. |
 | P4-4 | Search: search bar using the system keyboard, suggestions, results. |
@@ -182,12 +190,12 @@ Use a secondary Google account for this phase.
 
 **You check in the headset**
 
-- Is this your home feed? This is the final word on D2.
+- Home matches what the test account shows on your phone. The final word on D2 comes in Phase 7, on your own account.
 - Thumbnails are sharp and titles are readable.
 - Scrolling with the thumbstick is comfortable.
 - The keyboard appears for search, and its voice input works.
-- Subscriptions, Watch Later and History show what you expect.
-- Your own playlists are all there and open.
+- Subscriptions, Watch Later and History show what the test account holds.
+- The test account's playlists are all there and open.
 
 ---
 
@@ -198,10 +206,10 @@ Use a secondary Google account for this phase.
 | Task | Work |
 | --- | --- |
 | P5-1 | Selecting a video enters `Watching`. The picture replaces the page and starts playing at its highest resolution. Back returns to the page you left, following the default for D7. |
-| P5-2 | B toggles the menus. Transport panel: seek bar you can point at and drag, previous, back 10, play/pause, forward 10, next, elapsed and total time. A brief seek readout when menus are hidden. |
+| P5-2 | B toggles the menus, acting on release. Transport panel: seek bar you can point at and drag, previous, back 10, play/pause, forward 10, next, elapsed and total time. A brief seek readout when menus are hidden. |
 | P5-3 | Left panel: title, counts, channel row that opens the channel page, expandable description, comments with paging. |
 | P5-4 | Right panel: suggested videos with paging. Selecting one plays it. Autoplay toggle. A video started from a playlist is followed by the rest of that playlist, and next and previous step through it. |
-| P5-5 | Settings popup: quality list built from the video's real formats with the highest selected, speed, curved screen. Changing quality keeps the position. |
+| P5-5 | Settings menu, drawn inside the transport panel and not as a Compose `Popup` or `Dialog`: quality list built from the video's real formats with the highest selected, speed, curved screen. Changing quality keeps the position. |
 | P5-6 | Like, dislike and remove. Subscribe and unsubscribe. Save to Watch Later. The UI updates at once and rolls back on failure. |
 | P5-7 | Live streams: play, live badge, seek inside the DVR window, jump to live. |
 | P5-8 | History reporting during playback. |
@@ -220,7 +228,7 @@ Use a secondary Google account for this phase.
 - While a video plays there is nothing on screen but the picture.
 - B brings up controls, the left panel, the right panel, the clock and the battery. B again clears all of it.
 - The channel name takes the screen to that channel.
-- Suggested videos are the kind YouTube would suggest you.
+- Suggested videos are the kind YouTube shows beside the same video on your phone.
 - Leaving a video is easy with one hand.
 - The controls feel right. Note anything you reach for that is not there.
 
@@ -235,9 +243,9 @@ Use a secondary Google account for this phase.
 | Task | Work |
 | --- | --- |
 | P6-1 | Tune the floor material so it catches light without mirroring. |
-| P6-2 | Spike: colour source G1 against G2 at 1080p, 2160p and 4320p. Compare dropped frames and artefacts with the Phase 2 baseline. Report in `planning/spikes/P6-glow.md`. |
-| P6-3 | Build the chosen source and the projection light. Smoothing. A setting for off, low and normal. |
-| P6-4 | Glow from the page while browsing. |
+| P6-2 | Spike: colour source G1 against G2 at 1080p, 2160p and 4320p. G1's copy is decoded in software. Compare dropped frames and artefacts with the Phase 2 baseline. Report in `planning/spikes/P6-glow.md`. |
+| P6-3 | Build the chosen source and the projection light. Smoothing. A setting for off, low and normal. Off stops the second stream as well as the light. |
+| P6-4 | Glow from the page while browsing, if the light can read the Screen UI panel. If it cannot, a fixed dim wash. |
 
 **Agent checks**
 
@@ -261,20 +269,26 @@ Use a secondary Google account for this phase.
 | Task | Work |
 | --- | --- |
 | P7-1 | Match the display refresh rate to the video's frame rate. |
-| P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as `doctor`. |
+| P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as the `doctor` debug command from P3-10. |
 | P7-3 | Performance pass with menus open and while scrolling. If UI work stalls rendering, move the panels to their own process. |
 | P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. |
 | P7-5 | Release build: signed with a personal key, shrinker rules for serialization and NewPipeExtractor, debug features gone. |
 | P7-6 | `README.md` section: what to do when YouTube breaks playback. |
-| P7-7 | Sign the Premium account in. |
+| P7-7 | You sign the Premium account in. This comes last, after the agent checks below. From here on the agent sends the app no command that writes to the account without asking. |
 
 **Agent checks**
+
+Run on the test account, before P7-7.
 
 - A 30-minute playback soak with no errors in the log.
 - The release build installs and passes the Phase 5 walk-through.
 
+After P7-7, with your go-ahead: the diagnostics page passes on your account. It is read-only.
+
 **You check**
 
+- With your own account signed in: home, subscriptions, history, Watch Later and your playlists are yours. This is the final word on D2.
+- A video that played on the test account plays the same on yours.
 - A week of normal use. Keep a list of annoyances; they become the next tasks.
 
 ---
@@ -306,7 +320,7 @@ This phase leans on you more than any other. The agent cannot turn its head.
 | SCR-1 resizable screen, thumbstick forward and back | 3 | Screen rig, §6.4 |
 | SCR-2 curved screen setting | 3 | §6.5 |
 | SCR-3 grab and drag with grip | 3 | §6.4, P3-9 |
-| BRW-1 home feed | 1, 4 | `YouTubeFeeds`, Screen UI |
+| BRW-1 home feed | 1, 4, 7 | `YouTubeFeeds`, Screen UI. Judged on your own account in Phase 7. |
 | BRW-2 side navigation | 4 | Left panel |
 | BRW-3 channel pages | 4 | `YouTubeFeeds.channel` |
 | BRW-4 playlists, including your own | 1, 4, 5 | `YouTubeFeeds`, P4-3, P5-4 |
