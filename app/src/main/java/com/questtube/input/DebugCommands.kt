@@ -8,11 +8,18 @@ object DebugCommands {
     const val ACTION = "com.questtube.DEBUG_COMMAND"
     const val EXTRA_COMMAND = "command"
 
+    /**
+     * Commands the running app answers, such as `stats`. Set by the activity while it is alive. It
+     * returns null for a command it does not know.
+     */
+    @Volatile
+    var handler: ((String) -> String?)? = null
+
     fun logLineFor(command: String?): String? {
-        return when (command?.trim()) {
+        return when (val c = command?.trim()) {
             "ping" -> "ping ok"
             null, "" -> null
-            else -> "unknown command"
+            else -> handler?.invoke(c) ?: "unknown command"
         }
     }
 }

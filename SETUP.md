@@ -70,6 +70,8 @@ metavr adb shell am broadcast -a com.questtube.DEBUG_COMMAND -n com.questtube/.i
 metavr log --tag QuestTube/Debug --level I
 ```
 
+The same broadcast with `--es command stats` logs the current playback session line under `QuestTube/Debug`.
+
 The log line is `ping ok`, under the tag `QuestTube/Debug`. Release builds have no receiver. The receiver never writes the command text, so a bad argument cannot land in the log.
 
 ## When you add a Spatial Editor scene

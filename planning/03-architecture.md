@@ -404,7 +404,7 @@ Nice to have, last phase, and the architecture leaves room: `StreamResolver` alr
 | App builds | `gradlew :app:assembleDebug`. |
 | App on the headset | Deploy and launch with Meta VR CLI, drive it with debug commands, capture screenshots, read logcat. The CLI works through its MCP server or as plain commands, and `adb` covers the same jobs, so no step depends on one coding tool. The headset can sit on a desk with its proximity sensor overridden from Meta Quest Developer Hub. |
 | YouTube layer on the headset | A `doctor` debug command runs the bench's read-only checks inside the app. The PC and the headset differ in network stack and runtime, so passing on one does not prove the other (risk R25). |
-| Playback | A log line per session: decoder name, video size, frames rendered and dropped. Whether a screenshot includes the direct-to-surface video layer is not documented. P2-1 finds out. If it does not, this log line is the evidence for the picture, and screenshots cover the UI only. |
+| Playback | A log line per session: decoder name, video size, frames rendered and dropped. P2-1 (17 Dec 2026) found that a Meta Cam screenshot does include the direct-to-surface video layer, so screenshots can show the picture. The log line is the evidence for decoder and frame counts. |
 
 What only a person can judge goes on the per-phase headset checklist in the roadmap: sharpness, smoothness, comfort, whether the controls feel right, whether the glow looks good.
 

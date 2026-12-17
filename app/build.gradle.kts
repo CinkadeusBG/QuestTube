@@ -7,9 +7,9 @@ plugins {
 
 android {
     namespace = "com.questtube"
-    // Horizon OS on Quest 3 is Android 14 (API 34). Match the Spatial SDK samples.
-    //noinspection GradleDependency
-    compileSdk = 34
+    // Horizon OS on Quest 3 is Android 14 (API 34): minSdk and targetSdk stay there.
+    // compileSdk is 36 only because Media3 1.11 requires it to build (owner approved, 17 Dec 2026).
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.questtube"
@@ -62,6 +62,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.material3)
+
+    implementation(libs.media3.exoplayer)
 
     implementation(libs.meta.spatial.sdk.base)
     implementation(libs.meta.spatial.sdk.compose)

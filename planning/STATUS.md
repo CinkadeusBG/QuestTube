@@ -7,7 +7,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 started on 17 Dec 2026. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P2-1, Media3 into a direct-to-surface video panel.
+- **Next task:** P2-2, codec capability probe.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -18,6 +18,16 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P2-1 Direct-to-surface video panel
+
+- `:app` plays through `playback/PlaybackController` (Media3 ExoPlayer 1.11.1) onto a `VideoSurfacePanelRegistration` quad at the screen's place, layer `zIndex` 0. UI panels go to 1 from Phase 3. It logs the video decoder when it starts, plus one session line (decoder, size, frames rendered and dropped). The debug command `stats` prints that line mid-session.
+- With your approval: Android SDK Platform 36 installed, and `compileSdk` raised to 36 for Media3 1.11. `minSdk` and `targetSdk` stay 34.
+- Check, on the headset with the public Media3 frame-counter stream:
+  - `c2.qti.avc.decoder (hardware)`.
+  - `stats`: 1280×720, 689 frames rendered, 0 dropped.
+  - The screenshot shows the playing frame counter, so captures include the video layer.
+- Details in `planning/spikes/P2-playback.md`.
 
 ### 2026-12-17 — Phase 1 closed
 
