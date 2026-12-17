@@ -1,0 +1,72 @@
+# Decisions and open questions
+
+The first half records what was decided on 16 Dec 2026, in three rounds. The second half lists what is still open, each with a default and the thing that settles it.
+
+## Decided
+
+### Round one
+
+| # | Question | Decision | What it means for the plan |
+| --- | --- | --- | --- |
+| Q1 | How does the app get YouTube's content? | **Native client on YouTube's internal API.** | QuestTube draws its own UI and decodes video natively. The approach is unofficial, not permitted by YouTube's Terms of Service, and will need fixes when YouTube changes things. Accepted. |
+| Q2 | Who is it for? | **Just your own headset, sideloaded.** | No store rules, no multi-user support, no update channel. One account. |
+| Q3 | What does the floor do? | **Soft glow.** A pool of coloured light that follows the picture. | A light driven by the video's average colour, not a mirror image. |
+| Q4 | Who writes the code? | **An AI agent builds, you test on the headset.** | Roadmap tasks are small, each with a check the agent can run and a separate list for you to check in the headset. |
+| Q5 | Is smart-TV style sign-in acceptable? | **Yes.** | The app shows a code. You approve it on a phone or PC. |
+| Q6 | Controllers or hands? | **Controllers only.** | No gesture equivalents needed. |
+| Q7 | Extras in the first version? | **Search. Like, subscribe and save. Live streams.** | Captions move to the backlog. |
+| Q8 | Which coding agent? | **Claude Code.** | Rules live in `CLAUDE.md` at the repo root. `.clinerules` is retired in Phase 0. |
+
+Why the other answers to Q1 lost: official APIs have no home feed, Watch Later, History or related videos. An embedded website runs into Google's block on sign-in from embedded browsers and caps picture quality at the panel's resolution. Details are in `01-groundwork-audit.md`.
+
+### Round two
+
+| # | Question | Decision | What it means for the plan |
+| --- | --- | --- | --- |
+| Q9 | How is the screen resized? | **Thumbstick, forward and back.** Pull back and the screen comes closer, so it looks larger. Push forward and it goes away, so it looks smaller. | This replaces the corner handle, the size presets and the grip combination. The screen's distance is the one number that changes. It moves smoothly while the stick is held, between limits tuned in the headset, and the position is saved. |
+| Q10 | Which controller? | **Everything works from the right controller alone.** | On Quest controllers A and B are on the right, X and Y are on the left. So the controls are the right trigger, grip, thumbstick, A and B. X and Y are not used. The left controller can stay on the table. |
+| Q11 | Playlists? | **Available, including your own.** | The Playlists entry in the left panel lists playlists you created and playlists you saved. A playlist opens as a page and its videos play in order. Playlists found on channel pages and in search open the same way. |
+| Q12 | Language? | **English only.** | The UI is in English and YouTube is asked for English titles and labels. No language setting. |
+| Q13 | Default quality? | **The highest resolution available, on every video.** | The 2160p default cap is gone. The only limit is what the headset decodes cleanly, which Phase 2 measures (D3). The quality picker stays for lowering it on a given video. Where a video offers 8K, that means more bandwidth, heat and battery than 4K. |
+| Q14 | Curved screen? | **An option in settings.** | Moves from the backlog into the first version. Off by default. The SDK has a cylinder shape for both UI panels and video panels. |
+
+### Round three
+
+| # | Question | Decision | What it means for the plan |
+| --- | --- | --- | --- |
+| Q15 | How is the screen moved? | **Grab it with the grip trigger and drag.** Left, right, up and down within your view. Like dragging, but with grip, not the index trigger. | Point at the screen, hold grip, move the controller, and the screen follows. Let go and it stays. The side panels, top bar, transport controls and glow come along. Dragging leaves the distance alone, since that is the thumbstick's job (Q9). The index trigger stays free for selecting. |
+
+## Still open
+
+| # | Question | Default | Settled by |
+| --- | --- | --- | --- |
+| D1 | Which stream source is primary, and is a JavaScript challenge solver needed in the first version? | Own request as the Quest YouTube client first, NewPipeExtractor second, signed-in TV client with a solver last. | Phase 1 |
+| D2 | Is the signed-in TV client's home feed close enough to the normal YouTube home page? | Yes, flattened into a grid. | Phase 1, then your eyes in Phase 4 |
+| D3 | What is the highest resolution the headset plays cleanly, and which codec is preferred at each resolution? | Whatever the decoder reports it can handle. AV1 preferred above 2160p. | Phase 2 |
+| D4 | Where does the glow get its colour from during playback? | A tiny low-resolution copy of the video feeding a projection light. | Phase 6 |
+| D5 | Can VR180 be rendered correctly with what the SDK offers? | Unknown. 360 first. | Phase 8 |
+| D6 | The thumbstick's forward and back axis now moves the screen (Q9). Lists need that axis for scrolling too. How do they share it? | The stick scrolls while the pointer rests on a list: the home feed, comments, suggestions. Anywhere else it moves the screen closer or farther. While the screen is grabbed with grip (Q15), the stick always moves it closer or farther, whatever is under the pointer. Lists can also be dragged with the index trigger. While a video plays with menus hidden there is no list, so the stick always moves the screen. | Your call, then Phase 3 in the headset |
+| D7 | With the right controller only (Q10), how do you leave a playing video? | Press B to bring up the menus, then select Back on the top bar. Shortcut: hold B for half a second. | Your call, then Phase 5 in the headset |
+
+The alternative for D6 is to give the stick to the screen entirely and scroll only by dragging. That is simpler to explain and slower to browse with.
+
+## Working assumptions
+
+Used unless you say otherwise. Any of these is cheap to change before its phase starts.
+
+- Targets are Quest 3 and Quest 3S.
+- VR void only. No passthrough mode.
+- Bringing the screen closer is a real move toward you, not a scale in place. In a void the two look nearly identical. Phase 3 compares them for comfort.
+- The side panels, top bar and transport controls travel with the screen.
+- A grab starts only with the pointer on the screen, and only once the controller has moved past a small dead zone, so a finger resting on the grip does not nudge it.
+- The screen turns to keep facing you as it is dragged, including when it is raised overhead.
+- Where the screen was left is saved between sessions. The reset in settings puts it back straight ahead.
+- One sideways flick of the thumbstick is one 10-second step. Holding it repeats.
+- The left thumbstick does what the right one does, but nothing ever needs it.
+- Trigger selects. A is play/pause while watching. B toggles the menus while watching and goes back a page while browsing.
+- Selecting a channel name during playback stops the video and shows the channel on the screen.
+- Comments are read-only.
+- Where a video has more than one audio track, the English one plays if there is one. Otherwise the original plays.
+- A speed picker is included alongside the quality picker.
+- Videos watched in QuestTube are reported to your YouTube watch history, as the official app would.
+- HDR video plays in its SDR version, at the highest resolution that version offers.
