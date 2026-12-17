@@ -11,7 +11,6 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- Phase 1 (D2): open YouTube on your phone, signed in to the test account, and compare its home page with `gradlew :youtube-cli:run --args="home"`. Is it recognisably the same feed?
 - P1-3: check that `playlist PLbygaAp1O5sE` (your "test23") lists its three videos in the order your phone shows. The first one printed matches the playlist's cover picture.
 
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
@@ -21,6 +20,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — D2 checked on the test account
+
+- You compared the bench's `home` (17 items) with the test account's home page on your phone: "it mostly matches, or enough to call it a win". D2 holds for Phase 1; Phase 7 checks it again on your own account.
 
 ### 2026-12-17 — P1-10 Doctor
 
