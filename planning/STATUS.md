@@ -5,8 +5,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-4 done. P1-1 is on local `main`; P1-2 to P1-4 are committed on `phase-1`. Nothing is pushed.
-- **Next task:** P1-5, channel page and search with suggestions.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-5 done. P1-1 is on local `main`; P1-2 to P1-5 are committed on `phase-1`. Nothing is pushed.
+- **Next task:** P1-6, the stream resolver spike. It needs the rest of `test-videos.md` filled in first.
 - **Heads-up for P1-6:** yt-dlp now reports the Android VR client gets every format refused (403) since 17 Aug 2026 without a proof-of-origin token. That is the planned first resolver. P1-6 measures it; if it holds, D1's default is overturned and the agent stops and asks (`06-research.md`).
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,20 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-5 Channel page and search
+
+- `YouTubeFeeds` gained `channel`, `channelShelf`, `search` and `suggestions`, all on the signed-in TV profile except suggestions.
+- Channel: the header (name, handle, subscribers, avatar, banner, subscribe state, description) and titled shelves of tiles. Shorts and posts are dropped. On TV, browsing a shelf's "see all" endpoint (`browseId` with `params`) returns the same channel page again. So each shelf is paged with its own continuation, which answers as `horizontalListContinuation`. The uploads are the shelf that links to the `videos` tab.
+- Search: TV search items are `lockupViewModel`, a newer format than the tiles, so `LockupParser` reads them. Only the first shelf, the results, is kept. "Previously watched", "People also search for" and Shorts are left out. Pages through the results shelf's continuation.
+- Suggestions: YouTube.js's request to `suggestqueries-clients6.youtube.com/complete/search`, a signed-out GET that answers JSONP. It goes through `InnerTube.getText`, so it follows the same one-at-a-time, no-retry rule.
+- Bench: `channel ID [--more]`, `search QUERY [--pages N]`, `suggest QUERY`.
+- Evidence:
+  - `channel UCuAXFkgsw1L7xaCfnd5JJOw --more` (Rick Astley): header read, uploads shelf 24 videos newest first ("3 weeks ago", "5 months ago", …), the next part 24 more, "repeats 0 of 24".
+  - `search rick astley --pages 2`: 20 results (the official video first, then the channel), page 2 17 results, then no further page.
+  - `suggest rick ast`: 14 suggestions.
+  - `:youtube:test`: 36 tests pass, 5 of them new.
+- Note: TV search ended after 37 results for this query. If that proves too few in use, the web profile's search is the fallback the architecture already names (via NewPipeExtractor).
 
 ### 2026-12-17 — P1-4 Watch data
 

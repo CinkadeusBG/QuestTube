@@ -45,7 +45,7 @@ internal fun feedCommand(cmd: String, args: List<String>): Int {
         val page = TvFeedParser.parse(Json.parseToJsonElement(raw).jsonObject)
         got += page
         println("-- page $n${page.title?.let { " ($it)" } ?: ""}: ${page.items.size} items, next page ${if (page.continuation != null) "available" else "none"}")
-        page.items.forEachIndexed { i, item -> println("%3d %s".format(i + 1, describe(item))) }
+        page.items.forEachIndexed { i, item -> println("%3d %s".format(i + 1, describeItem(item))) }
         continuation = page.continuation
     }
     val total = got.sumOf { it.items.size }
@@ -58,12 +58,12 @@ internal fun feedCommand(cmd: String, args: List<String>): Int {
     return if (total > 0) 0 else 1
 }
 
-private fun describe(item: FeedItem): String = when (item) {
+internal fun describeItem(item: FeedItem): String = when (item) {
     is VideoItem -> listOfNotNull(
         if (item.isLive) "LIVE" else "video",
         item.id, item.title, item.channel, item.duration, item.views, item.published, item.thumbnailUrl?.substringBefore('?'),
     ).joinToString(" | ")
     is PlaylistItem -> listOfNotNull("playlist", item.id, item.title, item.subtitle, item.videoCount, item.thumbnailUrl?.substringBefore('?')).joinToString(" | ")
-    is ChannelItem -> listOfNotNull("channel", item.id, item.title, item.subtitle).joinToString(" | ")
+    is ChannelItem -> listOfNotNull("channel", item.id, item.title, item.subtitle, item.thumbnailUrl?.take(40)).joinToString(" | ")
 }
 

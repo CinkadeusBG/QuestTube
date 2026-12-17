@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * - History, Playlists: `gridRenderer > tileRenderer`.
  * - A playlist (`VL…`): `twoColumnRenderer`, header in `leftColumn`, `playlistVideoListRenderer` on the right.
  *
- * Every item is a `tileRenderer`. Ads (no `contentType`, or an ad badge) and Shorts are left out.
+ * Items are `tileRenderer`s; search results are `lockupViewModel`s ([LockupParser]). Ads (no `contentType`, or an ad badge) and Shorts are left out.
  * Fields are read tolerantly; a tile that lacks an ID or title is skipped, never fatal (architecture §4.4).
  */
 object TvFeedParser {
@@ -31,12 +31,14 @@ object TvFeedParser {
     private val PAGED_CONTAINERS = setOf(
         "sectionListRenderer", "gridRenderer", "playlistVideoListRenderer",
         "sectionListContinuation", "gridContinuation", "playlistVideoListContinuation",
+        // A shelf's own continuation (channel uploads, search results). Only ever at the top of a response.
+        "horizontalListContinuation",
     )
 
     fun parse(root: JsonObject): FeedPage {
         val scope = selectedTab(root) ?: root
         val seen = HashSet<String>()
-        val items = tiles(scope).mapNotNull(::tile).filter { seen.add(it.id) }.toList()
+        val items = tiles(scope).mapNotNull(::item).filter { seen.add(it.id) }.toList()
         return FeedPage(items, continuation(scope) ?: continuation(root), title(root))
     }
 
@@ -47,13 +49,18 @@ object TvFeedParser {
         return tabs.firstOrNull { (it["selected"] as? JsonPrimitive)?.content == "true" } ?: tabs.firstOrNull()
     }
 
-    private fun tiles(root: JsonElement): Sequence<JsonObject> = sequence {
+    /** A `tileRenderer` or `lockupViewModel` wrapper to its item. */
+    fun item(wrapper: JsonObject): FeedItem? =
+        (wrapper["tileRenderer"] as? JsonObject)?.let(::tile)
+            ?: (wrapper["lockupViewModel"] as? JsonObject)?.let(LockupParser::lockup)
+
+    /** Item wrappers (objects holding a `tileRenderer` or `lockupViewModel`) in document order. */
+    fun tiles(root: JsonElement): Sequence<JsonObject> = sequence {
         val stack = ArrayDeque<JsonElement>().apply { add(root) }
         while (stack.isNotEmpty()) {
             when (val e = stack.removeLast()) {
                 is JsonObject -> {
-                    val t = e["tileRenderer"] as? JsonObject
-                    if (t != null) yield(t)
+                    if (e["tileRenderer"] is JsonObject || e["lockupViewModel"] is JsonObject) yield(e)
                     else e.entries.reversed().forEach { (k, v) -> if (k !in SKIP) stack.addLast(v) }
                 }
                 is JsonArray -> e.reversed().forEach(stack::addLast)
@@ -61,6 +68,13 @@ object TvFeedParser {
             }
         }
     }
+
+    /** A list container's own `nextContinuationData` token. */
+    fun token(container: JsonObject): String? =
+        (container["continuations"] as? JsonArray)?.firstNotNullOfOrNull { c ->
+            val data = (c as? JsonObject)?.let { it["nextContinuationData"] ?: it["reloadContinuationData"] } as? JsonObject
+            (data?.get("continuation") as? JsonPrimitive)?.content
+        }
 
     /** The outermost paged container's `nextContinuationData`, found before any shelf's own. */
     fun continuation(root: JsonElement): String? {
@@ -80,12 +94,6 @@ object TvFeedParser {
         }
         return null
     }
-
-    private fun token(container: JsonObject): String? =
-        (container["continuations"] as? JsonArray)?.firstNotNullOfOrNull { c ->
-            val data = (c as? JsonObject)?.let { it["nextContinuationData"] ?: it["reloadContinuationData"] } as? JsonObject
-            (data?.get("continuation") as? JsonPrimitive)?.content
-        }
 
     private fun title(root: JsonObject): String? = JsonTree.objects(root).firstNotNullOfOrNull { o ->
         listOf("tvSurfaceHeaderRenderer", "entityMetadataRenderer", "tvSecondaryNavRenderer")

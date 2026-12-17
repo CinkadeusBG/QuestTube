@@ -28,6 +28,9 @@ fun main(args: Array<String>) {
         println("  playlist ID [--pages N] [--capture]")
         println("  watch VIDEO_ID          details and related videos")
         println("  comments VIDEO_ID [--pages N]")
+        println("  channel CHANNEL_ID [--more]")
+        println("  search QUERY [--pages N]")
+        println("  suggest QUERY")
         return
     }
     val code = try {
@@ -37,6 +40,9 @@ fun main(args: Array<String>) {
             "raw" -> raw(args.drop(1))
             "watch" -> watchCommand(args.drop(1))
             "comments" -> commentsCommand(args.drop(1))
+            "channel" -> channelCommand(args.drop(1))
+            "search" -> searchCommand(args.drop(1))
+            "suggest" -> suggestCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }

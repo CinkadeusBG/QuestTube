@@ -49,6 +49,26 @@ class InnerTube(
     fun call(profile: ClientProfile, endpoint: String, body: JsonObject = JsonObject(emptyMap())): InnerTubeResponse =
         synchronized(lock) { send(profile, endpoint, body) }
 
+    /**
+     * A plain signed-out GET outside InnerTube (search suggestions). Same rules: one at a time,
+     * no retries, [profile]'s user agent, English.
+     */
+    fun getText(profile: ClientProfile, url: String): String = synchronized(lock) {
+        val req = Request.Builder().url(url)
+            .header("User-Agent", profile.userAgent)
+            .header("Accept-Language", ClientProfiles.LANGUAGE)
+            .get().build()
+        val name = url.substringAfter("://").substringBefore('?')
+        try {
+            http.newCall(req).execute().use {
+                if (!it.isSuccessful) throw InnerTubeException(name, it.code, "$name failed with HTTP ${it.code}")
+                it.body?.string().orEmpty()
+            }
+        } catch (e: java.io.IOException) {
+            throw InnerTubeException(name, null, "$name network error: ${e.javaClass.simpleName}")
+        }
+    }
+
     private fun send(profile: ClientProfile, endpoint: String, body: JsonObject): InnerTubeResponse {
         val token = if (profile.signedIn) {
             (accessToken ?: throw InnerTubeException(endpoint, null, "${profile.key} needs sign-in and no one is signed in"))()
