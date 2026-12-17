@@ -48,6 +48,7 @@ fun main(args: Array<String>) {
             "resolve" -> resolveCommand(args.drop(1))
             "tvplayer" -> tvPlayerSpike(args.drop(1))
             "live" -> liveCommand(args.drop(1))
+            "like", "subscribe", "save" -> writeCommand(cmd, args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
@@ -101,9 +102,27 @@ private fun signin(flags: Set<String>): Int {
 /** The bench's one transport. Signed-in calls get a fresh token on demand. */
 internal fun innerTube(auth: YouTubeAuth = YouTubeAuth(FileTokenStore())): InnerTube =
     InnerTube(
+        http = benchHttp,
         accessToken = if (auth.isSignedIn()) ({ auth.accessToken() }) else null,
         visitor = FileVisitorStore(),
     )
+
+/** Every InnerTube request the bench sends, counted, so a write command can show it sent nothing. */
+internal var innerTubeRequests = 0
+    private set
+internal var innerTubeWrites = 0
+    private set
+private val WRITE_PATHS = listOf("/like/like", "/like/removelike", "/like/dislike", "/subscription/subscribe",
+    "/subscription/unsubscribe", "/browse/edit_playlist", "/playlist/create", "/playlist/delete")
+
+private val benchHttp: okhttp3.OkHttpClient = okhttp3.OkHttpClient.Builder()
+    .addInterceptor { chain ->
+        innerTubeRequests++
+        val path = chain.request().url.encodedPath
+        if (WRITE_PATHS.any { path.endsWith(it) }) innerTubeWrites++
+        chain.proceed(chain.request())
+    }
+    .build()
 
 /** Writes a raw response under the git-ignored `captures/` folder. */
 internal fun capture(name: String, raw: String) {

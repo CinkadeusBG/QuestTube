@@ -5,8 +5,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-7 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P1-8 actions on the test account (like, subscribe, save, each undone in the same run).
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-8 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
+- **Next task:** P1-9 history reporting on the test account.
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -21,6 +21,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-8 Actions on the test account
+
+- `:youtube` has `YouTubeActions` and `TvYouTubeActions` (like, remove like, subscribe, unsubscribe, save to Watch later, remove from it), plus `WriteGuard`. The app will use `WriteGuard.ALLOW_ALL`. The bench uses `TestAccountWriteGuard`, which refuses before sending anything when no test account is named or nothing is signed in. When another account is signed in, it refuses after one read-only `accounts_list`. Tests: `YouTubeActionsTest` (6).
+- Bench: `like VIDEO_ID`, `subscribe CHANNEL_ID`, `save VIDEO_ID`. Each runs read → write → read back → undo → read back. The undo runs even if the first read-back fails, and a state that is already set is left alone. Every bench run now prints how many InnerTube requests and writes it sent.
+- Check, on the test account: like, subscribe and save each showed the new state on read-back and the old state after the undo. Signed out, all three refused and sent 0 requests. With the config naming another account, all three refused and sent 0 writes. Details in `planning/spikes/P1-youtube-access.md`.
+- `:youtube:test` passes.
 
 ### 2026-12-17 — P1-7 Live
 

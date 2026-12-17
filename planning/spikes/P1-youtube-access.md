@@ -1,6 +1,6 @@
 # Spike P1: YouTube access
 
-The Phase 1 spike report. P1-6 (stream resolvers) and P1-7 (live) are below; P1-8 to P1-10 add their sections when they run.
+The Phase 1 spike report. P1-6 (stream resolvers), P1-7 (live) and P1-8 (actions) are below; P1-9 and P1-10 add their sections when they run.
 
 ## P1-6 Stream resolvers
 
@@ -82,4 +82,18 @@ Run on 17 Dec 2026 with the bench's `live rFZHOHl-L8A --resolver both`. Per reso
 | DASH manifest | 8 representations | n/a |
 
 **Finding.** Both resolvers give a live HLS master playlist that downloads and lists its variants. Live segments are not paced the way Android VR's video files are: the 1080p segment arrived at about 4.5 times its bitrate. This stream tops out at 1080p30, so 4K live is untested. The app hands the master playlist to Media3's HLS source.
+
+## P1-8 Actions on the test account
+
+Run on 17 Dec 2026, signed in as the test account. Requests on the signed-in TV profile, with bodies from YouTube.js. They match the endpoints the TV responses carry themselves.
+
+| Action | Write, undo | Read-back | Result |
+| --- | --- | --- | --- |
+| `like dQw4w9WgXcQ` | `like/like`, `like/removelike` with `target.videoId` | first page of Liked videos | not liked → liked → not liked |
+| `subscribe UCuAXFkgsw1L7xaCfnd5JJOw` | `subscription/subscribe`, `subscription/unsubscribe` with `channelIds` and YouTube.js's `params` | the channel header's `subscribed` | not subscribed → subscribed → not subscribed |
+| `save dQw4w9WgXcQ` | `browse/edit_playlist` `ACTION_ADD_VIDEO` to `WL`; removal is `ACTION_REMOVE_VIDEO` with the entry's `setVideoId`, read from the tile's "Remove from Watch later" endpoint | first page of Watch later | not saved → saved → not saved |
+
+Each change showed on the first read-back, about 1.5 s after the write. Each command sent 6 to 8 requests, 2 of them writes.
+
+**Guard.** Signed out (an empty home folder with only the config), each of the three commands refused with "not signed in" and sent 0 requests. With the config's test account name changed, each refused after one read-only `accounts_list` call and sent 0 writes. The config was restored straight after.
 
