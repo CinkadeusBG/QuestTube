@@ -8,17 +8,11 @@ import com.meta.spatial.toolkit.Scale
 import com.meta.spatial.toolkit.Transform
 
 /**
- * Programmatic distance and scale for the theater screen.
+ * Distance and scale for the theater screen.
  *
- * Grab handles and corner handles on the panel are the controls a person uses
- * in the headset. These methods are the API a later controller binding can call
- * (for example grip plus stick). [IsdkPanelResize] in Relayout mode changes
- * panel dimensions. [setUniformScale] writes the [Scale] component, which stacks
- * on top of those dimensions, so bind only one of those two size paths.
- *
- * The screen sits on +Z, which the Spatial SDK panel tutorial treats as in
- * front of the user at the floor origin. Yaw 180 turns the panel to face them.
- * Moving closer decreases Z.
+ * With floor reference space and an unrotated view origin, positive Z is in
+ * front of the viewer and a panel at identity rotation faces them. The old
+ * skeleton's 180 degree yaw was never checked on a headset.
  */
 class ScreenPlacement(private val screen: Entity) {
 
@@ -60,7 +54,7 @@ class ScreenPlacement(private val screen: Entity) {
             return Transform(
                 Pose(
                     Vector3(0f, CENTER_HEIGHT_METERS, distanceMeters),
-                    Quaternion(pitch = 0f, yaw = 180f, roll = 0f),
+                    Quaternion(pitch = 0f, yaw = 0f, roll = 0f),
                 ),
             )
         }

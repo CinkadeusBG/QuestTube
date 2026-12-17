@@ -23,3 +23,14 @@ app/scenes/**/Main.localsettings
 # Keystores
 *.jks
 *.keystore
+
+# Tokens and the bench config. The real store is .questtube under the home folder.
+.questtube/
+**/.questtube/
+.env
+.env.*
+*credentials.json
+*token.json
+
+# Local scratch
+/scratch/

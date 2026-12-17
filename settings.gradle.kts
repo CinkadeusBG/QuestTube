@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "QuestTube"
 include(":app")
+include(":youtube")
+include(":youtube-cli")

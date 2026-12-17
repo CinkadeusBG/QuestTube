@@ -4,12 +4,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Phase:** 0, not started.
-- **Next task:** P0-1.
-- **Blocked on:** nothing. P0-1 installs the Meta VR CLI on the PC, so it starts by asking you.
+- **Phase:** 0. Agent checks passed. Waiting on the headset checklist below.
+- **Next task:** your Phase 0 headset check. After that, P1-1. The branch is `phase-0`. It is not merged.
+- **Blocked on:** nothing. The Quest 3 proximity sensor is overridden, so the display stays awake with the headset on the desk.
 
 ## Waiting on you
 
+- Phase 0 headset check. Put the headset on with QuestTube running: you are standing in a dark space with a floor, and a blank screen sits in front of you at a comfortable height. Looking around is smooth.
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Choose the secondary Google account for Phases 1 to 7, the test account. Before Phase 1, seed it and give its channel handle (list at the top of Phase 1 in `04-roadmap.md`).
@@ -18,6 +19,45 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P0-7 README and SETUP
+
+- Rewrote `README.md` and `SETUP.md` for the three-module app. Install, build, launch, screenshot, and `ping` are Meta VR CLI commands, with no step that names a coding tool.
+- `gradlew.bat build` after the rewrite: BUILD SUCCESSFUL in 7s. 121 tasks, `:youtube:test` and `:app:test` up to date from the earlier green run.
+
+### 2026-12-17 — P0-6 Ignore rules and fixture guard
+
+- `.gitignore` now ignores `.questtube/`, `.env`, `*credentials.json`, `*token.json`, and `/scratch/`, on top of the existing `/captures/`.
+- `:youtube` scans `src/test/resources/fixtures` and fails on an email, a `ya29.` access token, a JWT, a bearer token, or a live `access_token` / `refresh_token` / `id_token` / `client_secret`. A `REDACTED` placeholder passes. Findings name the kind and the line, not the matched text.
+- Evidence: `:youtube:test` passed inside `gradlew.bat build` (BUILD SUCCESSFUL, first full run 4m 40s).
+
+### 2026-12-17 — P0-5 Debug ping
+
+- Debug builds register `com.questtube.input.DebugCommandReceiver` for `com.questtube.DEBUG_COMMAND`. Release builds do not. Tags are `QuestTube/` plus the subsystem.
+- Evidence, on the final debug build, headset `2G0YC1ZFB403CD`: `metavr adb shell am broadcast -a com.questtube.DEBUG_COMMAND -n com.questtube/.input.DebugCommandReceiver --es command ping` then `metavr log --tag QuestTube/Debug --level I` printed `QuestTube/Debug: ping ok` at 14:53:16.651.
+
+### 2026-12-17 — P0-4 Dark room
+
+- Floor reference space, passthrough off, locomotion unregistered. A 16 m floor and a blank Compose panel, 3.2 m by 1.8 m, centred 1.5 m up and 3.5 m in front. Positive Z, no extra yaw. The old 180 degree yaw was never checked on a headset. This capture shows the panel facing the viewer.
+- `QuestTube/Scene: Dark room ready` at 14:51:03.296.
+- Screenshot: `planning/evidence/p0-room.jpg`. It shows the blank panel and the floor. The first capture was solid black until the proximity sensor was overridden. Left overridden so later captures work with the headset on the desk.
+
+### 2026-12-17 — P0-3 IFrame path removed
+
+- Deleted `player.html`, `YouTubePlayerBridge`, `YouTubeWebViewSetup`, `youtube_screen.xml`, and `ThumbstickScrubSystem` (it only called the removed bridge). Removed `IsdkGrabbable` and `IsdkPanelResize` from the screen, and the hand-tracking feature and permission from the manifest. The app no longer depends on `meta-spatial-sdk-isdk`. The version stays pinned in `libs.versions.toml`.
+
+### 2026-12-17 — P0-2 Three modules
+
+- `:app`, `:youtube`, and `:youtube-cli`. The last two are Kotlin/JVM. Compose compiler plugin on `:app`. Serialization plugin on `:youtube`.
+- Checked `StarterSample/gradle/libs.versions.toml` on 17 Dec 2026. Shared versions match: Spatial SDK 0.15.0, AGP 8.11.1, Kotlin 2.1.0, core-ktx 1.13.1, Compose BOM 2024.09.03, Gradle 9.4.1. The sample still sets `kotlinCompilerExtensionVersion` 1.5.15. This project uses the Kotlin 2.1 compose compiler plugin and does not set that old property.
+- Evidence: `gradlew.bat build` BUILD SUCCESSFUL.
+
+### 2026-12-17 — P0-1 Meta VR CLI
+
+- Installed with Meta's Windows installer. `metavr` 1.12.1.48.12 at `%USERPROFILE%\.metavr\bin`. No Meta account sign-in.
+- `metavr init -y --no-auth`, then `metavr init -y --no-auth --claude-code --cursor --codex --opencode`. Skills and the MCP server are configured for Claude Code, Cursor, Codex, and OpenCode. This session calls the `metavr` commands directly.
+- `metavr doctor` found JDK 17.0.21.1 at the Temurin install and the Android SDK at `%LOCALAPPDATA%\Android\Sdk`. Android Studio is not installed. It was not installed.
+- `metavr device list`: `2G0YC1ZFB403CD`, state `device`, Quest 3.
 
 ### 2026-12-16 — Plan review, and any coding agent
 

@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.jetbrains.kotlin.android)
     alias(libs.plugins.meta.spatial.plugin)
+    alias(libs.plugins.compose.compiler)
 }
 
 android {
@@ -43,6 +44,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     compileOptions {
@@ -57,23 +59,24 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+
     implementation(libs.meta.spatial.sdk.base)
+    implementation(libs.meta.spatial.sdk.compose)
     implementation(libs.meta.spatial.sdk.toolkit)
     implementation(libs.meta.spatial.sdk.vr)
-    implementation(libs.meta.spatial.sdk.isdk)
     implementation(libs.meta.spatial.sdk.castinputforward)
     implementation(libs.meta.spatial.sdk.hotreload)
     implementation(libs.meta.spatial.sdk.datamodelinspector)
+
+    testImplementation(libs.junit)
 }
 
-// The theater screen is spawned in QuestTubeActivity, so this project does not
-// export a Spatial Editor scene. The first build does not need the Editor CLI.
-//
-// When app/scenes/Main.metaspatial exists, add an exportItems item:
-//   projectPath.set(layout.projectDirectory.dir("scenes").file("Main.metaspatial"))
-//   outputPath.set(layout.projectDirectory.dir("src/main/assets/scenes"))
-// Set cliPath only if Editor is not on the default install path, for example:
-//   cliPath.set("C:/Program Files/Meta Spatial Editor/CLI.exe")
+// The room is spawned in QuestTubeActivity, so this project does not export a
+// Spatial Editor scene. Do not add scenes { exportItems } until a .metaspatial
+// file exists. That task shells out to the Spatial Editor CLI and fails without it.
 spatial {
     allowUsageDataCollection.set(false)
     hotReload {
