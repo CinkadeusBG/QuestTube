@@ -5,19 +5,27 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Next task:** P1-1, once the test account is seeded. `phase-0` is merged into local `main`. It has not been pushed.
-- **Blocked on:** the test account, below. The Quest 3 proximity sensor is still overridden, so the display stays awake with the headset on the desk.
+- **Phase:** 1 in progress. P1-1 done.
+- **Next task:** P1-2, InnerTube transport. Phase 0 is on local `main`, not pushed. Phase 1 changes are uncommitted.
+- **Blocked on:** nothing for P1-2. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
-- Choose the secondary Google account for Phases 1 to 7, the test account. Before Phase 1, seed it and give its channel handle (list at the top of Phase 1 in `04-roadmap.md`).
 - Confirm the test video list once the agent proposes it (`test-videos.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-1 Device-code sign-in
+
+- `:youtube` has `YouTubeAuth`, `OAuthClient`, `FileTokenStore`, `AccountInfoClient`, and `ClientProfiles.kt` (TV profile only for now). Bench command `signin [--capture] [--force-refresh] [--sign-out]`. Added OkHttp 4.12.0 and kotlinx-serialization-json 1.7.3. Flow, endpoints and TV client values taken from YouTube.js (`OAuth2.ts`, `Constants.ts`, `AccountManager.ts`), read 17 Dec 2026. The client identity is scraped from the TV page's script at run time and is not stored in the repo.
+- Tokens are in `.questtube/tokens.json` under the home folder. The bench config `.questtube/config.json` names the test account. The account's own handle is read back with `account/accounts_list` using the TV profile.
+- The named account was first `@UncleWalt`. The account that approved the code was `@eriklensherr51`, and the bench said "NOT the test account". On 17 Dec 2026 you chose `@eriklensherr51` as the test account, and the config now names it.
+- Evidence: first run, code approved on the phone, stored. Second run printed "already signed in, no code needed". `--force-refresh` printed "forced refresh succeeded". Last line: "this IS the test account (@eriklensherr51)". `:youtube:test` passes, including new tests for the parser and the token store.
+- `.gitignore` now ignores `captures/` in any folder, since running through Gradle puts it under `youtube-cli/`. The raw `accounts_list` response is in the root `captures/`.
 
 ### 2026-12-17 â€” Phase 0 headset check
 

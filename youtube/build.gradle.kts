@@ -8,5 +8,7 @@ kotlin {
 }
 
 dependencies {
+    api(libs.okhttp)
+    api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }
