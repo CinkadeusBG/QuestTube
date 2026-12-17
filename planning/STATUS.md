@@ -5,22 +5,29 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-9 done. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P1-10 `doctor` and `doctor --writes`, then the Phase 1 headset-free wrap-up.
-- **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Phase:** 1, all agent checks pass (P1-1 to P1-10), on branch `phase-1`. Waiting on your Phase 1 items below. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
+- **Next task:** Phase 2 (playback spike), once you have done the Phase 1 items under "Waiting on you".
+- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-
+- Phase 1 (D2): open YouTube on your phone, signed in to the test account, and compare its home page with `gradlew :youtube-cli:run --args="home"`. Is it recognisably the same feed?
 - P1-3: check that `playlist PLbygaAp1O5sE` (your "test23") lists its three videos in the order your phone shows. The first one printed matches the playlist's cover picture.
 
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
-- Confirm the test video list once the agent proposes it (`test-videos.md`).
+- Confirm the test video list (`test-videos.md`). P1-6 swapped in new 8K, stereo 360 and 1080p picks.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-10 Doctor
+
+- Bench `doctor [--writes]`: sign-in, the five feeds, playlists, one playlist, watch, comments, channel, search, suggestions, both resolvers, live, and the TV player script. One line each, PASS or FAIL with the failing part named. `--writes` adds the like, subscribe and save round trips and a history report, under the test-account guard.
+- Check: `gradlew :youtube-cli:run --args="doctor"` gave 17 of 17 PASS, 18 requests, 0 writes. `--args="doctor --writes"` gave 21 of 21 PASS, 51 requests, 10 writes, every round trip back in its starting state.
+- The spike report `planning/spikes/P1-youtube-access.md` has a summary at the top.
+- Phase 1's agent checks all pass. The owner items are under "Waiting on you".
 
 ### 2026-12-17 — P1-9 History reporting
 

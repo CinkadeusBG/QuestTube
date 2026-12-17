@@ -1,6 +1,20 @@
 # Spike P1: YouTube access
 
-The Phase 1 spike report. P1-6 (stream resolvers), P1-7 (live), P1-8 (actions) and P1-9 (history) are below; P1-10 adds their sections when they run.
+The Phase 1 spike report. P1-6 (stream resolvers), P1-7 (live), P1-8 (actions), P1-9 (history) and P1-10 (doctor) are below.
+
+## Summary
+
+Everything the app needs from YouTube works from the PC on the test account, as of 17 Dec 2026:
+
+- **Browsing**: sign-in, home, subscriptions, history, Watch later, liked, playlists, watch pages, comments, channels, search and suggestions all work on the signed-in TV client.
+- **Streams**:
+  - Android VR resolves every test video except the age-restricted and made-for-kids ones. It reaches 8K, AV1, 360 and VR180, with projection and stereo info.
+  - Its downloads are paced to about playback speed at 4K60 and above. Phase 2 measures whether that stalls on the headset.
+  - NewPipe is the second resolver: full line speed, but 2160p at most and no projection.
+- **No solver and no TV resolver in v1** (D1, closed). The signed-in TV client's HD formats are SABR-only.
+- **Live**: HLS master playlists with up to 1080p30 variants, from both resolvers.
+- **Writes**: like, subscribe, Watch later and history reporting all work, behind a guard that keeps test writes on the test account.
+- **`doctor` and `doctor --writes`** pass every line.
 
 ## P1-6 Stream resolvers
 
@@ -106,4 +120,12 @@ Run on 17 Dec 2026 with the bench's `report-play 9bZkp7q19f0`, signed in as the 
 3. History read back: the video was first, on the first read 3 s after the last report.
 
 10 InnerTube requests in all, 4 of them history writes. Signed out, the command refused and sent 0 requests.
+
+## P1-10 Doctor
+
+`doctor` runs every read capability once, one line each. `doctor --writes` adds the three P1-8 round trips and a P1-9 history report. The report goes to whichever of two test videos is not already first in history. Both were run on 17 Dec 2026 through `gradlew :youtube-cli:run`. Output is in the git-ignored `captures/p1-10-*.txt`.
+
+- `doctor`: 17 lines, all PASS. 18 InnerTube requests, 0 writes. NewPipe's own requests come on top, through its serial downloader.
+- `doctor --writes`: the 17 read lines plus like, subscribe, save and history report, all PASS. 51 InnerTube requests, 10 of them writes. Every round trip ended back in its starting state. The history entry stays, on the test account.
+- The TV player ID changed between the two runs (`1ba5f3ca`, then `32ecd6ef`). The signature timestamp is read fresh each time, with no hard-coded value, and it held.
 

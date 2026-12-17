@@ -50,6 +50,7 @@ fun main(args: Array<String>) {
             "live" -> liveCommand(args.drop(1))
             "like", "subscribe", "save" -> writeCommand(cmd, args.drop(1))
             "report-play" -> reportPlayCommand(args.drop(1))
+            "doctor" -> doctorCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
