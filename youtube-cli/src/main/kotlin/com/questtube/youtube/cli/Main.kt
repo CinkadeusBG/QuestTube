@@ -4,6 +4,9 @@ import com.questtube.youtube.auth.AccountInfoClient
 import com.questtube.youtube.auth.AuthException
 import com.questtube.youtube.auth.FileTokenStore
 import com.questtube.youtube.auth.YouTubeAuth
+import com.questtube.youtube.innertube.FileVisitorStore
+import com.questtube.youtube.innertube.InnerTube
+import com.questtube.youtube.innertube.InnerTubeException
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -15,15 +18,21 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
     val cmd = args.firstOrNull()
     if (cmd == null || cmd == "help" || cmd == "--help") {
-        println("questtube bench commands: signin [--capture] [--force-refresh] [--sign-out]")
+        println("questtube bench commands:")
+        println("  signin [--capture] [--force-refresh] [--sign-out]")
+        println("  browse [--profile tv|android_vr|web|all] [--id BROWSE_ID] [--capture]")
         return
     }
     val code = try {
         when (cmd) {
             "signin" -> signin(args.drop(1).toSet())
+            "browse" -> browse(args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
     } catch (e: AuthException) {
+        System.err.println("failed: ${e.message}")
+        1
+    } catch (e: InnerTubeException) {
         System.err.println("failed: ${e.message}")
         1
     }
@@ -47,16 +56,14 @@ private fun signin(flags: Set<String>): Int {
     } else {
         println("already signed in, no code needed")
     }
-    val token = auth.accessToken(forceRefresh = "--force-refresh" in flags)
+    auth.accessToken(forceRefresh = "--force-refresh" in flags)
     if ("--force-refresh" in flags) println("forced refresh succeeded")
 
-    val client = AccountInfoClient()
+    val client = AccountInfoClient(innerTube(auth))
     if ("--capture" in flags) {
-        val dir = File("captures").apply { mkdirs() }
-        File(dir, "accounts_list.json").writeText(client.fetchRaw(token))
-        println("raw accounts_list saved to captures/accounts_list.json (git-ignored)")
+        capture("accounts_list.json", client.fetchRaw())
     }
-    val info = client.fetch(token)
+    val info = client.fetch()
     auth.rememberHandle(info.handle)
     println("signed in as: ${info.name ?: "?"} ${info.handle ?: "(handle not found)"}")
     val named = config.testAccount
@@ -67,4 +74,18 @@ private fun signin(flags: Set<String>): Int {
         else -> println("this is NOT the test account (config names $named)")
     }
     return 0
+}
+
+/** The bench's one transport. Signed-in calls get a fresh token on demand. */
+internal fun innerTube(auth: YouTubeAuth = YouTubeAuth(FileTokenStore())): InnerTube =
+    InnerTube(
+        accessToken = if (auth.isSignedIn()) ({ auth.accessToken() }) else null,
+        visitor = FileVisitorStore(),
+    )
+
+/** Writes a raw response under the git-ignored `captures/` folder. */
+internal fun capture(name: String, raw: String) {
+    val dir = File("captures").apply { mkdirs() }
+    File(dir, name).writeText(raw)
+    println("raw response saved to captures/$name (git-ignored)")
 }

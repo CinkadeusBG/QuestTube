@@ -5,9 +5,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress. P1-1 done.
-- **Next task:** P1-2, InnerTube transport. Phase 0 is on local `main`, not pushed. Phase 1 changes are uncommitted.
-- **Blocked on:** nothing for P1-2. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 and P1-2 done. P1-1 is committed on local `main`; P1-2 is uncommitted on `phase-1`. Nothing is pushed.
+- **Next task:** P1-3, feeds and playlists.
+- **Heads-up for P1-6:** yt-dlp now reports the Android VR client gets every format refused (403) since 17 Aug 2026 without a proof-of-origin token. That is the planned first resolver. P1-6 measures it; if it holds, D1's default is overturned and the agent stops and asks (`06-research.md`).
+- **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
@@ -19,7 +20,15 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Log
 
-### 2026-12-17 � P1-1 Device-code sign-in
+### 2026-12-17 — P1-2 InnerTube transport
+
+- `ClientProfiles.kt` holds three profiles: TV (signed in), Android VR and Web (signed out). Values from yt-dlp `_base.py` (last changed 12 Dec 2026) and YouTube.js `Constants.ts`, read 17 Dec 2026. TV moved to yt-dlp's newer `7.20260707.07.00` and its Cobalt user agent. Sign-in still fetches the TV page with YouTube.js's `Cobalt/Version` agent, kept as its own constant, because the longer agent gets a page without the script that holds the client identity.
+- `InnerTube` in `:youtube` is the one transport. One request at a time, no retries (4xx and 5xx are thrown with the status, never the headers), `hl=en`, `gl=US`, UTC on every profile. Signed-out profiles learn a visitor ID on first contact and reuse it, stored in `.questtube/visitor.json`. The account read now goes through it.
+- Bench command `browse [--profile tv|android_vr|web|all] [--id ID] [--capture]`. Defaults: home for TV, YouTube's own channel for the signed-out profiles.
+- Evidence: `signin --force-refresh` printed "forced refresh succeeded" and "this IS the test account (@eriklensherr51)". `browse --profile all`: TV home HTTP 200, `logged_in=1`; Android VR HTTP 200; Web HTTP 200, `logged_in=0`. English labels in all three ("Home", "Videos", "Subscribe", "views", "ago"). `:youtube:test` 15 tests pass, 7 of them new for the transport: English context, device fields, visitor reuse, token only on TV, one request and no retry on a 403, nothing sent when signed out.
+- Found on the way: TV home opens with ad items, for P1-3 to skip. Captures are in `youtube-cli/captures/` (git-ignored).
+
+### 2026-12-17 — P1-1 Device-code sign-in
 
 - `:youtube` has `YouTubeAuth`, `OAuthClient`, `FileTokenStore`, `AccountInfoClient`, and `ClientProfiles.kt` (TV profile only for now). Bench command `signin [--capture] [--force-refresh] [--sign-out]`. Added OkHttp 4.12.0 and kotlinx-serialization-json 1.7.3. Flow, endpoints and TV client values taken from YouTube.js (`OAuth2.ts`, `Constants.ts`, `AccountManager.ts`), read 17 Dec 2026. The client identity is scraped from the TV page's script at run time and is not stored in the repo.
 - Tokens are in `.questtube/tokens.json` under the home folder. The bench config `.questtube/config.json` names the test account. The account's own handle is read back with `account/accounts_list` using the TV profile.

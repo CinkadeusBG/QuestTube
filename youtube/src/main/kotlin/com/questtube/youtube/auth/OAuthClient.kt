@@ -48,7 +48,7 @@ class OAuthClient(private val http: OkHttpClient = OkHttpClient()) {
 
     private fun get(url: String): String {
         val req = Request.Builder().url(url)
-            .header("User-Agent", ClientProfiles.TV.userAgent)
+            .header("User-Agent", ClientProfiles.TV_SIGN_IN_PAGE_USER_AGENT)
             .header("Referer", "$BASE/tv")
             .header("Accept-Language", "en-US")
             .build()
