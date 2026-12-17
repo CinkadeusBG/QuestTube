@@ -67,7 +67,7 @@ Rules that keep this honest:
 
 - `:youtube` imports nothing from Android or Spatial SDK. It exposes suspend functions and plain data classes.
 - `:app` never builds an InnerTube request itself. It calls `:youtube` interfaces.
-- `:youtube-cli` has one subcommand per capability (`signin`, `home`, `subs`, `history`, `watchlater`, `channel`, `search`, `watch`, `comments`, `resolve`, `like`, `subscribe`, `save`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
+- `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `watch`, `comments`, `resolve`, `like`, `subscribe`, `save`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
 - The bench knows which account it is signed in to. You name the test account once, in the bench's local config. The write subcommands (`like`, `subscribe`, `save`, and the history test) compare the signed-in account with that name and refuse on a mismatch. `doctor` is read-only. `doctor --writes` adds the write round-trips, under the same guard.
 
 Inside `:app`:

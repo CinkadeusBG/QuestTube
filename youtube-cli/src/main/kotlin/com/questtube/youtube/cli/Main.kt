@@ -16,17 +16,22 @@ import kotlin.system.exitProcess
  * Nothing here prints a token.
  */
 fun main(args: Array<String>) {
+    // Titles hold any script and emoji. Print UTF-8, not the Windows code page.
+    System.setOut(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8"))
     val cmd = args.firstOrNull()
     if (cmd == null || cmd == "help" || cmd == "--help") {
         println("questtube bench commands:")
         println("  signin [--capture] [--force-refresh] [--sign-out]")
         println("  browse [--profile tv|android_vr|web|all] [--id BROWSE_ID] [--capture]")
+        println("  home | subs | history | watchlater | liked | playlists [--pages N] [--capture]")
+        println("  playlist ID [--pages N] [--capture]")
         return
     }
     val code = try {
         when (cmd) {
             "signin" -> signin(args.drop(1).toSet())
             "browse" -> browse(args.drop(1))
+            in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
     } catch (e: AuthException) {

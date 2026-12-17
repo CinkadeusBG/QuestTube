@@ -5,12 +5,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress on branch `phase-1`. P1-1 and P1-2 done. P1-1 is committed on local `main`; P1-2 is uncommitted on `phase-1`. Nothing is pushed.
-- **Next task:** P1-3, feeds and playlists.
+- **Phase:** 1 in progress on branch `phase-1`. P1-1 to P1-3 done. P1-1 is on local `main`; P1-2 and P1-3 are committed on `phase-1`. Nothing is pushed.
+- **Next task:** P1-4, watch data: details, related videos, comments.
 - **Heads-up for P1-6:** yt-dlp now reports the Android VR client gets every format refused (403) since 17 Aug 2026 without a proof-of-origin token. That is the planned first resolver. P1-6 measures it; if it holds, D1's default is overturned and the agent stops and asks (`06-research.md`).
 - **Blocked on:** nothing for P1-3. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
+
+- P1-3: check that `playlist PLbygaAp1O5sE` (your "test23") lists its three videos in the order your phone shows. The first one printed matches the playlist's cover picture.
 
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
@@ -19,6 +21,21 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P1-3 Feeds and playlists
+
+- `:youtube` has `YouTubeFeeds` (suspend functions, as the architecture says) and `TvYouTubeFeeds` on the signed-in TV profile. Home, subscriptions, history, Watch Later, liked, the playlists list, and any one playlist, with paging by continuation token. First pages are cached in memory for three minutes. Added `kotlinx-coroutines-core` 1.9.0.
+- Browse IDs: `FEwhat_to_watch`, `FEsubscriptions`, `FEhistory`, `VLWL`, `VLLL`, `FEplaylist_aggregation`, and `VL` + a playlist ID. The `FE` names follow yt-dlp's `feed/…` mapping. The TV client has no reference source for its playlists page, so the IDs were tried one at a time on the test account and kept when they answered (`06-research.md`).
+- Every item on TV is a `tileRenderer`, so one parser covers every feed. It flattens home's shelves, reads only the selected tab of subscriptions, and leaves out ads, Shorts and repeats. A podcast tile is marked as a video but opens a playlist, so it is read as a playlist.
+- Bench commands `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist ID`, each with `--pages N` (at most 3) and `--capture`. The bench now prints UTF-8.
+- Evidence, test account, every item printed with title, channel, duration and thumbnail URL:
+  - `home --pages 2`: 14 + 10 = 24 items. "page 2 repeats 0 of its 10 items from page 1: pages differ".
+  - `subs --pages 2`: 16 + 15 = 31 items. "page 2 repeats 1 of its 15 items from page 1: pages differ".
+  - `history`: 15 items. `watchlater`: 8. `liked`: 14. These match the counts on the playlists page.
+  - `playlists`: "test23" (3 videos), "test 1" (2), Watch later (8), Liked videos (14).
+  - `playlist PLbygaAp1O5sE`: the 3 videos of "test23", numbered in the response's order.
+  - `:youtube:test`: 24 tests pass, 9 of them new. The parser tests use a hand-written fixture with invented IDs.
+- Note: home's first page alone has fewer than 20 items (14). The check is met over two pages.
 
 ### 2026-12-17 — P1-2 InnerTube transport
 
