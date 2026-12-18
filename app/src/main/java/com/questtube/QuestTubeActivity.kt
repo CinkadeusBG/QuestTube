@@ -51,6 +51,7 @@ import com.questtube.scene.spawnFloor
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.questtube.screen.PanelId
+import com.meta.spatial.toolkit.CylinderShapeOptions
 import com.questtube.screen.ScreenLayout
 import com.questtube.screen.ScreenLayoutSystem
 import com.questtube.screen.ScreenMotionSystem
@@ -93,6 +94,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private val store = AppStore()
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
+    private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
     /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
@@ -160,6 +162,8 @@ class QuestTubeActivity : AppSystemActivity() {
         CodecProbe.logDecoders()
         spawnFloor()
         // The screen rig: six panels hanging from one parent, shown by state (P3-2).
+        ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
+        curvedSetting.value = ScreenRig.startCurved
         val screen = ScreenRig.create().also { rig = it }
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
         systemManager.registerSystem(motionSystem)
@@ -194,10 +198,7 @@ class QuestTubeActivity : AppSystemActivity() {
             surfaceConsumer = { _, surface -> playback.setSurface(surface) },
             settingsCreator = {
                 MediaPanelSettings(
-                    shape = QuadShapeOptions(
-                        width = ScreenPlacement.WIDTH_METERS,
-                        height = ScreenPlacement.HEIGHT_METERS,
-                    ),
+                    shape = mediaScreenShape(),
                     display = PixelDisplayOptions(width = 1920, height = 1080),
                     rendering = MediaPanelRenderOptions(zIndex = VIDEO_Z_INDEX),
                 )
@@ -222,6 +223,23 @@ class QuestTubeActivity : AppSystemActivity() {
             testJob?.cancel()
             playback.stop()
         }
+    }
+
+    /** Quad, or the cylinder when the curved setting is on (`03-architecture.md` 6.5). */
+    private fun cylinder() =
+        CylinderShapeOptions(radius = ScreenLayout.CURVE_RADIUS, width = ScreenPlacement.WIDTH_METERS, height = ScreenPlacement.HEIGHT_METERS)
+
+    private fun quad() = QuadShapeOptions(width = ScreenPlacement.WIDTH_METERS, height = ScreenPlacement.HEIGHT_METERS)
+
+    private fun uiScreenShape(): com.meta.spatial.toolkit.UIPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
+
+    private fun mediaScreenShape(): com.meta.spatial.toolkit.MediaPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
+
+    private fun setCurved(on: Boolean) {
+        rig?.setCurved(on)
+        getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("screen_curved", on).apply()
+        curvedSetting.value = on
+        Log.i(QuestLog.tag("Screen"), "curved ${if (on) "on" else "off"}")
     }
 
     private fun openInBrowser(url: String) {
@@ -334,6 +352,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.pose?.let { "screen ${"%.2f".format(it.distance)} m, yaw ${it.yawDegrees}, pitch ${it.pitchDegrees}" } ?: "no rig"
         "reset-screen" -> { motion?.reset(); "screen reset" }
+        "curved on" -> { setCurved(true); "curved on" }
+        "curved off" -> { setCurved(false); "curved off" }
         // Store intents, the same ones real input sends (03-architecture.md section 7).
         "menus" -> intent(Intent.PressB)
         "hold-b" -> intent(Intent.HoldB)
@@ -453,6 +473,8 @@ class QuestTubeActivity : AppSystemActivity() {
                             is AppState.Browsing -> if (st.page == Page.Settings) {
                                 SettingsScreen(
                                     accountHandle = auth.storedHandle(),
+                                    curved = curvedSetting.value,
+                                    onCurved = ::setCurved,
                                     onResetScreen = { motion?.reset() },
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
@@ -464,10 +486,7 @@ class QuestTubeActivity : AppSystemActivity() {
             },
             settingsCreator = {
                 UIPanelSettings(
-                    shape = QuadShapeOptions(
-                        width = ScreenPlacement.WIDTH_METERS,
-                        height = ScreenPlacement.HEIGHT_METERS,
-                    ),
+                    shape = uiScreenShape(),
                     display = DpPerMeterDisplayOptions(),
                     style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
                 )
@@ -477,7 +496,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     companion object {
         /** UI panels use a higher layer zIndex so they draw in front of the video. */
-        const val VIDEO_Z_INDEX = 0
+        const val VIDEO_Z_INDEX = -1
 
         /** Public Media3 test media, from the Media3 demo app's sample list. */
         const val TEST_STREAM = "https://storage.googleapis.com/exoplayer-test-media-1/mp4/frame-counter-one-hour.mp4"

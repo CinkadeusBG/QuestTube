@@ -8,15 +8,42 @@ import org.junit.Test
 
 class ScreenLayoutTest {
     private val eps = 1e-4f
-    private val hinge = ScreenLayout.SCREEN.width / 2 + ScreenLayout.GAP
+    private fun dist(a: Pair<Float, Float>, x: Float, z: Float) = kotlin.math.hypot(a.first - x, a.second - z)
 
     @Test fun sidePanelsHingeOnTheScreenEdgesAndAngleTowardTheViewer() {
+        val edge = ScreenLayout.SCREEN.width / 2
         val (lOuter, lInner) = ScreenLayout.edges(PanelId.LEFT)
-        assertEquals(-hinge, lInner.first, eps); assertEquals(0f, lInner.second, eps)
+        assertEquals(ScreenLayout.GAP, dist(lInner, -edge, 0f), eps)
         assertTrue("left outer edge comes toward the viewer", lOuter.second < -0.3f)
         val (rInner, rOuter) = ScreenLayout.edges(PanelId.RIGHT)
-        assertEquals(hinge, rInner.first, eps); assertEquals(0f, rInner.second, eps)
+        assertEquals(ScreenLayout.GAP, dist(rInner, edge, 0f), eps)
         assertTrue("right outer edge comes toward the viewer", rOuter.second < -0.3f)
+    }
+
+    @Test fun curvedSidePanelsFollowTheCurvedEdges() {
+        val a = ScreenLayout.curveHalfAngle
+        val r = ScreenLayout.CURVE_RADIUS
+        val ex = (r * kotlin.math.sin(a)).toFloat()
+        val ez = -(r * (1 - kotlin.math.cos(a))).toFloat()
+        val (rInner, rOuter) = ScreenLayout.edges(PanelId.RIGHT, curved = true)
+        assertEquals(ScreenLayout.GAP, dist(rInner, ex, ez), eps)
+        assertTrue(rOuter.second < rInner.second)
+        val (lOuter, lInner) = ScreenLayout.edges(PanelId.LEFT, curved = true)
+        assertEquals(ScreenLayout.GAP, dist(lInner, -ex, ez), eps)
+        assertTrue(lOuter.second < lInner.second)
+    }
+
+    @Test fun curvedScreenEntitySitsOnTheCylinderAxis() {
+        // The cylinder's arc is one radius in front of its entity, so the arc's centre lands on the rig origin.
+        val p = ScreenLayout.pose(PanelId.SCREEN_VIDEO, curved = true)
+        assertEquals(-ScreenLayout.CURVE_RADIUS, p.z, eps)
+        assertEquals(0f, ScreenLayout.pose(PanelId.SCREEN_VIDEO).z, eps)
+    }
+
+    @Test fun curvedTransportBarStaysInFrontOfTheCurve() {
+        val t = ScreenLayout.pose(PanelId.TRANSPORT, curved = true)
+        val endZ = -ScreenLayout.sagitta(ScreenLayout.TRANSPORT.width / 2)
+        assertTrue("transport ends clear the curved screen", t.z < endZ)
     }
 
     @Test fun sidesMirrorEachOther() {

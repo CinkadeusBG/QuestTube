@@ -3,6 +3,7 @@ package com.questtube.screen
 import com.questtube.state.AppState
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** The six panel entities (`03-architecture.md` 6.3). */
 enum class PanelId { SCREEN_UI, SCREEN_VIDEO, LEFT, RIGHT, TOP, TRANSPORT }
@@ -40,29 +41,51 @@ object ScreenLayout {
         PanelId.TRANSPORT -> TRANSPORT
     }
 
-    fun pose(id: PanelId): LocalPose = when (id) {
-        PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO -> LocalPose(0f, 0f, 0f, 0f)
-        PanelId.LEFT -> side(-1f)
-        PanelId.RIGHT -> side(1f)
+    /** Curved screen radius (`03-architecture.md` 6.5): starts at the default viewing distance. */
+    const val CURVE_RADIUS = 3.5f
+
+    /** Half the curved screen's angle, in radians: its arc is the flat screen's width. */
+    val curveHalfAngle: Double get() = SCREEN.width / 2.0 / CURVE_RADIUS
+
+    /**
+     * Where a cylinder panel's entity sits along Z. The entity is the cylinder's axis and the arc is one radius
+     * in front of it (measured on the headset in P3-8), so the entity goes one radius toward the viewer.
+     */
+    const val CURVE_ENTITY_Z = -CURVE_RADIUS
+
+    fun pose(id: PanelId, curved: Boolean = false): LocalPose = when (id) {
+        PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO -> LocalPose(0f, 0f, if (curved) CURVE_ENTITY_Z else 0f, 0f)
+        PanelId.LEFT -> side(-1f, curved)
+        PanelId.RIGHT -> side(1f, curved)
         PanelId.TOP -> LocalPose(0f, SCREEN.height / 2 + GAP + TOP.height / 2, 0f, 0f)
-        PanelId.TRANSPORT -> LocalPose(0f, -SCREEN.height / 2 + TRANSPORT.height / 2 + 0.06f, -TRANSPORT_LIFT, 0f)
+        PanelId.TRANSPORT -> LocalPose(0f, -SCREEN.height / 2 + TRANSPORT.height / 2 + 0.06f, -TRANSPORT_LIFT - (if (curved) sagitta(TRANSPORT.width / 2) else 0f), 0f)
     }
 
-    /** [side] is -1 for left, +1 for right. */
-    private fun side(side: Float): LocalPose {
-        val angle = Math.toRadians(SIDE_ANGLE_DEGREES.toDouble())
+    /** How far the curved screen has come toward the viewer at [x] metres from its centre. */
+    fun sagitta(x: Float): Float = CURVE_RADIUS - sqrt(CURVE_RADIUS * CURVE_RADIUS - x * x)
+
+    /**
+     * [side] is -1 for left, +1 for right. Flat: the hinge is the screen's edge. Curved: the screen's edge
+     * has come toward the viewer around the arc, so the hinge moves with it and the panel turns by the
+     * arc's angle as well, keeping the same 25° to the screen's edge.
+     */
+    private fun side(side: Float, curved: Boolean): LocalPose {
+        val edgeAngle = if (curved) curveHalfAngle else 0.0
+        val hingeX = if (curved) (CURVE_RADIUS * sin(edgeAngle)).toFloat() else SCREEN.width / 2
+        val hingeZ = if (curved) -(CURVE_RADIUS * (1 - cos(edgeAngle))).toFloat() else 0f
+        val angle = Math.toRadians(SIDE_ANGLE_DEGREES.toDouble()) + edgeAngle
         val half = SIDE.width / 2
-        val hinge = SCREEN.width / 2 + GAP
-        // The inner edge stays on the hinge; the panel swings its outer edge toward the viewer.
-        val x = side * (hinge + half * cos(angle).toFloat())
-        val z = -half * sin(angle).toFloat()
+        // The inner edge sits a gap past the hinge, along the panel; the outer edge swings toward the viewer.
+        val reach = GAP + half
+        val x = side * (hingeX + reach * cos(angle).toFloat())
+        val z = hingeZ - reach * sin(angle).toFloat()
         // Left panel: outer (left) edge toward the viewer, so its right edge turns away: negative yaw.
-        return LocalPose(x, 0f, z, side * SIDE_ANGLE_DEGREES)
+        return LocalPose(x, 0f, z, side * Math.toDegrees(angle).toFloat())
     }
 
     /** The two vertical edges of a panel at [pose], as (x, z) pairs, left edge first. For tests. */
-    fun edges(id: PanelId): Pair<Pair<Float, Float>, Pair<Float, Float>> {
-        val p = pose(id)
+    fun edges(id: PanelId, curved: Boolean = false): Pair<Pair<Float, Float>, Pair<Float, Float>> {
+        val p = pose(id, curved)
         val half = size(id).width / 2
         val yaw = Math.toRadians(p.yawDegrees.toDouble())
         // Positive yaw brings the right edge toward the viewer (-Z).

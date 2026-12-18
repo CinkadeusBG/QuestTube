@@ -299,8 +299,9 @@ A setting, off by default. When it is on, the Screen UI panel and the Screen vid
 - The radius starts near the default viewing distance and is tuned in the headset.
 - The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels. The video panel is not rebuilt per video: P2-5 found that a non-uniform `Scale` on the video panel entity reshapes the compositor layer, so the quad takes each video's aspect when its size is known (`VideoFit`), and the surface is kept. Page state and playback position are kept across a rebuild.
 - Moving the screen closer or farther leaves the shape alone, so the curve is exact at one distance and close enough at the others.
-- Side panels stay flat and keep their place at the screen's edges.
-- Meta's media guide does not list the cylinder among its video examples, so it is tried on the video panel early, in Phase 3.
+- Side panels stay flat. When curved, they hinge on the curved screen's edges, which have come toward the viewer, and turn by the arc's angle as well as their own 25°.
+- P3-8 found that the cylinder works on the video panel. A cylinder panel's entity is the cylinder's axis, and the arc is one radius in front of it. So when curved, the two screen panels' entities sit one radius toward the viewer (`ScreenLayout.CURVE_ENTITY_Z`), and the arc's centre lands where the flat screen was.
+- P3-8 also found that UI layers default to `zIndex` 0, the same as the video's old value. With the tie, the flat video happened to sort behind the transport bar, but the cylinder sorted in front of it. The video layer now uses `zIndex` -1. It still shows (no hole punch needed), and every UI panel draws in front of it. When curved, the transport bar also comes forward by the curve's depth at its ends, so its pointer hits are not behind the screen.
 
 ## 7. Controls
 

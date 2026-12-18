@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-7 done. The headset app is signed in to the test account.
-- **Next task:** P3-8, the curved screen setting. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-8 done. The headset app is signed in to the test account.
+- **Next task:** P3-9, grab and drag with grip. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,15 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-8 done: curved screen setting
+- The Settings page toggle (and debug `curved on|off`) rebuilds the screen UI and video panels with `CylinderShapeOptions` (radius 3.5 m, arc = the flat width) or the quad. Saved as `screen_curved`.
+- Finding: a cylinder panel's entity is the cylinder's axis; the arc is one radius in front. With the entity at the rig origin the screen vanished; with it 3.5 m toward the viewer the arc lands where the flat screen was. Now fixed as `ScreenLayout.CURVE_ENTITY_Z = -CURVE_RADIUS`.
+- Finding: UI layers default to `zIndex` 0, which tied with the video's 0. The curved video sorted over the transport bar. Video `zIndex` is now -1; it still shows, and the UI is in front in both shapes. When curved, the transport bar also comes forward by the curve's depth at its ends (0.29 m).
+- Side panels hinge on the curved edges. 2 new layout tests (cylinder placement, transport clears the curve); `:app` tests pass.
+- Headset: page curved (`planning/spikes/img/P3-8-curved-page.jpg`), 4K60 video curved with transport and right panel (`P3-8-curved-video.jpg`), flat (`P3-8-flat-video.jpg`). Switching during playback kept the same session and position (48.9 s → 62.3 s → 69.7 s, rendered 4445, dropped 0, stalls 0). The page stayed on Home. After an app restart, `screen_curved` was still true and the screen came back curved.
+- Not checked: a curved video that is not 16:9 (the aspect fit scales the cylinder entity).
+- Yours: whether the curve looks right and is comfortable, and whether 3.5 m is a good radius.
 
 ### 2026-12-17 — P3-7 done: B, and the stick shared between lists and the screen (D6 default)
 - Finding: the SDK scrolls a panel under the pointer on its own. `PanelInputListener` and `PanelScrollState` read the thumbstick bits, scaled by `Scene.setPanelControllerScrollFactor` (public in 0.15.0, found in the jar). The app sets it to 0, so the app alone decides. `03-architecture.md` section 7 updated.
