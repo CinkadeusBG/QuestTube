@@ -67,7 +67,9 @@ fun FeedGrid(
     // Near the end: ask for more. The pager ignores the call while a page is in flight or after the last.
     LaunchedEffect(state, feed.items.size) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .collect { last -> if (feed.items.isNotEmpty() && last >= feed.items.size - COLUMNS) onLoadMore() }
+            .collect { last ->
+                if (feed.items.isNotEmpty() && last >= feed.items.size - COLUMNS) onLoadMore()
+            }
     }
     QtTheme {
         Surface(Modifier.fillMaxSize(), color = Qt.Background) {

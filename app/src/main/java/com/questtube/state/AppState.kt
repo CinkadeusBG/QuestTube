@@ -14,8 +14,11 @@ sealed interface Page {
     data object Settings : Page
 }
 
-/** A page plus where its list was scrolled to, so Back returns to the same spot. */
-data class PageEntry(val page: Page, val scroll: Int = 0)
+/**
+ * One page in the back stack. Where its list was scrolled to is not kept here: each page's grid state
+ * (item and offset) lives with the page's pager in the activity while signed in, so Back finds it (P4-6).
+ */
+data class PageEntry(val page: Page)
 
 /** The whole app state (`03-architecture.md` section 8). */
 sealed interface AppState {
@@ -59,7 +62,6 @@ sealed interface Intent {
     data class Navigate(val page: Page) : Intent
     /** The top bar's Home button: back to a stack holding only Home. */
     data object GoHome : Intent
-    data class Scrolled(val offset: Int) : Intent
     data class SelectVideo(val videoId: String) : Intent
     data class SelectChannel(val channelId: String) : Intent
 

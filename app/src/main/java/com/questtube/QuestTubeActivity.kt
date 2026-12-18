@@ -178,12 +178,14 @@ class QuestTubeActivity : AppSystemActivity() {
     /** A grid page: its pager started once, its own grid position, and a channel's header when it has one. */
     @androidx.compose.runtime.Composable
     private fun GridPage(page: Page, src: PageSource) {
-        val pager = src.pager
-        val feed by pager.state.collectAsState()
-        LaunchedEffect(pager) { pager.start() }
-        val channel = (page as? Page.Channel)?.let { channelPages[it.id] }
-        // key: each page gets its own grid, so one page's scroll never leaks into another.
+        // Everything inside the key, collector included. collectAsState keeps its last value for a frame when
+        // its flow changes, so collected outside it, going back showed the old page's items in this page's grid
+        // for one frame: the grid's position was clamped and a page loaded that nobody asked for (P4-6).
         androidx.compose.runtime.key(src.key) {
+            val pager = src.pager
+            val feed by pager.state.collectAsState()
+            LaunchedEffect(pager) { pager.start() }
+            val channel = (page as? Page.Channel)?.let { channelPages[it.id] }
             FeedGrid(
                 title = when (page) { is Page.Channel, is Page.Search -> null; else -> src.title ?: feed.title ?: "Playlist" },
                 feed = feed,

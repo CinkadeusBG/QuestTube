@@ -8,8 +8,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-5 done.
-- **Next task:** P4-6, a back stack that restores scroll position.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-6 done.
+- **Next task:** P4-7, the account menu (sign out) and Settings: curved screen, autoplay, reset screen position.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,16 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P4-6 done: Back returns to where you were
+- Each page's grid state lives with its pager, keyed by page, so Back and leaving a video find the page as it was.
+- Bug found on the headset and fixed: going back drifted Home from item 13 to item 9, and fetched another page on every return (53 → 72 → 91 items).
+  - The extra log line showed Home's grid measured with History's 15 items for one frame. `collectAsState` keeps its previous value for a frame when its flow changes.
+  - Fix: each page's collector, start effect and grid are all inside the page's `key`.
+- The store's unused `PageEntry.scroll` and `Intent.Scrolled` are removed; positions live only in the grid state. `03-architecture.md` section 8 notes this. 76 `:app` tests pass.
+- Headset after the fix:
+  - Home scrolled to item 13 with 40 items.
+  - Two History round trips, playing a video then holding B, and a channel visit then `back`: Home stayed at item 13 with 40 items every time. No extra request.
 
 ### 2026-12-17 — P4-5 done: loading, empty and error states; Refresh
 - Every grid page except search results has a Refresh button beside its title. It clears the feed cache (3 min), reloads the first page, and scrolls to the top.

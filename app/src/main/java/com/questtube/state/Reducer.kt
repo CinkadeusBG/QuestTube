@@ -31,7 +31,6 @@ object Reducer {
         Intent.GoHome -> Browsing(AppState.HOME)
         // On the first page B and Back do nothing (section 7).
         Intent.PressB, Intent.Back -> if (state.stack.size > 1) Browsing(state.stack.dropLast(1)) else state
-        is Intent.Scrolled -> Browsing(state.stack.dropLast(1) + state.stack.last().copy(scroll = intent.offset))
         is Intent.SelectVideo -> Watching(videoId = intent.videoId, stack = state.stack)
         is Intent.SelectChannel -> browsing(state, Intent.Navigate(Page.Channel(intent.channelId)))
         Intent.SignOut -> SignedOut()

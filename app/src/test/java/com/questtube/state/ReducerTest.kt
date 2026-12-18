@@ -12,7 +12,7 @@ class ReducerTest {
     private fun reduce(s: AppState, vararg intents: Intent) = intents.fold(s) { acc, i -> Reducer.reduce(acc, i) }
     private val code = DeviceCode("https://www.google.com/device", "ABC-DEF-GHI")
     private val home = Browsing(AppState.HOME)
-    private val subsScrolled = Browsing(listOf(PageEntry(Page.Home, 40), PageEntry(Page.Subscriptions, 300)))
+    private val subs = Browsing(listOf(PageEntry(Page.Home), PageEntry(Page.Subscriptions)))
 
     // [*] --> SignedOut
     @Test fun startsSignedOut() = assertEquals(SignedOut(), AppState.INITIAL)
@@ -41,30 +41,28 @@ class ReducerTest {
 
     @Test fun navigateToTheSamePageDoesNotStack() = assertSame(home, reduce(home, Intent.Navigate(Page.Home)))
 
-    @Test fun backPopsAndKeepsTheScroll() = assertEquals(Browsing(listOf(PageEntry(Page.Home, 40))), reduce(subsScrolled, Intent.PressB))
+    @Test fun backPops() = assertEquals(Browsing(listOf(PageEntry(Page.Home))), reduce(subs, Intent.PressB))
 
-    @Test fun topBarBackPopsToo() = assertEquals(Browsing(listOf(PageEntry(Page.Home, 40))), reduce(subsScrolled, Intent.Back))
+    @Test fun topBarBackPopsToo() = assertEquals(Browsing(listOf(PageEntry(Page.Home))), reduce(subs, Intent.Back))
 
     @Test fun backOnTheFirstPageDoesNothing() {
         assertSame(home, reduce(home, Intent.PressB))
         assertSame(home, reduce(home, Intent.Back))
     }
 
-    @Test fun homeButtonResetsTheStack() = assertEquals(home, reduce(subsScrolled, Intent.GoHome))
+    @Test fun homeButtonResetsTheStack() = assertEquals(home, reduce(subs, Intent.GoHome))
 
-    @Test fun scrollIsSavedOnTheTopPage() =
-        assertEquals(PageEntry(Page.Subscriptions, 900), (reduce(subsScrolled, Intent.Scrolled(900)) as Browsing).stack.last())
 
-    @Test fun holdBWhileBrowsingDoesNothing() = assertSame(subsScrolled, reduce(subsScrolled, Intent.HoldB))
+    @Test fun holdBWhileBrowsingDoesNothing() = assertSame(subs, reduce(subs, Intent.HoldB))
 
     // Browsing --> Watching: select video
     @Test fun selectVideoStartsWatchingWithMenusHidden() =
-        assertEquals(Watching(videoId = "v1", stack = subsScrolled.stack), reduce(subsScrolled, Intent.SelectVideo("v1")))
+        assertEquals(Watching(videoId = "v1", stack = subs.stack), reduce(subs, Intent.SelectVideo("v1")))
 
     // Watching --> Watching: select suggested video
     @Test fun suggestedVideoReplacesTheVideoAndKeepsTheStack() {
-        val w = Watching(videoId = "v1", positionMs = 5000, menusVisible = true, stack = subsScrolled.stack)
-        assertEquals(Watching(videoId = "v2", stack = subsScrolled.stack), reduce(w, Intent.SelectVideo("v2")))
+        val w = Watching(videoId = "v1", positionMs = 5000, menusVisible = true, stack = subs.stack)
+        assertEquals(Watching(videoId = "v2", stack = subs.stack), reduce(w, Intent.SelectVideo("v2")))
     }
 
     @Test fun selectingTheSameVideoChangesNothing() {
@@ -74,14 +72,14 @@ class ReducerTest {
 
     // Watching --> Browsing: Back, or select channel
     @Test fun holdBLeavesToThePageAndScrollLeft() =
-        assertEquals(subsScrolled, reduce(Watching(videoId = "v1", stack = subsScrolled.stack), Intent.HoldB))
+        assertEquals(subs, reduce(Watching(videoId = "v1", stack = subs.stack), Intent.HoldB))
 
     @Test fun topBarBackLeavesToo() =
-        assertEquals(subsScrolled, reduce(Watching(videoId = "v1", menusVisible = true, stack = subsScrolled.stack), Intent.Back))
+        assertEquals(subs, reduce(Watching(videoId = "v1", menusVisible = true, stack = subs.stack), Intent.Back))
 
     @Test fun selectChannelLeavesToTheChannelPage() {
-        val s = reduce(Watching(videoId = "v1", stack = subsScrolled.stack), Intent.SelectChannel("UC1")) as Browsing
-        assertEquals(subsScrolled.stack + PageEntry(Page.Channel("UC1")), s.stack)
+        val s = reduce(Watching(videoId = "v1", stack = subs.stack), Intent.SelectChannel("UC1")) as Browsing
+        assertEquals(subs.stack + PageEntry(Page.Channel("UC1")), s.stack)
     }
 
     @Test fun selectChannelWhileBrowsingPushesIt() =
@@ -96,7 +94,7 @@ class ReducerTest {
     }
 
     @Test fun homeWhileWatchingLeavesToHome() =
-        assertEquals(home, reduce(Watching(videoId = "v1", stack = subsScrolled.stack), Intent.GoHome))
+        assertEquals(home, reduce(Watching(videoId = "v1", stack = subs.stack), Intent.GoHome))
 
     @Test fun searchWhileWatchingLeavesAndPushesIt() =
         assertEquals(Page.Search(""), (reduce(Watching(videoId = "v1", stack = home.stack), Intent.Navigate(Page.Search(""))) as Browsing).page)
@@ -107,9 +105,9 @@ class ReducerTest {
     @Test fun positionIsIgnoredWhileBrowsing() = assertSame(home, reduce(home, Intent.PositionChanged(1)))
 
     // Browsing --> SignedOut: sign out / token rejected
-    @Test fun signOutFromBrowsing() = assertEquals(SignedOut(), reduce(subsScrolled, Intent.SignOut))
+    @Test fun signOutFromBrowsing() = assertEquals(SignedOut(), reduce(subs, Intent.SignOut))
 
-    @Test fun tokenRejectedFromBrowsing() = assertEquals(SignedOut(), reduce(subsScrolled, Intent.TokenRejected))
+    @Test fun tokenRejectedFromBrowsing() = assertEquals(SignedOut(), reduce(subs, Intent.TokenRejected))
 
     @Test fun tokenRejectedWhileWatchingEndsTheVideoToo() =
         assertEquals(SignedOut(), reduce(Watching(videoId = "v1", stack = home.stack), Intent.TokenRejected))
@@ -122,7 +120,7 @@ class ReducerTest {
     @Test fun aFullSession() {
         val end = reduce(
             SignedOut(), Intent.CodeIssued(code), Intent.CodeApproved,
-            Intent.Navigate(Page.Subscriptions), Intent.Scrolled(120), Intent.SelectVideo("v1"),
+            Intent.Navigate(Page.Subscriptions), Intent.SelectVideo("v1"),
             Intent.PressB, Intent.SelectVideo("v2"), Intent.HoldB, Intent.PressB,
         )
         assertEquals(home, end)

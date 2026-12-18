@@ -355,6 +355,7 @@ stateDiagram-v2
 - `Browsing` holds a back stack of pages: Home, Subscriptions, Watch Later, History, Liked, Playlists, a playlist, a channel, search results, settings.
 - `Watching` holds the video, playback position, menu visibility, and whether the picture is flat or immersive.
 - Leaving `Watching` keeps the browsing stack, so Back returns to the page and scroll position you left.
+- Scroll positions are not in the store. Each page's pager, and its Compose grid state (item and offset), are kept by the activity, keyed by page, while signed in, and dropped on sign-out. The stack names pages; the grid state remembers where each one was (P4-6). Two entries for the same page share one position.
 
 ## 9. Floor glow
 
