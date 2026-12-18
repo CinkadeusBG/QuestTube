@@ -240,6 +240,8 @@ class QuestTubeActivity : AppSystemActivity() {
 
     /** The search bar's text, hoisted so the debug `type` command can type into it. */
     private val searchText = androidx.compose.runtime.mutableStateOf("")
+    /** Debug `focus-search`: each increment focuses the search bar and asks for the keyboard. */
+    private val searchFocusRequests = androidx.compose.runtime.mutableIntStateOf(0)
 
     /** A grid page: its pager started once, its own grid position, and a channel's header when it has one. */
     @androidx.compose.runtime.Composable
@@ -1128,6 +1130,9 @@ class QuestTubeActivity : AppSystemActivity() {
             // As if enter were pressed in the search bar.
             searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q))) } ?: "search bar empty"
         } ?: "not on search"
+        "focus-search" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
+            searchFocusRequests.intValue++; "focusing the search bar and asking for the keyboard"
+        } ?: "not on search"
         "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
             src.pager.state.value.let { f ->
                 "${src.key}: ${f.items.size} items, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
@@ -1318,6 +1323,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                         text = searchText,
                                         suggest = feeds::suggestions,
                                         onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q))) },
+                                        focusRequests = searchFocusRequests.intValue,
                                     ) { sourceFor(page)?.let { GridPage(page, it) } }
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }

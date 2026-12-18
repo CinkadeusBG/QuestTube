@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** fix the search keyboard bug (see the log entry "Search keyboard does not appear"), then P6-1 (floor material) on a new branch `phase-6` from `phase-5`. You confirmed the top bar and trigger changes on 17 Dec 2026.
+- **Next task:** confirm the search keyboard fix on the headset (manifest `overlay_keyboard`, 18 Dec 2026), then close the bug (see the log entry "Search keyboard does not appear"), then P6-1 (floor material) on a new branch `phase-6` from `phase-5`. You confirmed the top bar and trigger changes on 17 Dec 2026.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -35,7 +35,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - Just before that, the focused window moved between several QuestTube windows (one per panel), and the input method service logged "invalid token" errors.
 - **Tried:** `FLAG_ALT_FOCUSABLE_IM` on the activity window, a workaround from Meta's forum thread "Spatial SDK virtual keyboard is not shown". The keyboard still did not appear, so the change was reverted.
 - **Ruled out:** a hardware keyboard. The headset reports none with letter keys.
-- **Leads for next time:**
+- **18 Dec 2026, likely cause found:**
+  - The SDK already sets `FLAG_ALT_FOCUSABLE_IM` itself (`AppSystemActivity.onCreate` adds flag `0x20000`, seen in the 0.15.0 bytecode), so the forum workaround could not change anything.
+  - Meta's Spatial SDK template manifest ("Add Spatial SDK to an existing Android app", docs updated 2026-12-18) declares `oculus.software.overlay_keyboard` (`required="false"`). Ours did not. Added to `AndroidManifest.xml`; `aapt2 dump badging` shows it in the APK.
+  - New debug command `focus-search` (on the Search page): focuses the bar and asks for the keyboard, as a click would.
+  - Not yet seen working: the headset was asleep behind a Guardian dialog, so the app stayed paused and answered every debug command with "unknown command".
+- **Leads if the manifest line does not fix it:**
   1. Clear the log, then have the owner tap once with and without the flag, and compare which window has focus when the keyboard is requested.
   2. Check how Meta's Spatial SDK samples set up a panel that holds a `SpatialTextField`. Things to look for: panel settings, `clickButtons`, focus, and whether the keyboard needs the panel window focused.
   3. As a stopgap, voice input on the search bar, or an in-app keyboard drawn in the panel.
