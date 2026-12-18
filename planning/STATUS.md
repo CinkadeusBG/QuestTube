@@ -12,7 +12,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
 - **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **In progress:** P7-5, the release build. Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
+- **Paused at your word (18 Dec 2026, "we're good where we are"):** P7-5's release walk-through, then P7-6 and P7-7. Summary of the product: `REPORT.md`.
+- **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
   - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
   - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
   - Also during the walk-through: "Add another account" in the release app signed in @Cinkadeus at 16:55:30, and it became the account in use, with @eriklensherr51 saved. Writes stayed refused on it (history reporting: WriteRefusedException, three times).
@@ -36,7 +37,6 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **P7-5, sign-in:** both apps show a code. Approve each one at google.com/device while signed in to Google as the test account, @eriklensherr51, not your own. "QuestTube debug" is in front now. Then I bring up the release build, "QuestTube", for its code.
 - **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
 - **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
 - **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
