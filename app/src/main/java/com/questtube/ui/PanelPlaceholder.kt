@@ -14,16 +14,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val PanelGrey = Color(0xFF1E1E24)
 
 /** Placeholder content for a panel until its real content arrives later in Phase 3 and in Phase 4. */
 @Composable
 fun PanelPlaceholder(title: String, lines: List<String> = emptyList()) {
-    MaterialTheme(colorScheme = darkColorScheme(background = PanelGrey)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = PanelGrey) {
+    QtTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = Qt.Panel) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(title, color = Color.White, fontSize = 40.sp)
-                for (line in lines) Text(line, color = Color(0xFFB0B0B8), fontSize = 28.sp)
+                Text(title, color = Qt.Text, style = MaterialTheme.typography.titleLarge)
+                for (line in lines) Text(line, color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

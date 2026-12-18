@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.questtube.state.AppState
 
-private val Background = Color(0xFF16161A)
-private val Dim = Color(0xFFB0B0B8)
 
 /**
  * The sign-in screen (`03-architecture.md` 4.3): the address and the code in large type, no QR code.
@@ -30,29 +28,27 @@ private val Dim = Color(0xFFB0B0B8)
  */
 @Composable
 fun SignInScreen(state: AppState.SignedOut, onOpenBrowser: (String) -> Unit, onRetry: () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(background = Background)) {
-        Surface(Modifier.fillMaxSize(), color = Background) {
+    QtTheme {
+        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
             Column(
                 Modifier.fillMaxSize().padding(48.dp),
                 verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Sign in to YouTube", color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.SemiBold)
+                Text("Sign in to YouTube", color = Qt.Text, style = MaterialTheme.typography.headlineLarge)
                 val code = state.code
                 when {
                     state.error != null -> {
-                        Text(state.error, color = Color(0xFFFF8A80), fontSize = 36.sp)
-                        Button(onClick = onRetry) { Text("Try again", fontSize = 32.sp, modifier = Modifier.padding(12.dp)) }
+                        Text(state.error, color = Qt.Error, style = MaterialTheme.typography.bodyLarge)
+                        QtButton("Try again", onClick = onRetry)
                     }
-                    code == null -> Text("Getting a code…", color = Dim, fontSize = 36.sp)
+                    code == null -> Text("Getting a code…", color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
                     else -> {
-                        Text("On your phone or computer, go to", color = Dim, fontSize = 34.sp)
-                        Text(code.verificationUrl.removePrefix("https://"), color = Color.White, fontSize = 56.sp)
-                        Text("and enter", color = Dim, fontSize = 34.sp)
-                        Text(code.userCode, color = Color.White, fontSize = 110.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                        OutlinedButton(onClick = { onOpenBrowser(code.verificationUrl) }) {
-                            Text("Open in the Quest browser instead", fontSize = 28.sp, modifier = Modifier.padding(8.dp))
-                        }
+                        Text("On your phone or computer, go to", color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
+                        Text(code.verificationUrl.removePrefix("https://"), color = Qt.Text, fontSize = 56.sp)
+                        Text("and enter", color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
+                        Text(code.userCode, color = Qt.Text, style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace)
+                        QtButton("Open in the Quest browser instead", onClick = { onOpenBrowser(code.verificationUrl) })
                     }
                 }
             }

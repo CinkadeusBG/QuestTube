@@ -56,6 +56,7 @@ import com.questtube.auth.AccountSession
 import com.questtube.auth.KeystoreTokenStore
 import com.questtube.state.AppState
 import com.questtube.ui.SignInScreen
+import com.questtube.ui.LeftNav
 import com.questtube.ui.TopBar
 import com.questtube.youtube.auth.YouTubeAuth
 import com.questtube.state.AppStore
@@ -103,9 +104,7 @@ class QuestTubeActivity : AppSystemActivity() {
         return listOf(
             screenRegistration(),
             videoRegistration(),
-            placeholderRegistration(PanelId.LEFT) { s ->
-                if (s is AppState.Watching) listOf("Video details", "Comments") else listOf("Home", "Subscriptions", "Watch later", "History", "Liked", "Playlists")
-            },
+            leftRegistration(),
             placeholderRegistration(PanelId.RIGHT) { listOf("Up next") },
             topRegistration(),
             placeholderRegistration(PanelId.TRANSPORT) { emptyList() },
@@ -215,6 +214,33 @@ class QuestTubeActivity : AppSystemActivity() {
         is AppState.SignedOut -> "SignedOut" + when { s.error != null -> "(error shown)"; s.code != null -> "(code shown)"; else -> "" }
         is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
         is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"})"
+    }
+
+    /** The left panel: navigation while browsing, video details while watching (Phase 5). */
+    private fun leftRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.LEFT)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.LEFT),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        when (val st = s) {
+                            is AppState.Watching -> PanelPlaceholder("Video", listOf("Details and comments (Phase 5)"))
+                            is AppState.Browsing -> LeftNav(st.page) { store.dispatch(Intent.Navigate(it)) }
+                            is AppState.SignedOut -> PanelPlaceholder("")
+                        }
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
     }
 
     /** The top bar (P3-4). Account opens settings, which holds sign-out. */

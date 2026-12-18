@@ -32,8 +32,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val BarGrey = Color(0xFF1E1E24)
-private val Dim = Color(0xFFB0B0B8)
 
 data class Battery(val percent: Int, val charging: Boolean)
 
@@ -70,37 +68,29 @@ fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome:
     } else {
         now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
     }
-    MaterialTheme(colorScheme = darkColorScheme(background = BarGrey)) {
-        Surface(Modifier.fillMaxSize(), color = BarGrey) {
+    QtTheme {
+        Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 28.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(clock, color = Color.White, fontSize = 36.sp, modifier = Modifier.width(200.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BarButton("Back", enabled = canGoBack, onClick = onBack)
-                    BarButton("Search", onClick = onSearch)
-                    BarButton("Home", onClick = onHome)
-                    BarButton("Account", onClick = onAccount)
+                Text(clock, color = Qt.Text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(220.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QtButton("Back", enabled = canGoBack, onClick = onBack)
+                    QtButton("Search", onClick = onSearch)
+                    QtButton("Home", onClick = onHome)
+                    QtButton("Account", onClick = onAccount)
                 }
-                Row(Modifier.width(200.dp), horizontalArrangement = Arrangement.End) {
+                Row(Modifier.width(220.dp), horizontalArrangement = Arrangement.End) {
                     val b = battery
                     Text(
                         if (b == null) "" else "${b.percent}%" + if (b.charging) " charging" else "",
-                        color = if (b != null && b.percent <= 15 && !b.charging) Color(0xFFFF8A80) else Color.White,
-                        fontSize = 32.sp,
+                        color = if (b != null && b.percent <= 15 && !b.charging) Qt.Error else Qt.Text,
+                        style = MaterialTheme.typography.bodyLarge,
                     )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun BarButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled) {
-        Text(label, fontSize = 32.sp, color = if (enabled) Color.White else Dim.copy(alpha = 0.4f))
-    }
-    Spacer(Modifier.width(4.dp))
 }
