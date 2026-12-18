@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.questtube.scene.GlowFloor
 import com.questtube.scene.GlowFloorSystem
+import com.questtube.scene.GlowSource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -395,8 +396,16 @@ class QuestTubeActivity : AppSystemActivity() {
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
         // Section 9: the floor glows while the picture is up.
         systemManager.registerSystem(
-            GlowFloorSystem(glowFloor, screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_VIDEO), screen.rig, { scene.getViewerPose() }) {
-                store.state.value is AppState.Watching && playback.firstFrameShown && playbackProblem.value == null
+            GlowFloorSystem(
+                glowFloor,
+                video = screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_VIDEO),
+                page = screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_UI),
+                screen = screen.rig,
+                viewer = { scene.getViewerPose() },
+            ) {
+                // The picture while it plays; otherwise the page on the screen (P6-4).
+                if (store.state.value is AppState.Watching && playback.firstFrameShown && playbackProblem.value == null) GlowSource.VIDEO
+                else GlowSource.PAGE
             },
         )
         systemManager.registerSystem(motionSystem)
@@ -1394,11 +1403,15 @@ class QuestTubeActivity : AppSystemActivity() {
                 }
             },
             settingsCreator = {
-                UIPanelSettings(
+                val ui = UIPanelSettings(
                     shape = uiScreenShape(),
                     display = DpPerMeterDisplayOptions(),
                     style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
                 )
+                // The floor glows from the page while browsing (P6-4), so its texture gets mips like the video's.
+                object : com.meta.spatial.toolkit.PanelSettings {
+                    override fun toPanelConfigOptions() = ui.toPanelConfigOptions().apply { mips = GLOW_MIPS }
+                }
             },
         )
     }

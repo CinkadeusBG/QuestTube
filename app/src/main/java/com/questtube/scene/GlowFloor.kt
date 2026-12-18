@@ -173,27 +173,38 @@ class GlowFloor(activity: AppSystemActivity) {
     }
 }
 
+/** What the floor glows from: the video's picture, or the page on the screen while browsing (P6-4). */
+enum class GlowSource { VIDEO, PAGE }
+
 /**
- * Feeds [floor] each frame: the screen's place ([screen], the rig) and size whenever they change, the
- * video panel's texture once that panel exists, where the viewer's head is ([viewer]), and whether there is a picture to glow from ([glowing]).
+ * Feeds [floor] each frame: the screen's place ([screen], the rig) and size whenever they change, where the
+ * viewer's head is ([viewer]), and the picture to glow from: the video panel's or the page panel's texture,
+ * whichever [source] names, or none.
  */
 class GlowFloorSystem(
     private val floor: GlowFloor,
     private val video: Entity,
+    private val page: Entity,
     private val screen: Entity,
     private val viewer: () -> Pose,
-    private val glowing: () -> Boolean,
+    private val source: () -> GlowSource?,
 ) : SystemBase() {
-    private var textureAsked = false
+    private val textures = mutableMapOf<GlowSource, SceneTexture>()
+    private val asked = mutableSetOf<GlowSource>()
+    private var shown: GlowSource? = null
     private var last: Triple<Pose, Float, Float>? = null
 
-    override fun execute() {
-        if (!textureAsked) {
-            systemManager.findSystem<SceneObjectSystem>().getSceneObject(video)?.let { future ->
-                textureAsked = true
-                future.thenAccept { so -> (so as? PanelSceneObject)?.texture?.let(floor::setPicture) }
-            }
+    private fun ask(which: GlowSource, entity: Entity) {
+        if (which in asked) return
+        systemManager.findSystem<SceneObjectSystem>().getSceneObject(entity)?.let { future ->
+            asked += which
+            future.thenAccept { so -> (so as? PanelSceneObject)?.texture?.let { textures[which] = it; shown = null } }
         }
+    }
+
+    override fun execute() {
+        ask(GlowSource.VIDEO, video)
+        ask(GlowSource.PAGE, page)
         // The screen's face is the rig's pose: a curved panel's own entity sits at the curve's centre.
         val pose = getAbsoluteTransform(screen)
         val scale = video.tryGetComponent<Scale>()?.scale ?: Vector3(1f, 1f, 1f)
@@ -203,6 +214,11 @@ class GlowFloorSystem(
             floor.setScreen(pose, now.second, now.third)
         }
         floor.setViewer(viewer().t)
-        floor.lit = glowing()
+        val want = source()?.takeIf { it in textures }
+        if (want != null && want != shown) {
+            floor.setPicture(textures.getValue(want))
+            shown = want
+        }
+        floor.lit = want != null
     }
 }
