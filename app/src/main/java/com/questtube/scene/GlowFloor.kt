@@ -42,6 +42,7 @@ class GlowFloor(activity: AppSystemActivity) {
             SceneMaterialAttribute("floorParams", SceneMaterialDataType.Vector4),
             SceneMaterialAttribute("screenUp", SceneMaterialDataType.Vector4),
             SceneMaterialAttribute("viewer", SceneMaterialDataType.Vector4),
+            SceneMaterialAttribute("floorFade", SceneMaterialDataType.Vector4),
         ),
     ).apply {
         setTexture("emissive", SceneTexture(Color.valueOf(0f, 0f, 0f, 1f)))
@@ -49,6 +50,7 @@ class GlowFloor(activity: AppSystemActivity) {
         setAttribute("albedoFactor", Vector4(1f, 0f, 0f, ScreenPlacement.HEIGHT_METERS))
         setAttribute("screenUp", Vector4(0f, 1f, 0f, 0f))
         setAttribute("viewer", Vector4(0f, 1.6f, 0f, 0f))
+        setAttribute("floorFade", Vector4(FADE_START_METERS, FADE_END_METERS, 0f, 0f))
         setAttribute("matParams", Vector4(0f, 0f, 0f, 0f))
         setAttribute("stereoParams", Vector4(0f, 0f, 1f, 1f))
         setBlendMode(BlendMode.OPAQUE)
@@ -65,6 +67,10 @@ class GlowFloor(activity: AppSystemActivity) {
 
     /** The light pool under the screen, as a share of hero lighting's own; the reflection is not affected. */
     var light: Float = LIGHT
+        set(value) { field = value; applyMatParams() }
+
+    /** The reflection, as a share of hero lighting's own. */
+    var reflection: Float = REFLECTION
         set(value) { field = value; applyMatParams() }
 
     /** A multiplier on the glow's final colour. */
@@ -112,24 +118,33 @@ class GlowFloor(activity: AppSystemActivity) {
     private var lastScreen: Pose? = null
     private var lastViewer: Vector3? = null
 
-    fun describe() = "floor base ${"%.3f".format(base)}, glow strength ${"%.2f".format(strength)}, light ${"%.2f".format(light)}, gain ${"%.2f".format(gain)}, lit $lit, screen at ${lastScreen?.t}, right ${lastScreen?.q?.times(Vector3(1f, 0f, 0f))}, viewer at $lastViewer"
+    fun describe() = "floor base ${"%.3f".format(base)}, glow strength ${"%.2f".format(strength)}, light ${"%.2f".format(light)}, reflection ${"%.2f".format(reflection)}, gain ${"%.2f".format(gain)}, lit $lit, screen at ${lastScreen?.t}, right ${lastScreen?.q?.times(Vector3(1f, 0f, 0f))}, viewer at $lastViewer"
 
     private fun applyFloorParams() =
         // A hint of blue keeps the dark grey from reading as brown.
         material.setAttribute("floorParams", Vector4(base, base, base * 1.08f, gain))
 
-    private fun applyMatParams() = material.setAttribute("matParams", Vector4(if (lit) strength else 0f, if (debugView) 1f else 0f, light, 0f))
+    private fun applyMatParams() = material.setAttribute("matParams", Vector4(if (lit) strength else 0f, if (debugView) 1f else 0f, light, reflection))
 
     companion object {
         const val SHADER = "questtube_floor"
         private const val MESH_URI = "mesh://questtube_floor"
-        private const val SIZE_METERS = 16f
+        /** Big enough that the fade below is complete well before the edge, wherever the viewer stands. */
+        private const val SIZE_METERS = 60f
+        /**
+         * The floor fades to black between these distances from the viewer, so it reads as going on into
+         * the dark rather than ending (you, 18 Dec 2026). It starts past the farthest screen (8 m).
+         */
+        const val FADE_START_METERS = 6f
+        const val FADE_END_METERS = 16f
         /** Linear grey. About what the old floor showed at grey 0.06 under its dim sun (you, 18 Dec 2026). */
         const val BASE = 0.008f
         const val STRENGTH = 1f
         const val GAIN = 1f
-        /** Hero lighting's full light pool read too bright under the screen (you, 18 Dec 2026). */
-        const val LIGHT = 0.5f
+        /** Hero lighting's full light pool read far too bright under the screen; 0.05 is where you started (18 Dec 2026). */
+        const val LIGHT = 0.05f
+        /** The reflection, 15% down from hero lighting's (you, 18 Dec 2026). */
+        const val REFLECTION = 0.85f
 
         /**
          * A flat square on the floor, facing up, centred on the origin. Built as Meta's sample builds its

@@ -295,6 +295,9 @@ class QuestTubeActivity : AppSystemActivity() {
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
     /** Autoplay the next video (P4-7; used by the Up next panel in Phase 5). On by default, as on YouTube. */
     private val autoplaySetting = androidx.compose.runtime.mutableStateOf(true)
+    /** The floor's glow and reflection as Settings shows them, 0..1 of their ranges (P6-3). Saved. */
+    private val floorGlowSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.LIGHT / FLOOR_LIGHT_MAX)
+    private val floorReflectionSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.REFLECTION / FLOOR_REFLECTION_MAX)
     private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
@@ -384,6 +387,10 @@ class QuestTubeActivity : AppSystemActivity() {
         ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
         curvedSetting.value = ScreenRig.startCurved
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
+        getSharedPreferences("settings", MODE_PRIVATE).let { p ->
+            setFloorGlow(p.getFloat("floor_glow", floorGlowSetting.value))
+            setFloorReflection(p.getFloat("floor_reflection", floorReflectionSetting.value))
+        }
         val screen = ScreenRig.create().also { rig = it }
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
         // Section 9: the floor glows while the picture is up.
@@ -877,6 +884,22 @@ class QuestTubeActivity : AppSystemActivity() {
         return "doctor started; lines go to QuestTube/Doctor"
     }
 
+    private fun setFloorGlow(level: Float) {
+        floorGlowSetting.value = level.coerceIn(0f, 1f)
+        floor?.light = floorGlowSetting.value * FLOOR_LIGHT_MAX
+    }
+
+    private fun setFloorReflection(level: Float) {
+        floorReflectionSetting.value = level.coerceIn(0f, 1f)
+        floor?.reflection = floorReflectionSetting.value * FLOOR_REFLECTION_MAX
+    }
+
+    private fun saveFloorSettings() {
+        getSharedPreferences("settings", MODE_PRIVATE).edit()
+            .putFloat("floor_glow", floorGlowSetting.value).putFloat("floor_reflection", floorReflectionSetting.value).apply()
+        Log.i(QuestLog.tag("Settings"), "floor glow ${floorGlowSetting.value}, reflection ${floorReflectionSetting.value}")
+    }
+
     private fun setAutoplay(on: Boolean) {
         getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("autoplay", on).apply()
         autoplaySetting.value = on
@@ -1180,10 +1203,14 @@ class QuestTubeActivity : AppSystemActivity() {
             "search bar: ${searchText.value}"
         } else if (command == "floor-debug on" || command == "floor-debug off") {
             floor?.let { it.debugView = command.endsWith("on"); it.describe() + ", debug view ${it.debugView}" } ?: "no floor yet"
+        } else if (command.startsWith("floor-reflect")) {
+            // `floor-reflect <scale>`: the reflection's brightness.
+            val f = floor ?: return "no floor yet"
+            command.removePrefix("floor-reflect").trim().toFloatOrNull()?.let { setFloorReflection(it / FLOOR_REFLECTION_MAX); saveFloorSettings(); f.describe() } ?: "floor-reflect takes a scale, such as 0.85"
         } else if (command.startsWith("floor-light")) {
             // `floor-light <scale>`: the light pool under the screen, apart from the reflection.
             val f = floor ?: return "no floor yet"
-            command.removePrefix("floor-light").trim().toFloatOrNull()?.let { f.light = it; f.describe() } ?: "floor-light takes a scale, such as 0.5"
+            command.removePrefix("floor-light").trim().toFloatOrNull()?.let { setFloorGlow(it / FLOOR_LIGHT_MAX); saveFloorSettings(); f.describe() } ?: "floor-light takes a scale, such as 0.5"
         } else if (command.startsWith("floor-glow")) {
             // `floor-glow <strength> [gain]`: the glow's strength (its reach and brightness) and a gain on its colour.
             val f = floor ?: return "no floor yet"
@@ -1335,6 +1362,11 @@ class QuestTubeActivity : AppSystemActivity() {
                                     autoplay = autoplaySetting.value,
                                     onAutoplay = ::setAutoplay,
                                     onResetScreen = { motion?.reset() },
+                                    floorGlow = floorGlowSetting.value,
+                                    onFloorGlow = ::setFloorGlow,
+                                    floorReflection = floorReflectionSetting.value,
+                                    onFloorReflection = ::setFloorReflection,
+                                    onFloorDone = ::saveFloorSettings,
                                     confirmingSignOut = confirmingSignOut,
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
@@ -1378,6 +1410,9 @@ class QuestTubeActivity : AppSystemActivity() {
         const val SEEK_READOUT_MS = 1500L
         /** Mip levels on the readable picture: enough to reach about one pixel from 4K. */
         const val GLOW_MIPS = 12
+        /** The Settings sliders' full range: floor light pool and reflection scales (P6-3). */
+        const val FLOOR_LIGHT_MAX = 0.2f
+        const val FLOOR_REFLECTION_MAX = 1.5f
         /** The Watch later page's pager key, `library(Feed.WATCH_LATER, …)`. */
         const val WATCH_LATER_KEY = "watch_later"
 

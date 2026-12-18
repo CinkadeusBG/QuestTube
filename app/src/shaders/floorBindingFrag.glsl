@@ -7,6 +7,7 @@ layout (std140, set = 3, binding = 0) uniform MaterialUniform {
   vec4 floorParams;
   vec4 screenUp;
   vec4 viewer;
+  vec4 floorFade;
 } g_MaterialUniform;
 
 layout(location = 0) in struct {

@@ -34,5 +34,8 @@ void main(){
         glow=max(hero.rgb,vec3(0.))*gain;
     }
 
-    outColor=vec4(base+glow,1.);
+    // The floor fades into the dark with distance from the viewer, so its edges never show.
+    float away=length(vertexOut.worldPosition.xz-g_MaterialUniform.viewer.xz);
+    float fade=1.-smoothstep(g_MaterialUniform.floorFade.x,g_MaterialUniform.floorFade.y,away);
+    outColor=vec4((base+glow)*fade,1.);
 }

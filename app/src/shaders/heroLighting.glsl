@@ -24,8 +24,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-// QuestTube changes: one line, marked QuestTube, scales the light pool by matParams.z so it can be dimmed
-// without dimming the reflection. QuestTube does not call GenerateHeroLightVertexData; its own vertex stage
+// QuestTube changes: two lines, marked QuestTube, scale the light pool (matParams.z) and the reflection
+// (matParams.w) separately. QuestTube does not call GenerateHeroLightVertexData; its own vertex stage
 // (questtube_floor.vert) builds the rect-space inputs, in the floor mesh's space.
 
 // ******* Hero Lighting v2 ******* //
@@ -402,7 +402,7 @@ vec4 HeroLightingVertex(sampler2D tex,vec3 rectSpacePos,vec3 rectSpaceNormal,vec
 
 	col.a=lightShadow*GetLuminance(col.rgb)+(reflectionMask*lightingParams.x);
 
-	col.rgb=col.rgb+(reflectionColor.rgb*.25);
+	col.rgb=col.rgb+(reflectionColor.rgb*.25*g_MaterialUniform.matParams.w); // QuestTube: reflection scale
 
 	return col;
 

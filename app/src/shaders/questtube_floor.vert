@@ -38,6 +38,7 @@ void main(){
   heroLightingVertexOut.rectSpaceNormal=vec3(dot(app.normal,right),dot(app.normal,up),dot(app.normal,front));
   heroLightingVertexOut.screenSize=vec3(g_MaterialUniform.emissiveFactor.w,g_MaterialUniform.albedoFactor.w,0.);
 
+  vertexOut.worldPosition=app.position; // mesh space, for the edge fade
   gl_Position=getClipFromWorld()*wPos4;
 
   postprocessPosition(gl_Position);
