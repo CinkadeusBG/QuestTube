@@ -62,7 +62,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.questtube.scene.spawnFloor
+import com.questtube.scene.Floor
+import com.questtube.scene.FloorLook
+import com.questtube.scene.TestLight
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -289,6 +291,9 @@ class QuestTubeActivity : AppSystemActivity() {
     private val store = AppStore()
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
+    private var floor: Floor? = null
+    /** Debug only: P6-1's stand-in for the glow. */
+    private val testLight = TestLight()
     private var controllerInput: ControllerInputSystem? = null
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
     /** Autoplay the next video (P4-7; used by the Up next panel in Phase 5). On by default, as on YouTube. */
@@ -361,12 +366,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
         scene.enablePassthrough(false)
-        scene.setLightingEnvironment(
-            ambientColor = Vector3(0.03f, 0.03f, 0.035f),
-            sunColor = Vector3(2.0f, 2.0f, 2.1f),
-            sunDirection = -Vector3(1.0f, 3.0f, -2.0f),
-            environmentIntensity = 0.05f,
-        )
+        setSun(1f)
 
         // Thumbsticks stay free for later seek and screen distance.
         if (systemManager.tryFindSystem<LocomotionSystem>() != null) {
@@ -376,7 +376,7 @@ class QuestTubeActivity : AppSystemActivity() {
         val screenPrefs = getSharedPreferences("screen", MODE_PRIVATE)
 
         CodecProbe.logDecoders()
-        spawnFloor()
+        floor = Floor()
         // The screen rig: six panels hanging from one parent, shown by state (P3-2).
         ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
         curvedSetting.value = ScreenRig.startCurved
@@ -1166,6 +1166,29 @@ class QuestTubeActivity : AppSystemActivity() {
             // `type <text>`: as if typed into the search bar (suggestions follow after a pause).
             searchText.value = command.removePrefix("type ")
             "search bar: ${searchText.value}"
+        } else if (command.startsWith("floor")) {
+            // `floor` reports; `floor <metallic> <roughness> [grey]` sets the floor's material (P6-1).
+            val f = floor ?: return "no floor yet"
+            val n = command.removePrefix("floor").trim().split(' ').filter(String::isNotEmpty).map { it.toFloatOrNull() }
+            if (n.isEmpty()) f.look.describe()
+            else if (n.any { it == null } || n.size !in 2..3) "floor takes metallic, roughness and an optional grey"
+            else { f.setLook(FloorLook(grey = n.getOrNull(2) ?: f.look.grey, metallic = n[0]!!, roughness = n[1]!!)); f.look.describe() }
+        } else if (command.startsWith("sun ")) {
+            val k = command.removePrefix("sun ").trim().toFloatOrNull()
+            if (k == null) "sun takes a scale, 1 normal, 0 off" else { setSun(k); "sun at $k" }
+        } else if (command.startsWith("test-light")) {
+            // `test-light <r> <g> <b> [intensity] [range]` in linear RGB, or `test-light off` (P6-1).
+            val args = command.removePrefix("test-light").trim()
+            if (args == "off") { testLight.hide(); "test light off" }
+            else {
+                val n = args.split(' ').filter(String::isNotEmpty).map { it.toFloatOrNull() }
+                if (n.size !in 3..5 || n.any { it == null }) "test-light takes r g b [intensity] [range], or off"
+                else {
+                    val at = glowPosition()
+                    val ok = testLight.show(at, Vector3(n[0]!!, n[1]!!, n[2]!!), n.getOrNull(3) ?: 1f, n.getOrNull(4) ?: 4f)
+                    if (ok) "test light at ${"%.2f, %.2f, %.2f".format(at.x, at.y, at.z)}" else "no light: the scene refused it"
+                }
+            }
         } else if (command.startsWith("open ")) {
             // `open <n>`: select the nth tile (from 1) on the grid showing, as a click would.
             val n = command.removePrefix("open ").trim().toIntOrNull()
@@ -1285,6 +1308,24 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(tag, "probe done")
     }
 
+    /** The room's light. [sun] scales the dim sun that picks out the floor; 0 leaves only the ambient. */
+    private fun setSun(sun: Float) {
+        scene.setLightingEnvironment(
+            ambientColor = Vector3(0.03f, 0.03f, 0.035f),
+            sunColor = Vector3(2.0f, 2.0f, 2.1f) * sun,
+            sunDirection = -Vector3(1.0f, 3.0f, -2.0f),
+            environmentIntensity = 0.05f,
+        )
+    }
+
+    /** Where the glow will sit: the screen's lower edge, [TEST_LIGHT_FORWARD] toward the viewer, in world space. */
+    private fun glowPosition(): Vector3 {
+        val pose = motion?.pose ?: com.questtube.screen.RigPose.DEFAULT
+        val (x, y, z) = pose.position()
+        val toViewer = Vector3(-x, 0f, -z).normalize()
+        return Vector3(x, y - com.questtube.screen.ScreenPlacement.HEIGHT_METERS / 2, z) + toViewer * TEST_LIGHT_FORWARD
+    }
+
     private fun screenRegistration(): ComposeViewPanelRegistration {
         return ComposeViewPanelRegistration(
             registrationId = R.id.screen_panel,
@@ -1346,6 +1387,8 @@ class QuestTubeActivity : AppSystemActivity() {
         const val VIDEO_Z_INDEX = -1
         /** How long a seek made with the menus hidden shows the transport bar. */
         const val SEEK_READOUT_MS = 1500L
+        /** How far in front of the screen the P6-1 test light hangs, in metres. */
+        const val TEST_LIGHT_FORWARD = 0.3f
         /** The Watch later page's pager key, `library(Feed.WATCH_LATER, …)`. */
         const val WATCH_LATER_KEY = "watch_later"
 

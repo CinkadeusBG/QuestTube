@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** P6-1 (floor material) on a new branch `phase-6` from `phase-5`. The search keyboard bug is fixed (18 Dec 2026).
+- **Next task:** P6-2 (spike: glow colour source G1 against G2), on branch `phase-6`. P6-1 is done.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,22 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P6-1 done: the floor catches light without mirroring
+- New branch `phase-6` from `phase-5`.
+- **Floor material** (`scene/DarkRoom.kt`, `FloorLook`): metallic 0, roughness 0.7, base grey 0.16 as before. The Phase 0 floor (metallic 0.25, roughness 0.28) showed the light as a sharp streak, a reflection.
+- **How it was tuned:** a debug point light where the glow will sit: the screen's lower edge, 0.3 m toward you (`TEST_LIGHT_FORWARD`). Red, intensity 3, range 4. Floor settings compared in headset screenshots:
+  - 0.25 / 0.28: sharp streak.
+  - 0 / 0.5 and 0.1 / 0.6: still streaky.
+  - **0 / 0.7: a soft round pool with a slight sheen. Chosen.**
+  - 0 / 0.9: flat and faint.
+- With 0 / 0.7, red, green and blue test lights each gave a soft pool of their own colour (13:41). The screenshots are in `captures/screens/p6-1-*.png`, not committed, because the Home feed shows in them.
+- The pool is small because the light sat only 0.15 m above the floor: the screen was 4.31 m away and pitched down 6°. Placement, intensity and range are P6-3's job.
+- Debug commands (DEBUG builds only), for P6-3 as well:
+  - `floor` reports the material; `floor <metallic> <roughness> [grey]` sets it.
+  - `test-light <r> <g> <b> [intensity] [range]` (linear RGB) / `test-light off`.
+  - `sun <scale>`: 1 is the normal dim sun, 0 leaves only the ambient light.
+- `:app` tests pass.
 
 ### 2026-12-18 — Search keyboard fixed
 - **Cause:** the manifest lacked `<uses-feature android:name="oculus.software.overlay_keyboard" android:required="false" />`, which Meta's Spatial SDK template declares ("Add Spatial SDK to an existing Android app", docs updated 2026-12-18). Without it the Quest keyboard turned the app's request down.
