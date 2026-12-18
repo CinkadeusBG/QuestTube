@@ -7,31 +7,34 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-10 done and every agent check passes. The headset app is signed in to the test account.
-- **Next task:** your Phase 3 headset checks (below). Phase 4, browsing, starts after them. R29 stays open with the media trace on.
+- **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
+- **Phase:** 4 (browsing) next, on branch `phase-4` from `phase-3`.
+- **Next task:** P4-1, the home grid with real data.
+- **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- **Phase 3 headset checks** (roadmap Phase 3). Already confirmed on 17 Dec 2026: distance on the stick and grip relocation work. Still to check:
-  - Signing in with the code on your phone works first time. The test account was signed in this way on 17 Dec, after one retry because of the wrong account.
-  - Side panels sit beside the screen and face you, and nothing overlaps the picture's sides. Try this both flat and curved.
-  - Text is readable with the screen at its farthest (8 m).
-  - The stick's distance speed feels right. Say whether the nearest (1.5 m) and farthest (8 m) limits suit you.
-  - Scrolling a list and moving the screen stay out of each other's way. Pointer on the list: the stick scrolls it. Pointer elsewhere: the stick moves the screen. This closes D6.
-  - When you drag up and down, the screen keeps facing you. It stops at 30° below and 60° above straight ahead.
-  - Resting your fingers on the grip during a video does not nudge the screen (3° dead zone).
-  - Curved (Settings → curved) looks right, text stays sharp out to the edges, and 3.5 m suits you as a radius.
-  - Everything works with the left controller put down.
-  - The hover outline on buttons is easy to see, and the top bar buttons (Back, Search, Home, Account) respond.
-
 - **R29, freezes after a burst of seeks:** you chose to investigate first. If a video freezes, tell the agent straight away so it can read `media-trace.txt` before the next video overwrites it.
-- D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 3 closed
+- Your headset checks all passed:
+  - Sign-in first time.
+  - Side panels, flat and curved.
+  - Text readable at 8 m.
+  - Distance speed, and the 1.5 m / 8 m limits.
+  - Scrolling versus moving the screen (closes D6).
+  - Dragging works as you want.
+  - Resting on grip doesn't nudge the screen.
+  - Curved look and its 3.5 m radius.
+  - Left controller not needed.
+  - Hover outline and the top bar buttons.
+- Your note: styling polish comes last.
 
 ### 2026-12-17 — P3-10 done: `doctor` in the app; Phase 3 agent checks complete
 - The read-only checks moved from the bench into `:youtube` as `diagnostics/Doctor.kt`. The bench `doctor` and the app's `doctor` debug command both run them; the bench keeps the `--writes` round trips. P7-2's diagnostics page can reuse it.
