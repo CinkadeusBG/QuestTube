@@ -9,8 +9,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
-- **Phase:** 5 (watching): all tasks and agent checks done, on branch `phase-5` from `phase-4`.
-- **Next task:** your Phase 5 headset checks (under "Waiting on you"). Then Phase 6 (floor glow).
+- **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
+- **Next task:** try the two Phase 5 changes (top bar, trigger), then Phase 6 (floor glow) on a new branch.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -20,19 +20,24 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Phase 5 headset checks.** Pick any video and check:
-  - While a video plays there is nothing on screen but the picture.
-  - B brings up the controls, the left panel, the right panel, the clock and the battery. B again clears all of it.
-  - The channel name in the left panel takes the screen to that channel.
-  - Suggested videos on the right are the kind YouTube shows beside the same video on your phone.
-  - Leaving a video is easy with one hand. Your answer closes D7 (`02-open-questions.md`).
-  - The controls feel right. Note anything you reach for that is not there.
-  - Also worth a try: Like, Dislike, Save and Subscribe (the test account only), the Settings menu (quality, speed, screen), Up next with autoplay, and a live stream.
+- Try the trigger: with the menus hidden, press it to show the bar while the video plays, scrub or open Settings on the bar, then press it pointing away to hide the bar.
 - **R29:** if a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked. The agent could not show the delayed recovery working, because the refusal stopped happening (see the R29 recovery entry).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Your Phase 5 notes: top bar without a card; trigger shows the bar
+- You passed the Phase 5 headset checks ("all working as designed"). D7 closes on the default.
+- **Top bar:** no card behind it, like the transport bar. The clock and battery have the same soft shadow as the times (`TextShadow` in `ui/Theme.kt`). See `planning/spikes/img/P5-topbar-clear.jpg`.
+- **Trigger shows the bar without pausing.** While watching with the menus hidden:
+  - A trigger press shows the transport bar alone. It stays up while the video plays, so you can scrub or open Settings without pausing.
+  - A trigger press away from the bar hides it again and closes the settings menu.
+  - A trigger press on the bar or the open menu is a click there, and the bar stays. The bar reports the pointer only over what it draws, not over the empty part of its panel.
+  - B, leaving the video, or another video clears it.
+  - Debug command `trigger` (the press, with the pointer off the bar).
+- Headset: `trigger` while playing showed the bar at 0:21 with the video still running (`planning/spikes/img/P5-trigger-bar.jpg`). `trigger` again hid it (bar alone false, still playing), and a third press showed it again. A click on the bar itself needs a pointer, so that is yours to try.
+- 99 `:app` tests pass.
 
 ### 2026-12-17 — Phase 5 agent checks pass
 - **Scripted walkthrough** by debug command, a screenshot at each step. Steps 4 to 7 are saved in `captures/screens/P5-walk-*.jpg`, which is git-ignored because the channel and History pages show the test account's feeds. Steps 1 to 3 were looked at but not saved:

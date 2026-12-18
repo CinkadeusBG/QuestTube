@@ -79,8 +79,13 @@ fun TransportBar(
     menuOpen: Boolean,
     onMenu: (Boolean) -> Unit,
     onGoLive: () -> Unit = {},
+    /** Whether the pointer is on the bar or the open menu, not the empty, see-through part of the panel. */
+    onPointerOver: (Boolean) -> Unit = {},
 ) {
     var snap by remember { mutableStateOf(read()) }
+    var overBar by remember { mutableStateOf(false) }
+    var overMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(overBar, overMenu) { onPointerOver(overBar || overMenu) }
     // Where the pointer holds the bar, as a fraction; null when not dragging. Shown instead of the position.
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     // Where the pointer hovers, so you can see a time before you commit to it.
@@ -99,9 +104,9 @@ fun TransportBar(
         // No container fill (your request, 17 Dec 2026): the bar floats over the video.
         Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-                if (menuOpen) SettingsMenu(settings, Modifier.align(Alignment.End).padding(horizontal = 32.dp))
+                if (menuOpen) SettingsMenu(settings, Modifier.align(Alignment.End).padding(horizontal = 32.dp).pointerOver { overMenu = it })
                 Column(
-                    Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 32.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().height(BAR_HEIGHT).pointerOver { overBar = it }.padding(horizontal = 32.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SeekBar(
@@ -127,7 +132,7 @@ fun TransportBar(
                         Text(
                             (if (snap.live) (if (atEdge) "● LIVE" else TransportTime.liveLabel(shownBehind)) else TransportTime.label(shownMs, duration)) + hoverLabel,
                             Modifier.width(TIME_WIDTH),
-                            style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow),
                             color = if (dragFraction != null || atEdge) Qt.Accent else Qt.Text,
                         )
                         Spacer(Modifier.weight(1f))
@@ -135,7 +140,7 @@ fun TransportBar(
                             if (!TransportTime.atLiveEdge(snap.behindMs)) QtButton("Go live") { act(onGoLive) }
                         } else Text(
                             TransportTime.label(duration, duration),
-                            style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow),
                             color = Qt.Text,
                             textAlign = TextAlign.End,
                         )
@@ -144,6 +149,18 @@ fun TransportBar(
                         if (menuOpen) { Spacer(Modifier.width(12.dp)); QtButton("Close") { onMenu(false) } }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Reports the pointer entering and leaving, without taking any events from what is inside. */
+private fun Modifier.pointerOver(onOver: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            when (awaitPointerEvent().type) {
+                PointerEventType.Enter, PointerEventType.Move -> onOver(true)
+                PointerEventType.Exit -> onOver(false)
             }
         }
     }
@@ -247,7 +264,6 @@ private fun SeekBar(
 
 private const val POLL_MS = 250L
 /** Keeps the times readable over bright video now that the bar has no background. */
-private val TimeShadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color.Black, Offset(0f, 2f), blurRadius = 8f)
 private val SEEK_BAR_HEIGHT = 56.dp
 private val TIME_WIDTH = 300.dp
 /** The bar's own height at the bottom of the panel; the rest of the panel is room for the menu. */

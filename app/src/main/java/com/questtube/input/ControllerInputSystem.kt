@@ -26,6 +26,8 @@ class ControllerInputSystem(
     private val onB: (BButton.Event) -> Unit = {},
     /** Grip held, and the controller's pose, every frame on the frame thread (the grab, P3-9). */
     private val onGrip: (Boolean, Pose) -> Unit = { _, _ -> },
+    /** The index trigger, on press, on the main thread. A click on a panel is the SDK's job; this is the rest. */
+    private val onTrigger: () -> Unit = {},
 ) : SystemBase() {
     /** The right controller's last pose, for the debug `ctrl` command. */
     @Volatile var lastPose: Pose? = null
@@ -68,6 +70,11 @@ class ControllerInputSystem(
 
         val a = ButtonBits.ButtonA
         if (c.changedButtons and a != 0 && state and a != 0) send(PlayerIntent.TogglePause)
+
+        val t = ButtonBits.ButtonTriggerR
+        if (c.changedButtons and t != 0 && state and t != 0) {
+            if (Looper.myLooper() == Looper.getMainLooper()) onTrigger() else main.post { onTrigger() }
+        }
     }
 
     private fun send(intent: PlayerIntent) {

@@ -129,3 +129,6 @@ fun QtToggle(label: String, on: Boolean, modifier: Modifier = Modifier, busy: Bo
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (busy) Qt.Dim else Qt.Text)
     }
 }
+
+/** A soft dark shadow, so text drawn with no card behind it stays readable over anything. */
+val TextShadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), blurRadius = 8f)

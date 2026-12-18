@@ -300,6 +300,10 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var directPlayback = false
     /** Until this time (elapsed realtime), a seek made with the menus hidden shows the transport bar (P5-2). */
     @Volatile private var transportPeekUntil = 0L
+    /** The trigger showed the bar with the menus hidden, and it stays until the trigger hides it (your request). */
+    @Volatile private var transportPinned = false
+    /** The pointer is on the transport bar or its open menu, so a trigger press there is a click, not a toggle. */
+    @Volatile private var pointerOnTransport = false
     /** The video already resolved a second time after a 403 (R29). Reset when another video starts. */
     private var reResolved: String? = null
     /** Shown on the screen in place of the video when it stopped and won't go on by itself. */
@@ -389,6 +393,7 @@ class QuestTubeActivity : AppSystemActivity() {
                     val f = pose.forward()
                     motionSystem.grabInput(held, pose.t.x, pose.t.y, pose.t.z, f.x, f.y, f.z)
                 },
+                onTrigger = ::onTrigger,
             ).also { controllerInput = it },
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
@@ -438,6 +443,7 @@ class QuestTubeActivity : AppSystemActivity() {
             feeds.invalidate()
         }
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
+        transportPinned = false
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
         if (nowVideo != null && nowVideo != wasVideo) {
@@ -948,7 +954,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 UIPanelSettings(
                     shape = QuadShapeOptions(width = size.width, height = size.height),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    style = PanelStyleOptions() // transparent theme: no card behind the bar,
                 )
             },
         )
@@ -999,6 +1005,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             menuOpen = transportMenu.value,
                             onMenu = { transportMenu.value = it },
                             onGoLive = { playback.goLive() },
+                            onPointerOver = { pointerOnTransport = it },
                         )
                     }
                 }
@@ -1018,8 +1025,26 @@ class QuestTubeActivity : AppSystemActivity() {
      * a moment after a seek. Not while the loading or problem page stands in for the video.
      */
     private fun showTransportAlone() =
-        SystemClock.elapsedRealtime() < transportPeekUntil ||
+        transportPinned || SystemClock.elapsedRealtime() < transportPeekUntil ||
             (playback.paused && playback.firstFrameShown && playbackProblem.value == null)
+
+    /**
+     * With the menus hidden, the trigger shows the transport bar without pausing, so you can scrub or open
+     * Settings while the video plays (your request, 17 Dec 2026). Pressed again away from the bar, it hides it.
+     * Pressed on the bar, it is a click on the bar and the bar stays.
+     */
+    private fun onTrigger(): String {
+        val s = store.state.value as? AppState.Watching ?: return "not watching"
+        if (s.menusVisible) return "menus are up"
+        if (!showTransportAlone()) {
+            transportPinned = true
+        } else if (!pointerOnTransport) {
+            transportPinned = false
+            transportPeekUntil = 0L
+            transportMenu.value = false
+        }
+        return "bar alone ${showTransportAlone()}"
+    }
 
     private fun transportSnapshot() =
         TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady, playback.isLive, playback.behindLiveMs)
@@ -1091,6 +1116,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
         "state" -> describe(store.state.value)
         "b" -> intent(Intent.PressB)
+        "trigger" -> onTrigger()
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()

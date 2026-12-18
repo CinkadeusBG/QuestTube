@@ -69,13 +69,14 @@ fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome:
         now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
     }
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
+        // No card behind the bar (your request, 17 Dec 2026): buttons and shadowed text float over the dark room.
+        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 28.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(clock, color = Qt.Text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(220.dp))
+                Text(clock, color = Qt.Text, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextShadow), modifier = Modifier.width(220.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     QtButton("Back", enabled = canGoBack, onClick = onBack)
                     QtButton("Search", onClick = onSearch)
@@ -87,7 +88,7 @@ fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome:
                     Text(
                         if (b == null) "" else "${b.percent}%" + if (b.charging) " charging" else "",
                         color = if (b != null && b.percent <= 15 && !b.charging) Qt.Error else Qt.Text,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(shadow = TextShadow),
                     )
                 }
             }
