@@ -71,3 +71,34 @@ This matches the yt-dlp note in `06-research.md`: since Aug 2026, Android VR for
 
 What the hardware showed while it played: every run that played had 0 dropped frames, up to 2160p60, before the cut-off. 4320p60 AV1 was never tested for a full minute.
 
+
+## P2-3 part two: NewPipe first (17 Dec 2026)
+
+Premium test (owner account, separate token folder, reads only):
+
+- One mid-file 1 MB range on the PC: Android VR signed out HTTP 403, NewPipe HTTP 200. The cut-off comes with the URL and does not build up during playback.
+- Owner's TV `player`: 20 video formats and 6 audio, 0 direct URLs, 1 cipher (low muxed). The test account gets 19 and 4. Premium adds formats, but its HD is SABR-only too.
+
+D1: NewPipe first, Android VR as fallback. Second full run on the headset:
+
+| Run | Chosen (all NewPipe, hardware decoder) | Result |
+| --- | --- | --- |
+| 8K video at 1080p | AV1 1080p60 | PASS: 3614 frames, 0 dropped |
+| 8K video at 1440p | AV1 1440p60 | PASS: 3608, 0 |
+| 8K video at 2160p | AV1 2160p60 | PASS: 3617, 0 |
+| 8K video at 4320p | AV1 2160p60 (no 4320p from NewPipe) | PASS: 3609, 0 |
+| 1080p, auto | VP9 1080p24 | PASS: 1446, 0 |
+| 4K60, auto | VP9 2160p60 | PASS: 3605, 0 |
+| 8K, auto | AV1 2160p60 | PASS: 3612, 0 |
+| Live, auto | HLS, AVC 1080p | PASS: 1806, 0 |
+| Not 16:9, auto | AV1 3552x2160p24 | PASS: 1446, 0 |
+| Over 3 hours, auto | VP9 1080p25 | PASS: 1503, 0 |
+| 360 mono, auto | AV1 2160p30 | PASS: 1807, 0 |
+| 360 stereo, auto | AV1 2160p30 | FAIL in the run (no picture, 1 stall). Played alone after: 1218 frames in 40 s, 0 dropped |
+| VR180, auto | AV1 2160p60 | PASS: 3607, 0 |
+| Solid colours, auto | AV1 1080p60 | PASS: 3119, 0 |
+
+Costs of NewPipe first:
+
+- No 8K. NewPipe's top for 2y2Z06hVmWE is 2160p60. Android VR lists 4320p60 AV1 but cuts off after a minute.
+- No projection metadata. Phase 8 has to get 360/VR180 projection another way (see `03-architecture.md` 4.5).

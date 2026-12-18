@@ -6,19 +6,31 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 started on 17 Dec 2026. D1 is closed: Android VR first, NewPipe second, no solver and no TV resolver in v1. On 17 Dec 2026 you kept D1's order (Android VR first, its speed tested on the headset in Phase 2) and asked to finish Phase 1 first. Nothing is pushed.
-- **Next task:** P2-3, finish it once D1 is answered again (see "Waiting on you").
-- **Blocked on:** D1, reopened by P2-3: Android VR's stream URLs are refused after about one minute of video. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Phase:** 2 in progress on branch `phase-2` (P2-1 to P2-3 done). D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
+- **Next task:** P2-4, controller input and seeking.
+- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- D1, reopened (P2-3): Android VR's stream URLs get HTTP 403 after about one minute of video. NewPipe's play on (tested to 90 s at 2160p60, no dropped frames), but they top out at 2160p and carry no 360/VR180 projection. Which way to go is asked in chat. Details in `planning/spikes/P2-playback.md`.
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P2-3 done: NewPipe first, run 13/14, then 14/14 after a solo rerun
+- You chose NewPipe first and Android VR as the fallback (D1). `QuestTubeActivity` builds the chain in that order.
+- `run-tests` on the headset: 13 of 14 PASS, every one through NewPipe with a hardware decoder and 0 dropped frames. This covers 8K video at 1080p, 1440p and 2160p, plus 1080p, 4K60, live (HLS 1080p), not 16:9 (3552x2160), over 3 hours, 360 mono, VR180 and solid colours.
+- The one FAIL, 360 stereo (G6-hgdatqFc), had no picture in the run. Played alone straight after, it worked: AV1 3840x2160, 1218 frames in 40 s, 0 dropped, 0 stalls. That looks like a one-off network stall at startup. Watch for it.
+- 8K is explained, not played: NewPipe offers no 4320p (top 2160p60 for 2y2Z06hVmWE; Android VR offers 4320p60 AV1, but its URLs stop after a minute). The 4320p run and the auto run both played at 2160p60 and passed.
+- The owner's Premium token was deleted after the test below.
+- Bench: `resolve ... --late` and `tvplayer ... --solve-newpipe --download` now ask once for a 1 MB range from the middle of the file.
+
+### 2026-12-17 — D1 reopened: the owner's Premium account tested (reads only)
+- PC, one 1 MB range from the middle of the 1080p file (`resolve 9bZkp7q19f0 --resolver both --late`): Android VR signed out **HTTP 403**, NewPipe HTTP 200. The cut-off is a rule on the URL, not something that builds up during playback. Ads are unlikely to explain it.
+- Owner's Premium account signed in to a separate token folder (`~/.questtube/owner-home`, no test account named, so writes are refused). TV `player` for 9bZkp7q19f0: 20 video and 6 audio formats, but 0 direct URLs and 1 cipher (the low muxed one). Every HD format is SABR-only, just as on the test account (19 video, 4 audio). Premium adds formats but no direct URLs. NewPipe's solver can't parse the TV player script.
+- You then chose NewPipe first and asked for the owner token to be deleted. Done (`signin --sign-out` in that folder).
 
 ### 2026-12-17 — P2-3 part one (stopped: D1 reopened)
 

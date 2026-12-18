@@ -71,7 +71,13 @@ private fun solveWithNewPipe(videoId: String, f: com.questtube.youtube.streams.S
         val solved = YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
         if (!download) return "itag ${f.itag}: signature ${if (f.url == null) "solved" else "not needed"}, n changed by NewPipe: ${solved != url}"
         val r = http.newCall(Request.Builder().url("$solved&range=0-2097151").header("User-Agent", ClientProfiles.TV.userAgent).build()).execute()
-        r.use { "itag ${f.itag} ${f.height}p: n solved ${solved != url}, 2 MB range HTTP ${it.code}, ${it.body?.bytes()?.size ?: 0} bytes" }
+        val first = r.use { "itag ${f.itag} ${f.height}p: n solved ${solved != url}, 2 MB range HTTP ${it.code}, ${it.body?.bytes()?.size ?: 0} bytes" }
+        // P2-3: Android VR URLs are refused past about a minute of media; ask once for the middle of the file.
+        val len = f.contentLength ?: return "$first, late n/a (no length)"
+        val from = len / 2
+        Thread.sleep(1000)
+        val late = http.newCall(Request.Builder().url("$solved&range=$from-${from + 1_048_575}").header("User-Agent", ClientProfiles.TV.userAgent).build()).execute()
+        late.use { "$first, late range at ${from / 1_000_000} MB HTTP ${it.code}" }
     } catch (e: Exception) {
         "NewPipe solver failed: ${e.javaClass.simpleName}: ${e.message?.take(120)}"
     }

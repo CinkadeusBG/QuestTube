@@ -56,7 +56,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     // The visitor ID outlives the process: a fresh install's first request is refused without one (P2-2).
     private val innerTube by lazy { InnerTube(visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json"))) }
-    private val resolver by lazy { ResolverChain(listOf(AndroidVrResolver(innerTube), NewPipeResolver())) }
+    // D1, 17 Dec 2026: NewPipe first. Android VR URLs are refused past about a minute of media (P2-3).
+    private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
     private var testJob: kotlinx.coroutines.Job? = null
 

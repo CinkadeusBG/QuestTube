@@ -43,6 +43,7 @@ internal fun resolveCommand(args: List<String>): Int = runBlocking {
                 line.append(summary(s))
                 if ("--formats" in args) s.formats.forEach { println("    ${describe(it)}") }
                 if (download) line.append(" | ").append(downloadTest(s, r.name))
+                if ("--late" in args) line.append(" | ").append(lateRangeTest(s, r.name))
             } catch (e: StreamException) {
                 line.append("${e.failure}: ${e.message?.take(160)}")
                 if (e.failure == com.questtube.youtube.streams.StreamFailure.BOT_CHECK) botChecked += r.name
@@ -81,6 +82,25 @@ private fun summary(s: ResolvedStreams): String {
 private fun describe(f: StreamFormat) =
     "itag ${f.itag} ${f.mimeType} ${f.width ?: ""}x${f.height ?: ""}@${f.fps ?: ""} ${f.bitrate}bps len=${f.contentLength} " +
         "proj=${f.projection ?: "-"} stereo=${f.stereoLayout ?: "-"} hdr=${f.isHdr} url=${f.url != null} cipher=${f.needsSignatureSolving} n=${f.hasNParameter}"
+
+/**
+ * P2-3: one 1 MB request from the middle of the top SDR video file. Android VR URLs were refused on the
+ * headset after about a minute of video; this asks for a range well past that, once, no retry.
+ */
+internal fun lateRangeTest(s: ResolvedStreams, resolver: String): String {
+    val target = s.video.filter { !it.isHdr && it.url != null }.maxWithOrNull(compareBy({ it.height ?: 0 }, { it.fps ?: 0 }, { it.bitrate ?: 0 }))
+        ?: return "late n/a (no direct URL)"
+    val len = target.contentLength ?: return "late n/a (no length)"
+    val from = len / 2
+    val sep = if ('?' in target.url!!) '&' else '?'
+    val ua = if (resolver == "android_vr") ClientProfiles.ANDROID_VR.userAgent else ClientProfiles.WEB.userAgent
+    val req = Request.Builder().url("${target.url}${sep}range=$from-${from + 1_048_575}").header("User-Agent", ua).build()
+    return try {
+        dlClient.newCall(req).execute().use { r -> "late range ${target.height}p at ${from / 1_000_000} MB: HTTP ${r.code}" }
+    } catch (e: java.io.IOException) {
+        "late range failed: ${e.javaClass.simpleName}"
+    }
+}
 
 /** With `--chunk-mb N`, the 20 MB is fetched as sequential N MB ranges (one at a time, as NewPipe pages). */
 private var chunkBytes: Long? = null
