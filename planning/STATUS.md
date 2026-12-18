@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** try the two Phase 5 changes (top bar, trigger), then Phase 6 (floor glow) on a new branch.
+- **Next task:** P6-1 (floor material), on a new branch `phase-6` from `phase-5`. You confirmed the top bar and trigger changes on 17 Dec 2026.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -36,7 +36,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - A trigger press on the bar or the open menu is a click there, and the bar stays. The bar reports the pointer only over what it draws, not over the empty part of its panel.
   - B, leaving the video, or another video clears it.
   - Debug command `trigger` (the press, with the pointer off the bar).
-- Headset: `trigger` while playing showed the bar at 0:21 with the video still running (`planning/spikes/img/P5-trigger-bar.jpg`). `trigger` again hid it (bar alone false, still playing), and a third press showed it again. A click on the bar itself needs a pointer, so that is yours to try.
+- Headset: `trigger` while playing showed the bar at 0:21 with the video still running (`planning/spikes/img/P5-trigger-bar.jpg`). `trigger` again hid it (bar alone false, still playing), and a third press showed it again. A click on the bar itself needs a pointer: you tried it and it works.
 - 99 `:app` tests pass.
 
 ### 2026-12-17 — Phase 5 agent checks pass
