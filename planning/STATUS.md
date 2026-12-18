@@ -12,7 +12,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
 - **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **In progress:** P7-5, the release build. Built, signed and installed; waiting for both apps to be signed in to the test account (Waiting on you).
+- **In progress:** P7-5, the release build. Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
+  - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
+  - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
+  - Also during the walk-through: "Add another account" in the release app signed in @Cinkadeus at 16:55:30, and it became the account in use, with @eriklensherr51 saved. Writes stayed refused on it (history reporting: WriteRefusedException, three times).
+  - Waiting on your choice of how to handle R29.
   - Your choices of 18 Dec 2026: a new key in `.questtube` under your home folder, and the debug build as its own app, `com.questtube.debug` ("QuestTube debug").
   - The old `com.questtube` (debug-signed) was uninstalled to make room for the release build. That removed its sign-ins: the test account and the saved @Cinkadeus.
   - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
