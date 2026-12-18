@@ -317,7 +317,7 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }, { SystemClock.elapsedRealtime() < transportPeekUntil }))
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }, { showTransportAlone() }))
         store.onTransition = ::onTransition
         account.start()
         playback.onHttpError = ::onPlaybackHttpError
@@ -554,10 +554,6 @@ class QuestTubeActivity : AppSystemActivity() {
                         TransportBar(
                             read = ::transportSnapshot,
                             onSeekTo = { dispatch(PlayerIntent.SeekTo(it)) },
-                            onStep = { dispatch(PlayerIntent.Seek(it)) },
-                            onTogglePause = { dispatch(PlayerIntent.TogglePause) },
-                            onPrevious = { dispatch(PlayerIntent.SeekTo(0)) },
-                            onNext = null,
                         )
                     }
                 }
@@ -571,6 +567,14 @@ class QuestTubeActivity : AppSystemActivity() {
             },
         )
     }
+
+    /**
+     * With the menus hidden, the transport bar shows alone while paused (your request, 17 Dec 2026) and for
+     * a moment after a seek. Not while the loading or problem page stands in for the video.
+     */
+    private fun showTransportAlone() =
+        SystemClock.elapsedRealtime() < transportPeekUntil ||
+            (playback.paused && playback.firstFrameShown && playbackProblem.value == null)
 
     private fun transportSnapshot() =
         TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady)
@@ -597,7 +601,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "transport" -> transportSnapshot().let {
             "${TransportTime.label(it.positionMs, it.durationMs)} / ${TransportTime.label(it.durationMs)}, " +
                 "buffered ${TransportTime.label(it.bufferedMs, it.durationMs)}, playing ${it.playing}, " +
-                "readout ${SystemClock.elapsedRealtime() < transportPeekUntil}, " +
+                "bar alone ${showTransportAlone()}, " +
                 "re-resolved ${reResolved != null}, problem ${playbackProblem.value ?: "-"}"
         }
         "previous" -> { dispatch(PlayerIntent.SeekTo(0)); "position ${playback.positionMs} ms" }

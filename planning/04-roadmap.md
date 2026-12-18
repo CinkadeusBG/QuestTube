@@ -206,7 +206,7 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | Task | Work |
 | --- | --- |
 | P5-1 | Selecting a video enters `Watching`. The picture replaces the page and starts playing at its highest resolution. Back returns to the page you left, following the default for D7. |
-| P5-2 | B toggles the menus, acting on release. Transport panel: seek bar you can point at and drag, previous, back 10, play/pause, forward 10, next, elapsed and total time. A brief seek readout when menus are hidden. |
+| P5-2 | B toggles the menus, acting on release. Transport panel: seek bar you can point at and drag, elapsed and total time. No buttons (owner, 17 Dec 2026: the controller does these). A brief seek readout when menus are hidden, and the bar stays up while paused. |
 | P5-3 | Left panel: title, counts, channel row that opens the channel page, expandable description, comments with paging. |
 | P5-4 | Right panel: suggested videos with paging. Selecting one plays it. Autoplay toggle. A video started from a playlist is followed by the rest of that playlist, and next and previous step through it. |
 | P5-5 | Settings menu, drawn inside the transport panel and not as a Compose `Popup` or `Dialog`: quality list built from the video's real formats with the highest selected, speed, curved screen. Changing quality keeps the position. |

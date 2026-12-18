@@ -61,6 +61,10 @@ class PlaybackController(context: Context) {
     @Volatile var firstFrameShown = false
         private set
     private var startedAt = 0L
+
+    /** Paused by you, readable from any thread (the layout system's). Mirrors `playWhenReady`. */
+    @Volatile var paused = false
+        private set
     private val trace = MediaTrace(context.getExternalFilesDir(null)?.let { File(it, "media-trace.txt") })
 
     /** Times the player ran out of data after it had started. */
@@ -121,6 +125,10 @@ class PlaybackController(context: Context) {
             }
         })
         player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                paused = !playWhenReady
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> wasReady = true

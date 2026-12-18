@@ -27,6 +27,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Log
 
+### 2026-12-17 — Transport: buttons removed, bar shows while paused (your requests)
+- The buttons under the seek bar are gone; the controller already does all of them. The panel is now the seek bar with elapsed and total time under it. `04-roadmap.md` P5-2 is updated to match. The debug commands `previous`, `seek` and `pause` stay.
+- With the menus hidden, the bar shows on its own while the video is paused, and for 1.5 s after a seek. It does not show while the loading or problem page is up. `PlaybackController.paused` mirrors `playWhenReady` for the layout system.
+- Headset: playing → `bar alone false`; `pause` → `bar alone true`; `pause` again → false. No screenshot: the headset faces the floor again.
+
 ### 2026-12-17 — Transport bar without a container (your request)
 - The transport panel now uses the SDK's transparent panel theme (`PanelStyleOptions()` default), and the bar draws no fill. The seek bar and buttons float over the video, and the buttons keep their own backgrounds. The times have a soft shadow and are now white, so they read over bright video.
 - Headset screenshot with the menus open: `planning/spikes/img/P5-2-transport.jpg`. It is P5-2's first screenshot; the headset faces forward again.

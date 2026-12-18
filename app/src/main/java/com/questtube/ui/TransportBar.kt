@@ -37,18 +37,13 @@ import kotlinx.coroutines.delay
 data class TransportSnapshot(val positionMs: Long, val durationMs: Long, val bufferedMs: Long, val playing: Boolean)
 
 /**
- * The transport panel (P5-2): a seek bar you point at and drag, then previous, back 10, play/pause,
- * forward 10 and next, with elapsed and total time either side. [read] is polled on the main thread.
- * [onNext] is null while there is nothing to go to (until P5-4 brings Up next and playlists).
+ * The transport panel (P5-2): a seek bar you point at and drag, with elapsed and total time below it.
+ * No buttons: you found them redundant with the controller (17 Dec 2026). [read] is polled on the main thread.
  */
 @Composable
 fun TransportBar(
     read: () -> TransportSnapshot,
     onSeekTo: (Long) -> Unit,
-    onStep: (Int) -> Unit,
-    onTogglePause: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: (() -> Unit)?,
 ) {
     var snap by remember { mutableStateOf(read()) }
     // Where the pointer holds the bar, as a fraction; null when not dragging. Shown instead of the position.
@@ -66,7 +61,7 @@ fun TransportBar(
     val duration = snap.durationMs
     val shownMs = dragFraction?.let { (it * duration).toLong() } ?: snap.positionMs
     QtTheme {
-        // No container fill (your request, 17 Dec 2026): the bar and buttons float over the video.
+        // No container fill (your request, 17 Dec 2026): the bar floats over the video.
         Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
             Column(Modifier.padding(horizontal = 32.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SeekBar(
@@ -91,13 +86,7 @@ fun TransportBar(
                         style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
                         color = if (dragFraction != null) Qt.Accent else Qt.Text,
                     )
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
-                        QtButton("Previous") { act(onPrevious) }
-                        QtButton("−10") { act { onStep(-1) } }
-                        QtButton(if (snap.playing) "Pause" else "Play", Modifier.width(PLAY_WIDTH)) { act(onTogglePause) }
-                        QtButton("+10") { act { onStep(1) } }
-                        QtButton("Next", enabled = onNext != null) { onNext?.let { act(it) } }
-                    }
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     Text(
                         TransportTime.label(duration, duration),
                         Modifier.width(TIME_WIDTH),
@@ -172,4 +161,3 @@ private const val POLL_MS = 250L
 private val TimeShadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color.Black, Offset(0f, 2f), blurRadius = 8f)
 private val SEEK_BAR_HEIGHT = 56.dp
 private val TIME_WIDTH = 300.dp
-private val PLAY_WIDTH = 200.dp
