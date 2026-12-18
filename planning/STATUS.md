@@ -6,7 +6,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
+- **Phase:** 2 closed on 17 Dec 2026 after your headset checks, on branch `phase-2`. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
@@ -20,7 +20,6 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- Try the trigger: with the menus hidden, press it to show the bar while the video plays, scrub or open Settings on the bar, then press it pointing away to hide the bar.
 - **R29:** if a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked. The agent could not show the delayed recovery working, because the refusal stopped happening (see the R29 recovery entry).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
