@@ -22,7 +22,6 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Add the test account back** (P7-0 check, 18 Dec 2026): the sign-out check revoked @eriklensherr51's sign-in, so only @Cinkadeus is signed in now. In Settings choose "Add another account", approve the code with @eriklensherr51, then try the Switch buttons yourself. Until Phase 7 ends, writes (likes, saves, history) only work while the test account is in use.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
@@ -45,6 +44,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - `switch <n>` switches to one of them;
   - `add-account` starts adding one;
   - `feed` now gives a fingerprint of the feed's video ids, to compare feeds without printing them.
+- **You confirmed on the headset (18 Dec 2026):** "Works as planned". @eriklensherr51 was added back and is the account in use; @Cinkadeus is saved.
 - **Tests:** `AccountShelfTest` (5) and new `ReducerTest` cases. All `:app` unit tests pass.
 - **Bug found and fixed on the headset:** switching from Home to Home is no change of state, so the store skipped the transition and Home kept the last account's feed. The switch now drops the pages itself, and the screen's pages are keyed on an account counter.
 - **Headset checks, 15:44 to 15:49:**
