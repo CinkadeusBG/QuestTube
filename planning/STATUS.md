@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-1, selecting a video enters `Watching` at its highest resolution; Back returns to the page (D7 default).
+- **Next task:** P5-2, the transport panel: seek bar, previous, back 10, play/pause, forward 10, next, times, and a brief seek readout.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-1 done: selecting a video enters Watching; Back returns
+- No code was needed. Phases 2 to 4 already built this; the check was run on the headset.
+- `goto history`, `open 1` → `Watching`. Playback stats: VP9 hardware decoder, 3840x2160 (the video's highest), 726 frames rendered, 0 dropped.
+- B showed the menus. The top bar's Back (`back`) → `Browsing(Home > History)` with the grid still at its old item, and playback stopped (no session).
 
 ### 2026-12-17 — Phase 4 closed
 - Your headset checks:
