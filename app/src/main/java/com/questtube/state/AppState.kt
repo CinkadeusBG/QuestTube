@@ -1,0 +1,84 @@
+package com.questtube.state
+
+/** A page in the browsing back stack. Pure data: panels render it, the reducer moves between them. */
+sealed interface Page {
+    data object Home : Page
+    data object Subscriptions : Page
+    data object WatchLater : Page
+    data object History : Page
+    data object Liked : Page
+    data object Playlists : Page
+    data class Playlist(val id: String) : Page
+    data class Channel(val id: String) : Page
+    data class Search(val query: String) : Page
+    data object Settings : Page
+    /** Resolver health and the read-only checks (P7-2), from Settings. */
+    data object Diagnostics : Page
+}
+
+/**
+ * One page in the back stack. Where its list was scrolled to is not kept here: each page's grid state
+ * (item and offset) lives with the page's pager in the activity while signed in, so Back finds it (P4-6).
+ */
+data class PageEntry(val page: Page)
+
+/** The whole app state (`03-architecture.md` section 8). */
+sealed interface AppState {
+    /** Not signed in. [code] is the device code to show, once the sign-in flow has one; [error] why the last attempt failed. */
+    data class SignedOut(val code: DeviceCode? = null, val error: String? = null) : AppState
+
+    data class Browsing(val stack: List<PageEntry>) : AppState {
+        init { require(stack.isNotEmpty()) { "the back stack is never empty" } }
+        val page: Page get() = stack.last().page
+    }
+
+    /** A video on the screen. [stack] is the browsing stack left behind, kept for the way back. */
+    data class Watching(
+        val videoId: String,
+        val positionMs: Long = 0,
+        val menusVisible: Boolean = false,
+        val immersive: Boolean = false,
+        val stack: List<PageEntry>,
+    ) : AppState
+
+    companion object {
+        val INITIAL: AppState = SignedOut()
+        val HOME = listOf(PageEntry(Page.Home))
+    }
+}
+
+data class DeviceCode(val verificationUrl: String, val userCode: String)
+
+/** Everything that can change the state. Controller input, panels, the network and debug commands all send these. */
+sealed interface Intent {
+    // Sign-in
+    data class CodeIssued(val code: DeviceCode) : Intent
+    /** Signed in: the code was approved, or a stored account was found at launch. */
+    data object CodeApproved : Intent
+    data class SignInFailed(val message: String) : Intent
+    data object SignOut : Intent
+    /** The token was refused for good (revoked or expired refresh). */
+    data object TokenRejected : Intent
+    /** Settings' "Add another account" (P7-0): the account in use is kept, and the sign-in screen asks for a code. */
+    data object AddAccount : Intent
+    /** Another saved account is now the one in use (P7-0): start again from its Home page. */
+    data object AccountSwitched : Intent
+
+    // Browsing
+    data class Navigate(val page: Page) : Intent
+    /** The top bar's Home button: back to a stack holding only Home. */
+    data object GoHome : Intent
+    data class SelectVideo(val videoId: String) : Intent
+    data class SelectChannel(val channelId: String) : Intent
+
+    // Buttons, by meaning rather than by key code (section 7)
+    /** B released after a short press. Browsing: back. Watching: show or hide the menus. */
+    data object PressB : Intent
+    /** B held for half a second (D7 default). Watching: stop and return to browsing. */
+    data object HoldB : Intent
+    /** The top bar's Back button. */
+    data object Back : Intent
+
+    // Playback
+    data class PositionChanged(val positionMs: Long) : Intent
+}

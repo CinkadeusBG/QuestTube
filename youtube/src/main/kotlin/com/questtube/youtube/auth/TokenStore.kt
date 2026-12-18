@@ -14,6 +14,14 @@ data class StoredTokens(
     val accountHandle: String? = null,
 ) {
     override fun toString() = "StoredTokens(redacted)"
+
+    /** JSON for a store to keep. Encrypting it is the store's job. */
+    fun encode(): String = codec.encodeToString(serializer(), this)
+
+    companion object {
+        private val codec = Json { ignoreUnknownKeys = true }
+        fun decode(text: String): StoredTokens? = runCatching { codec.decodeFromString(serializer(), text) }.getOrNull()
+    }
 }
 
 interface TokenStore {

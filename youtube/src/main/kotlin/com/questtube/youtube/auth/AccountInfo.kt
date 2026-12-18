@@ -1,19 +1,13 @@
 package com.questtube.youtube.auth
 
 import com.questtube.youtube.ClientProfiles
+import com.questtube.youtube.innertube.InnerTube
+import com.questtube.youtube.innertube.InnerTubeException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Who is signed in. Display fields only, safe to print. */
 data class AccountInfo(val name: String?, val handle: String?)
@@ -46,32 +40,12 @@ object AccountInfoParser {
 }
 
 /** Reads the signed-in account with the TV profile. Endpoint per YouTube.js AccountManager.getInfo, read 2026-12-17. */
-class AccountInfoClient(private val http: OkHttpClient = OkHttpClient()) {
-    fun fetch(accessToken: String): AccountInfo = parse(fetchRaw(accessToken))
+class AccountInfoClient(private val innerTube: InnerTube) {
+    fun fetch(): AccountInfo = AccountInfoParser.parse(Json.parseToJsonElement(fetchRaw()))
 
-    fun fetchRaw(accessToken: String): String {
-        val body = buildJsonObject {
-            putJsonObject("context") {
-                putJsonObject("client") {
-                    put("clientName", ClientProfiles.TV.name)
-                    put("clientVersion", ClientProfiles.TV.version)
-                    put("userAgent", ClientProfiles.TV.userAgent)
-                    put("hl", "en")
-                    put("gl", "US")
-                }
-            }
-        }
-        val req = Request.Builder()
-            .url("https://www.youtube.com/youtubei/v1/account/accounts_list?prettyPrint=false&alt=json")
-            .header("Authorization", "Bearer $accessToken")
-            .header("User-Agent", ClientProfiles.TV.userAgent)
-            .post(body.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        http.newCall(req).execute().use {
-            if (!it.isSuccessful) throw AuthException("accounts_list failed with HTTP ${it.code}")
-            return it.body!!.string()
-        }
+    fun fetchRaw(): String = try {
+        innerTube.call(ClientProfiles.TV, "account/accounts_list").raw
+    } catch (e: InnerTubeException) {
+        throw AuthException(e.message ?: "accounts_list failed")
     }
-
-    private fun parse(raw: String) = AccountInfoParser.parse(Json.parseToJsonElement(raw))
 }

@@ -1,0 +1,62 @@
+{
+  "responseContext": {"visitorData": "REDACTED"},
+  "contents": {"tvBrowseRenderer": {"content": {"tvSurfaceContentRenderer": {"content": {"sectionListRenderer": {
+    "contents": [
+      {"adSlotRenderer": {"tileRenderer": {"contentType": "TILE_CONTENT_TYPE_VIDEO", "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "Masthead ad"}}}, "onSelectCommand": {"watchEndpoint": {"videoId": "adadadadad1"}}}}},
+      {"shelfRenderer": {
+        "headerRenderer": {"shelfHeaderRenderer": {"avatarLockup": {"avatarLockupRenderer": {"title": {"runs": [{"text": "Recommended"}]}}}}},
+        "content": {"horizontalListRenderer": {
+          "items": [
+            {"tileRenderer": {
+              "contentType": "TILE_CONTENT_TYPE_VIDEO", "contentId": "vidvidvid01",
+              "header": {"tileHeaderRenderer": {
+                "thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/vi/vidvidvid01/small.jpg", "width": 320}, {"url": "https://i.ytimg.com/vi/vidvidvid01/hq720.jpg", "width": 640}]},
+                "thumbnailOverlays": [{"thumbnailOverlayTimeStatusRenderer": {"text": {"simpleText": "8:29"}, "style": "DEFAULT"}}]}},
+              "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "First video"}, "lines": [
+                {"lineRenderer": {"items": [{"lineItemRenderer": {"text": {"simpleText": "Channel One"}}}]}},
+                {"lineRenderer": {"items": [
+                  {"lineItemRenderer": {"badge": {"metadataBadgeRenderer": {"style": "BADGE_STYLE_TYPE_SIMPLE", "label": "4K"}}}},
+                  {"lineItemRenderer": {"text": {"simpleText": "16K views"}}},
+                  {"lineItemRenderer": {"text": {"simpleText": "•"}}},
+                  {"lineItemRenderer": {"text": {"simpleText": "1 day ago"}}}]}}]}},
+              "onSelectCommand": {"watchEndpoint": {"videoId": "vidvidvid01"}}}},
+            {"tileRenderer": {
+              "header": {"tileHeaderRenderer": {"thumbnailOverlays": [{"thumbnailOverlayTimeStatusRenderer": {"text": {"simpleText": "0:16"}}}]}},
+              "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "Buy a sandwich"}, "lines": [
+                {"lineRenderer": {"items": [{"lineItemRenderer": {"badge": {"adBadgeViewModel": {"label": "Sponsored"}}}}]}}]}},
+              "onSelectCommand": {"commandExecutorCommand": {}}}},
+            {"tileRenderer": {
+              "contentType": "TILE_CONTENT_TYPE_VIDEO", "contentId": "livelive001",
+              "header": {"tileHeaderRenderer": {"thumbnailOverlays": [{"thumbnailOverlayTimeStatusRenderer": {"text": {"simpleText": "LIVE"}, "style": "LIVE"}}]}},
+              "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "A live stream"}, "lines": [
+                {"lineRenderer": {"items": [{"lineItemRenderer": {"text": {"simpleText": "Channel Two"}}}]}},
+                {"lineRenderer": {"items": [{"lineItemRenderer": {"text": {"simpleText": "1.2K watching"}}}]}}]}},
+              "onSelectCommand": {"watchEndpoint": {"videoId": "livelive001"}}}}
+          ],
+          "continuations": [{"nextContinuationData": {"continuation": "SHELF_ONLY_TOKEN"}}]}}}},
+      {"shelfRenderer": {
+        "headerRenderer": {"shelfHeaderRenderer": {"avatarLockup": {"avatarLockupRenderer": {"title": {"runs": [{"text": "More"}]}}}}},
+        "content": {"horizontalListRenderer": {"items": [
+          {"tileRenderer": {
+            "contentType": "TILE_CONTENT_TYPE_VIDEO", "contentId": "vidvidvid01",
+            "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "First video, again"}}},
+            "onSelectCommand": {"watchEndpoint": {"videoId": "vidvidvid01"}}}},
+          {"tileRenderer": {
+            "contentType": "TILE_CONTENT_TYPE_VIDEO", "contentId": "podpodpod01",
+            "header": {"tileHeaderRenderer": {"thumbnailOverlays": [{"thumbnailOverlayTimeStatusRenderer": {"text": {"runs": [{"text": "629"}, {"text": " episodes"}]}}}]}},
+            "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "A podcast"}, "lines": [
+              {"lineRenderer": {"items": [{"lineItemRenderer": {"text": {"simpleText": "Latest episode"}}}]}}]}},
+            "onSelectCommand": {"browseEndpoint": {"browseId": "VLPLpodcastshow"}}}}
+        ]}}}},
+      {"shelfRenderer": {
+        "headerRenderer": {"shelfHeaderRenderer": {"avatarLockup": {"avatarLockupRenderer": {"title": {"runs": [{"text": "Shorts"}]}}}}},
+        "content": {"horizontalListRenderer": {"items": [
+          {"tileRenderer": {
+            "contentType": "TILE_CONTENT_TYPE_SHORTS", "contentId": "shortshort1", "style": "TILE_STYLE_YTLR_SHORTS",
+            "metadata": {"tileMetadataRenderer": {"title": {"simpleText": "A short"}}},
+            "onSelectCommand": {"reelWatchEndpoint": {"videoId": "shortshort1"}}}}
+        ]}}}}
+    ],
+    "continuations": [{"nextContinuationData": {"continuation": "SECTION_TOKEN"}}]
+  }}}}}}
+}

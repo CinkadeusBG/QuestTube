@@ -206,7 +206,7 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | Task | Work |
 | --- | --- |
 | P5-1 | Selecting a video enters `Watching`. The picture replaces the page and starts playing at its highest resolution. Back returns to the page you left, following the default for D7. |
-| P5-2 | B toggles the menus, acting on release. Transport panel: seek bar you can point at and drag, previous, back 10, play/pause, forward 10, next, elapsed and total time. A brief seek readout when menus are hidden. |
+| P5-2 | B toggles the menus, acting on release. Transport panel: seek bar you can point at and drag, elapsed and total time. No buttons (owner, 17 Dec 2026: the controller does these). A brief seek readout when menus are hidden, and the bar stays up while paused. With the menus hidden, the trigger shows or hides the bar alone without pausing (owner, 17 Dec 2026). |
 | P5-3 | Left panel: title, counts, channel row that opens the channel page, expandable description, comments with paging. |
 | P5-4 | Right panel: suggested videos with paging. Selecting one plays it. Autoplay toggle. A video started from a playlist is followed by the rest of that playlist, and next and previous step through it. |
 | P5-5 | Settings menu, drawn inside the transport panel and not as a Compose `Popup` or `Dialog`: quality list built from the video's real formats with the highest selected, speed, curved screen. Changing quality keeps the position. |
@@ -244,8 +244,8 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | --- | --- |
 | P6-1 | Tune the floor material so it catches light without mirroring. |
 | P6-2 | Spike: colour source G1 against G2 at 1080p, 2160p and 4320p. G1's copy is decoded in software. Compare dropped frames and artefacts with the Phase 2 baseline. Report in `planning/spikes/P6-glow.md`. |
-| P6-3 | Build the chosen source and the projection light. Smoothing. A setting for off, low and normal. Off stops the second stream as well as the light. |
-| P6-4 | Glow from the page while browsing, if the light can read the Screen UI panel. If it cannot, a fixed dim wash. |
+| P6-3 | The floor shader (section 9): the picture on the readable path (G2), the floor drawn with the hero lighting shader, the system that feeds it the screen's pose, size and texture. A setting for off, low and normal. Off draws the plain dark floor. Needs the Android NDK. *Done 18 Dec 2026 with two sliders (light pool, reflection) in the player menu instead of three steps, your request; 0 on both is the plain floor.* |
+| P6-4 | Glow from the page while browsing, if the shader can read the Screen UI panel's texture. If it cannot, the plain dark floor. |
 
 **Agent checks**
 
@@ -268,10 +268,11 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 
 | Task | Work |
 | --- | --- |
-| P7-1 | Match the display refresh rate to the video's frame rate. |
-| P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as the `doctor` debug command from P3-10. |
-| P7-3 | Performance pass with menus open and while scrolling. If UI work stalls rendering, move the panels to their own process. |
-| P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. |
+| P7-0 | Account switching (ACC-2, your request of 18 Dec 2026): several signed-in accounts, a button for each in Settings, add another account, sign-out falls back to a saved one. Check: switch both ways and see each account's Home feed and handle; sign one out and the other stays; a write on the main account is still refused. |
+| P7-1 | Match the display refresh rate to the video's frame rate. *Done 18 Dec 2026: the lowest whole multiple among 72, 80, 90, 96, 100 and 120 Hz.* |
+| P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as the `doctor` debug command from P3-10. *Done 18 Dec 2026: a resolver that errs is moved to the back for 10 minutes only when a later one plays the same video; Settings → Help → Diagnostics.* |
+| P7-3 | Performance pass with menus open and while scrolling. If UI work stalls rendering, move the panels to their own process. *Done 18 Dec 2026: no stalls from UI work; the only cost found is the page glow's mip chain while Home scrolls (STATUS).* |
+| P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. *Done 18 Dec 2026: `onHMDUnmounted` / `onHMDMounted`; a video you paused stays paused.* |
 | P7-5 | Release build: signed with a personal key, shrinker rules for serialization and NewPipeExtractor, debug features gone. |
 | P7-6 | `README.md` section: what to do when YouTube breaks playback. |
 | P7-7 | You sign the Premium account in. This comes last, after the agent checks below. From here on the agent sends the app no command that writes to the account without asking. |

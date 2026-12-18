@@ -5,21 +5,865 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Now
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 in progress. P1-1 done.
-- **Next task:** P1-2, InnerTube transport. Phase 0 is on local `main`, not pushed. Phase 1 changes are uncommitted.
-- **Blocked on:** nothing for P1-2. The test video list (`test-videos.md`) is needed from P1-6. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
+- **Phase:** 2 closed on 17 Dec 2026 after your headset checks, on branch `phase-2`. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1.
+- **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
+- **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
+- **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
+- **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
+- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
+- **Paused at your word (18 Dec 2026, "we're good where we are"):** P7-5's release walk-through, then P7-6 and P7-7. Summary of the product: `REPORT.md`.
+- **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
+  - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
+  - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
+  - Also during the walk-through: "Add another account" in the release app signed in @Cinkadeus at 16:55:30, and it became the account in use, with @eriklensherr51 saved. Writes stayed refused on it (history reporting: WriteRefusedException, three times).
+  - Your choice (18 Dec 2026): research, then fix. Done so far:
+    - The wait is usable: the loading page reads "YouTube needs a moment. Resuming at 1:12 in 23 s.", and stick seeks and the seek bar move where it resumes. Checked with the debug-only `fake-403`, which asks YouTube for nothing: seeks moved the resume point to 0:22, a bar jump moved it to 2:00, and it resumed at 120 s and played (`captures/screens/p7-5-resuming.png`).
+    - Research, read-only (yt-dlp, NewPipe, NewPipeExtractor, YouTube.js; no Google requests): nothing documents this trigger. NewPipe's own player fetches `VISIONOS` URLs differently from us: POST with the body `78 00`, a request number `rn`, `TE: trailers` and the visionOS user agent. We sent plain GETs with a desktop Chrome agent. NewPipeExtractor v0.27.1 is still the latest release. yt-dlp reports Android VR 1.65.10 URLs 403'd since August 2026, which fits our second resolver's 403 at about a minute.
+    - The app now fetches `VISIONOS` URLs like NewPipe (`playback/StreamRequests.kt`; the agent comes from NewPipeExtractor via `ClientProfiles.streamUserAgent`). Trigger runs since (early forward seeks, one run at a time, test account): 3 of 4 played on, and 1 still drew the 403 at 61 s. Before the change: 4 of 5 in your walk-through and 3 of 5 on 17 Dec. Suggestive, not proven.
+    - New in that failed run: the delayed resume (69 s after the start) was refused at the same byte again. So the "wait out the first minute" rule does not always hold; it then showed "Couldn't continue this video." with Try again.
+    - Your choice (18 Dec 2026): try bounded requests. `playback/ChunkedDataSource.kt` now asks for `VISIONOS` streams in pieces of at most 10 MiB, as yt-dlp does (`CHUNK_SIZE`); a 4K segment had gone out as one 17 MB request. Each piece is its own request with its own `rn`. The session line now counts stream requests. Four trigger runs: `xeXV1KoX034` twice and `KFfBPN_mdkI` played on (to 1:51, 1:51, 2:27). `2p2KIwbndPI` drew the 403 at 64 s again, and its delayed resume, from a fresh lookup 66 s after the start, was refused at once.
+    - That refused piece (itag 399, byte 14948971, 780322 bytes) is the very one refused in your walk-through at 16:56: three refusals over 25 minutes, from three lookups. From the PC bench (`resolve 2p2KIwbndPI --resolver newpipe --range 399:14948971+780322`, new, one request in the app's request shape) the same piece came back **HTTP 206** at 17:24. So YouTube serves it; the refusal belongs to the headset's state for that video, and it outlasts a fresh lookup and a minute's wait.
+    - Totals with today's changes: 6 of 8 trigger runs played on. Before them: 7 of 10 failed (your walk-through and 17 Dec). R29 is reduced, not fixed.
+  - Your choices of 18 Dec 2026: a new key in `.questtube` under your home folder, and the debug build as its own app, `com.questtube.debug` ("QuestTube debug").
+  - The old `com.questtube` (debug-signed) was uninstalled to make room for the release build. That removed its sign-ins: the test account and the saved @Cinkadeus.
+  - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
+- **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
+- **Polish list** (for the end, from your notes and the agent's):
+  - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
+  - History tiles show no age (P4 checks).
+  - Any tweaks you name after trying a phase. R29 stays open with the media trace on.
+- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
-- D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
-- Confirm the test video list once the agent proposes it (`test-videos.md`).
+- **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
+- **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
+- **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
+- **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
 
-### 2026-12-17 � P1-1 Device-code sign-in
+### 2026-12-18 — P7-4 done: headset off pauses, headset on resumes
+- **How:** `AppSystemActivity` in Spatial SDK 0.15.0 has `onHMDUnmounted()` and `onHMDMounted()` (listed in the 0.15.0 reference without descriptions). The activity overrides them:
+  - Off: if a video is playing, it pauses and remembers that the pause was the app's.
+  - On: it resumes only a pause the app made, and only if the video is still open. A video you paused yourself stays paused.
+  - Lines under `QuestTube/Lifecycle`: headset off and on, activity pause and resume, and OpenXR session state.
+- **Checks on the headset, 16:30 to 16:32**, with the proximity sensor switched back to normal to stand in for taking the headset off, then overridden again:
+  - Playing `9bZkp7q19f0`: off → "headset off: paused at 16155 ms"; the transport read `playing false` 25 s later. On → "headset on: resumed at 16158 ms", then 0:27 and 0:33 five seconds apart, playing.
+  - Paused by command at 0:37: off → "nothing playing"; on → "nothing to resume", and it stayed paused at 0:37.
+  - The OpenXR session stayed focused and the activity was not paused during a 30 s removal. Sleep after a longer removal was not tested on the desk; it is on your list.
+- The proximity sensor is overridden again, as before the test.
+
+### 2026-12-18 — P7-3 done: performance with menus open and while scrolling
+- **Method:** debug commands drove the app on the test account; the compositor's once-a-second VrApi line was kept for 20 s per step. Lists were scrolled through the stick's own path (`hover <list>`, then `depth -1` and `depth +1` for 5 to 6 s each), so the same code as a held stick ran.
+- **Power:** the USB cable stayed in and the headset was charging (74%), so these numbers may be a little better than on battery. Clocks stayed low (CPU 1920 MHz, GPU 492 to 599 MHz), well short of their ceiling.
+- **Results** (Stale = frames the compositor had to reuse because the app's frame was late):
+
+  | Step | Rate | Stale frames | GPU busy |
+  | --- | --- | --- | --- |
+  | Home, idle | 90/90 | 0 | 27% |
+  | Home, scrolling | 90/90 | 10 in 20 s; again 6 in 38 s | 46 to 51% |
+  | 2160p60 video, no menus | 120/120 | 0 | 63% |
+  | Video, menus up | 120/120 | 0 | 65% |
+  | Video, player menu open | 120/120 | 0 | 72% |
+  | Video, scrolling Up next | 120/120 | 0 | 80% |
+  | Video, scrolling details | 120/120 | 2 in 20 s | 80% |
+
+  - The video session across all video steps: VP9 3840x2160 in hardware, 7599 frames rendered, 0 dropped, 0 stalls.
+  - The app's frame time stayed about 4 ms on Home and 5 ms during video, against 11.1 ms at 90 Hz and 8.3 ms at 120 Hz.
+- **What costs:** on Home, scrolling made 91 frames run late (12 to 13.7 ms against 11.1 ms) in 38 s; idle made none. Most were absorbed, and 6 became stale frames, single ones and spread out.
+  - Experiment: a build with the page panel's mip chain switched off made 22 late frames and 1 stale frame on the same scroll. So most of the cost is rebuilding the 12-level mip chain each time the page redraws. The floor glow and reflection read that chain (P6-4); the reflection reaches the coarse levels at the floor's grazing angle, so the chain cannot be shortened. The experiment was reverted.
+  - The UI thread does not stall rendering, so the panels stay in the app's process, as planned.
+- **Decision:** none needed now. About 0.2% of frames are reused while the Home page is scrolling, one at a time, and none while watching. If you ever see a stutter while scrolling Home, the fix is to stop the page glow during a scroll and bring it back when the list stops.
+- **Also seen:** with the controllers lying still on the desk, the SDK logs about 175 warnings a second that the controller has no valid pose. This happens only while the controllers aren't tracked, so it is a desk-testing artefact and nothing was changed.
+- Logs: `captures/perf-p7-3/` (not committed).
+
+### 2026-12-18 — P7-2 done: resolver chain health and a diagnostics page
+- **Resolver chain** (`:youtube`, `streams/ResolverChain.kt`):
+  - The order stays NewPipe first, Android VR second (D1).
+  - "Remember the last working resolver" was not taken literally. Putting Android VR first after one NewPipe miss would bring back its 403 at about 60 s (Phase 2). Instead, a resolver that fails with an error is moved to the back for 10 minutes, and only when a later resolver plays the same video. A video that no resolver can play moves nobody.
+  - The bot-check pause is unchanged.
+  - The chain records, per resolver, the last success, the last failure and its reason, and which resolver served the last video. `health()` returns this.
+- **Diagnostics page:** Settings → Help → "Diagnostics: is YouTube working?".
+  - It shows which resolver served the last video and each resolver's state (working, paused, moved back, not used yet).
+  - "Run checks" runs the same read-only checks as `doctor` (`diagnostics/Doctor.kt`), one request at a time, and lists PASS or FAIL per line.
+- **Debug:** `goto diagnostics` and `diagnostics-run`.
+- **Checks on the headset, 16:05 to 16:07, test account:**
+  - After playing `9bZkp7q19f0`, the page showed "Last video's streams came from: newpipe", "newpipe: working, last used just now" and "android_vr: not used yet".
+  - "Run checks": all 17 lines PASS, including sign-in (@eriklensherr51), home, subscriptions, history, Watch Later, liked, playlists, watch, comments, channel, search, suggestions, both resolvers (1080p avc1 top format from each) and the TV player script. Screenshot `captures/screens/p7-2-diagnostics.png` (not committed; it shows the account handle).
+- **Tests:** `ResolverChainTest` (5): the first resolver wins and is recorded; an error then a success elsewhere moves the broken one back; all failing demotes nobody; an unplayable video demotes nobody; a bot check pauses that resolver. All `:youtube` tests pass.
+
+### 2026-12-18 — P7-1 done: the display matches the video's frame rate
+- **What:** `display/DisplayRate.kt` picks the lowest Quest 3 rate that is a whole multiple of the video's frame rate, within 0.2%, so 23.976 counts as 24.
+  - Rates: 72, 80, 90 and 120 Hz advertised; 96 and 100 Hz asked for exactly. Source: Meta's "Set Display Refresh Rates", updated 2026-11-08.
+  - Examples: 24→72, 25→100, 30→90, 48→96, 50→100, 60→120.
+- **How it is applied:** `display/DisplayRateSystem.kt`.
+  - It uses `Scene.setPreferredDisplayRate`, or `Scene.requestExactDisplayRate` for 96 and 100 Hz. If an exact rate is refused, it falls back to an advertised multiple, or to the browsing rate.
+  - It holds the rate while the next video starts, so it does not bounce through the browsing rate.
+  - It goes back to the browsing rate (90 Hz, as the app starts) when no video is on screen.
+  - The frame rate comes from ExoPlayer's video format.
+- **Checks on the headset, 15:57 to 16:03:**
+  - `dQw4w9WgXcQ` (25 fps, AV1 2160p) → **100 Hz**, accepted as an exact rate. 1099 frames, 0 dropped in 43 s.
+  - `xeXV1KoX034` (60 fps, VP9 2160p) → **120 Hz**. 2601 frames, 0 dropped in 43 s. The compositor (VrApi) held FPS=120/120 with Stale=0 and GPU about 61%. It reported an occasional single torn frame (Tear=1).
+  - `9bZkp7q19f0` (24 fps) → **72 Hz**.
+  - Home → back to **90 Hz**.
+  - The headset was on AC power.
+- **Also fixed:** the session line showed decoder "none" when ExoPlayer reused the last video's decoder for the next one. The name is now kept between sessions.
+- **Debug:** `display` reports the current rate, the browsing rate and the wanted rate.
+- **Tests:** `DisplayRateTest` (3). All `:app` unit tests pass.
+
+### 2026-12-18 — P7-0 done: account switching (ACC-2)
+- Your request of 18 Dec 2026, with the design you approved. New branch `phase-7` from `phase-6`.
+- **Requirement:** ACC-2 is new. Roadmap row P7-0 is new. Architecture 4.3 and 11 are updated.
+- **How it works:**
+  - The account in use stays in `tokens.bin`, the one `YouTubeAuth` reads.
+  - The other accounts are shelved, each in an encrypted file under `accounts/` (`auth/AccountShelf.kt`, same Keystore key).
+  - Switching swaps files and sends nothing to Google. The app drops its pages and feed cache, and rebuilds the screen.
+- **UI:**
+  - Settings, Account section: "Switch to @…" for each saved account, "Add another account", and "Sign out…".
+  - The sign-in screen offers "Use @… instead" for each saved account.
+- **Intents:** `AddAccount` (Browsing to SignedOut, keeping the account) and `AccountSwitched` (any state to Home).
+- **Debug commands** (DEBUG builds only):
+  - `accounts` lists the account in use and the saved ones;
+  - `switch <n>` switches to one of them;
+  - `add-account` starts adding one;
+  - `feed` now gives a fingerprint of the feed's video ids, to compare feeds without printing them.
+- **You confirmed on the headset (18 Dec 2026):** "Works as planned". @eriklensherr51 was added back and is the account in use; @Cinkadeus is saved.
+- **Tests:** `AccountShelfTest` (5) and new `ReducerTest` cases. All `:app` unit tests pass.
+- **Bug found and fixed on the headset:** switching from Home to Home is no change of state, so the store skipped the transition and Home kept the last account's feed. The switch now drops the pages itself, and the screen's pages are keyed on an account counter.
+- **Headset checks, 15:44 to 15:49:**
+  - You added @eriklensherr51 beside @Cinkadeus with a code.
+  - **Switching:** `switch` both ways changed the account in use and the Home feed:
+    - @Cinkadeus: 17 items, fingerprint 74b4a7b8.
+    - @eriklensherr51: 46 items, aae1f07b.
+    - @Cinkadeus again: 18 items, e17278a7. Its home feed reshuffles on each load.
+  - Settings showed "Signed in as @Cinkadeus" with "Switch to @eriklensherr51" (`captures/screens/p7-0-main-settings.png`, not committed).
+  - **Writes on @Cinkadeus are still refused before sending:**
+    - Like: `Rate(rating=LIKE) failed, rolled back: WriteRefusedException: writes go only to the test account until Phase 7`.
+    - History reporting: refused the same way.
+  - **Sign-out of the test account:** revoke HTTP 200, then "switched to @Cinkadeus" and its Home feed loaded. The main account was never signed out.
+
+### 2026-12-18 — Phase 6 closed
+- Your headset checks, 18 Dec 2026, all yes:
+  - It reads as a television in a dark room.
+  - It does not flicker on fast cuts or pull your eye off the picture.
+  - The default intensity is what the sliders are set to.
+  - The page glows while browsing. You may change that later.
+- New request: switch quickly between signed-in accounts from Settings. Not in the requirements yet. The design is proposed and waiting on your OK.
+
+### 2026-12-18 — P6-4 done, and the Phase 6 agent checks pass
+- **P6-4, glow while browsing:** the page on the screen lights the floor and reflects in it, as the picture does while playing. So the "plain dark floor" fallback in the roadmap is not needed.
+  - The Screen UI panel is registered with 12 mips: `UIPanelSettings` is wrapped so its `PanelConfigOptions.mips` can be set.
+  - `GlowFloorSystem` switches the floor's picture: the video while it plays, the page otherwise.
+  - Screenshot at 15:31: the Home grid lit the floor and showed in it, mirrored (`captures/screens/p6-4-home.png`, not committed: it shows the feed).
+- **Check: solid colours tint the floor.** Test video `DVvpPhY-a5Y`, headset screenshots 15:33. Mean RGB of the picture and of the floor in front of it:
+
+  | Picture | Screen | Floor |
+  | --- | --- | --- |
+  | Red | 255, 0, 0 | 76, 17, 15 |
+  | Green | 0, 219, 0 | 24, 56, 9 |
+  | Blue | 45, 26, 219 | 29, 22, 54 |
+  | Black | 0, 0, 0 | 27, 21, 16 |
+
+  Images (left eye): `planning/spikes/img/P6-check-red.jpg`, `-green.jpg`, `-blue.jpg`.
+- **Check: dropped frames no worse than the baseline.** The same videos as P6-2, glow on, counters read at about 46 s (before R29's 60 s):
+  - 1080p (`9bZkp7q19f0`): `c2.qti.vp9.decoder` (hardware), 1920×1080, 1102 rendered, 0 dropped, 0 stalls.
+  - 2160p60 (`xeXV1KoX034`): `c2.qti.vp9.decoder` (hardware), 3840×2160, 2769 rendered, 0 dropped, 0 stalls.
+  - The Phase 2 and P6-2 baselines were 0 dropped too. The headset was on AC power, as in the baseline.
+
+### 2026-12-18 — P6-3 done: the floor shader
+- You saw it on the headset (18 Dec 2026): "PERFECT in its position and clarity". You then had the light pool turned down (0.05) and the reflection 15% down (0.85), and asked for sliders in the player menu. Seeing them there: "That is PERFECT."
+- **What it is:**
+  - The floor is a 60 m quad drawn with `questtube_floor`, built from Meta's hero lighting shader (MIT, notice in `app/src/shaders/heroLighting.glsl`).
+  - It is fed by the main picture on the readable path (12 mips) and by `GlowFloorSystem`: the screen's pose and size, the viewer's head, and the picture's texture.
+  - The floor fades to black 6 to 16 m from the viewer, so it has no visible edge (you asked, 18 Dec 2026).
+- **Placement:** three things were wrong before the glow landed under the screen. `03-architecture.md` section 9 has the details.
+  - The curved panel's entity sits at the curve's centre. The rig's pose is the screen's face.
+  - The floor mesh's coordinates run opposite to the app's along Z.
+  - The screen-relative space is now built in the mesh's own coordinates.
+  - The debug view `floor-debug on` was what showed it: it paints the shader's screen foot (red), the viewer (green), metre lines and the front side (blue).
+- **Settings:**
+  - The player menu has a Floor row with Glow (light pool 0 to 0.2) and Reflection (0 to 1.5). They are saved in `settings` prefs.
+  - Defaults: 0.05 and 0.85. 0 on both is the plain dark floor. This replaces the roadmap's off/low/normal.
+- **NDK:** 27.0.12077973 installed with your OK (via the `android` CLI, `cmdline-tools/latest/bin/android.exe sdk install ndk/27.0.12077973`).
+- **Floor base:** linear grey 0.008. It was grey 0.16 on the old floor, and you asked for it darker.
+- **Removed:** the P6-2 spike code (`Glow.kt`, `GlowCopy.kt`, the `glow-mode` command) and the old `DarkRoom.kt` floor and test light.
+- **Debug commands** (DEBUG builds only): `floor`, `floor <grey>`, `floor-glow <strength> [gain]`, `floor-light <x>`, `floor-reflect <x>`, `floor-debug on|off`.
+
+### 2026-12-18 — D4 closed: a floor shader, not a point light
+- You compared G2 and G1H on the headset: both worked, but the point light puts a single spot on the floor. You want a soft glow, like a television in a dark room.
+- Decision: G2 (the main picture on the readable path) feeding a floor shader adapted from Meta's Premium Media sample (MIT). The shader lights the floor from the screen's whole rectangle, coloured by the picture blurred to a few pixels, and adds a faint blurred reflection. `03-architecture.md` section 9, roadmap P6-3 and P6-4, and D4 are updated.
+- The sample targets Spatial SDK 0.15.0, our version. Custom shaders need the NDK's `glslc`, which is not installed.
+- You asked for a darker floor. Grey 0.06 is set live for you to look at; the default in code is unchanged until you confirm.
+- The headset is back on glow mode `off`.
+
+### 2026-12-18 — P6-2 spike run: G1 cannot run as planned; G2 and G1H both clean
+- Report: `planning/spikes/P6-glow.md`.
+- **G1 as planned is impossible:** Horizon OS has no software AVC, VP9 or AV1 decoder (only VP8 and MPEG-4). This contradicts D4's default, so the choice is yours (see "Waiting on you").
+- **G2** (the main picture on the readable path) and **G1H** (the 144p copy on the hardware decoder):
+  - both kept 0 dropped frames at 1080p and 2160p60, as the baseline did;
+  - both lit the floor in the picture's colour.
+  - G1H's copy dropped no frames and stayed 60 to 75 ms behind.
+- 4320p was not tested: no resolver gives it (as in P2-3).
+- **R29 recovery seen working:** a 403 at 61 s on the 4K60 video was resolved again and resumed at 61 s.
+- Spike code (debug only): `glow-mode <off|g1|g1h|g2>` (from the next start), `glow`, `scene/Glow.kt`, `playback/GlowCopy.kt`. The headset is back on `off`.
+- The headset was on AC power during the runs.
+
+### 2026-12-18 — P6-1 done: the floor catches light without mirroring
+- New branch `phase-6` from `phase-5`.
+- **Floor material** (`scene/DarkRoom.kt`, `FloorLook`): metallic 0, roughness 0.7, base grey 0.16 as before. The Phase 0 floor (metallic 0.25, roughness 0.28) showed the light as a sharp streak, a reflection.
+- **How it was tuned:** a debug point light where the glow will sit: the screen's lower edge, 0.3 m toward you (`TEST_LIGHT_FORWARD`). Red, intensity 3, range 4. Floor settings compared in headset screenshots:
+  - 0.25 / 0.28: sharp streak.
+  - 0 / 0.5 and 0.1 / 0.6: still streaky.
+  - **0 / 0.7: a soft round pool with a slight sheen. Chosen.**
+  - 0 / 0.9: flat and faint.
+- With 0 / 0.7, red, green and blue test lights each gave a soft pool of their own colour (13:41). The screenshots are in `captures/screens/p6-1-*.png`, not committed, because the Home feed shows in them.
+- The pool is small because the light sat only 0.15 m above the floor: the screen was 4.31 m away and pitched down 6°. Placement, intensity and range are P6-3's job.
+- Debug commands (DEBUG builds only), for P6-3 as well:
+  - `floor` reports the material; `floor <metallic> <roughness> [grey]` sets it.
+  - `test-light <r> <g> <b> [intensity] [range]` (linear RGB) / `test-light off`.
+  - `sun <scale>`: 1 is the normal dim sun, 0 leaves only the ambient light.
+- `:app` tests pass.
+
+### 2026-12-18 — Search keyboard fixed
+- You confirmed on the headset that search works (18 Dec 2026).
+- **Cause:** the manifest lacked `<uses-feature android:name="oculus.software.overlay_keyboard" android:required="false" />`, which Meta's Spatial SDK template declares ("Add Spatial SDK to an existing Android app", docs updated 2026-12-18). Without it the Quest keyboard turned the app's request down.
+- The forum workaround (`FLAG_ALT_FOCUSABLE_IM`) could not have helped: the SDK's `AppSystemActivity.onCreate` already adds that flag (`0x20000`, seen in the 0.15.0 bytecode).
+- **Headset, 13:36:10:** a tap sent to the screen panel's virtual display (`adb shell input -d 518 tap 1440 180`, display id from `dumpsys window displays`, the 2880×1620 one) focused the search bar. `KeyboardInputMethodService` logged `onStartInputView` and `onWindowShown`, and `ImeTracker` logged `onShown`. Before the fix the same request ended in `onFailed at PHASE_IME_ON_SHOW_SOFT_INPUT_TRUE`. The screenshot shows the system keyboard below the search page (`captures/screens/kbd-1.png`, not committed).
+- A debug command that focused the bar from code was tried and removed: without a real touch the panel window has no input focus, and the request failed in the app (`PHASE_CLIENT_REQUEST_IME_SHOW`). To drive text fields without controllers, tap the panel's display with `input -d <id> tap`.
+- **Proximity sensor:** an app cannot turn its own headset's proximity sensor off. Meta documents only PC-side commands: the Developer Hub toggle, and the broadcasts `adb shell am broadcast -a com.oculus.vrpowermanager.prox_close` / `prox_far` ("Use scriptable testing services", Meta docs).
+
+### 2026-12-17 — Search keyboard bug found
+- You found that pointing at the search box and pulling the trigger brought up no keyboard. Fixed 18 Dec 2026 (entry above).
+
+### 2026-12-17 — Your Phase 5 notes: top bar without a card; trigger shows the bar
+- You passed the Phase 5 headset checks ("all working as designed"). D7 closes on the default.
+- **Top bar:** no card behind it, like the transport bar. The clock and battery have the same soft shadow as the times (`TextShadow` in `ui/Theme.kt`). See `planning/spikes/img/P5-topbar-clear.jpg`.
+- **Trigger shows the bar without pausing.** While watching with the menus hidden:
+  - A trigger press shows the transport bar alone. It stays up while the video plays, so you can scrub or open Settings without pausing.
+  - A trigger press away from the bar hides it again and closes the settings menu.
+  - A trigger press on the bar or the open menu is a click there, and the bar stays. The bar reports the pointer only over what it draws, not over the empty part of its panel.
+  - B, leaving the video, or another video clears it.
+  - Debug command `trigger` (the press, with the pointer off the bar).
+- Headset: `trigger` while playing showed the bar at 0:21 with the video still running (`planning/spikes/img/P5-trigger-bar.jpg`). `trigger` again hid it (bar alone false, still playing), and a third press showed it again. A click on the bar itself needs a pointer: you tried it and it works.
+- 99 `:app` tests pass.
+
+### 2026-12-17 — Phase 5 agent checks pass
+- **Scripted walkthrough** by debug command, a screenshot at each step. Steps 4 to 7 are saved in `captures/screens/P5-walk-*.jpg`, which is git-ignored because the channel and History pages show the test account's feeds. Steps 1 to 3 were looked at but not saved:
+  1. `select xeXV1KoX034` from History: the page gives way to a bare dark screen while the video loads.
+  2. Play: the picture alone, nothing else on screen.
+  3. `b`, menus on: top bar with clock and battery, the seek bar at 0:30 / 30:18, Settings.
+  4. `b`, menus off: the picture alone again (`planning/spikes/img/P5-walk-menus-off.jpg`).
+  5. `seek 30`: position 2:19. The seek readout had already faded by the time the screenshot was taken; P5-2's image shows it.
+  6. `b`, then `channel-row`: the channel page for the video's channel, with playlists and videos.
+  7. `back`: History, the page the video was started from (the back stack in `03-architecture.md`).
+- **Like read back by the CLI, then removed:** done in P5-6.
+- **History:** the video was at the top of History after about 38 s of play (P5-8).
+- **Live:** 60 s of play, 1935 frames rendered, 0 dropped (P5-7).
+- **Quality switch:** to 1080p, first frame after 449 ms at the same position (P5-5).
+- Still unproven on the headset: R29's delayed recovery, because the refusal stopped happening.
+
+### 2026-12-17 — P5-9 done: failures say why and offer a way on
+- **A video that cannot play** (private, removed, age-restricted, region-locked, or the bot check): the screen shows YouTube's reason, e.g. "This video is unavailable.", with Try again and Play next. Resolvers wrap that reason in their own text; only the quoted reason is shown (`playback/Failures.kt`).
+- **No format the headset decodes:** "This headset can't decode any of this video's formats."
+- **Other player errors** (decoder and so on): "This video can't play here." with Play next. An HTTP refusal other than R29's first 403 reads "Couldn't continue this video." with Try again.
+- **A dropped connection** (Media3's network errors, after its own load retries):
+  - "Connection lost. Trying again…", then the same media is prepared again from where it stopped, after 2, 5 and then 10 s.
+  - After the third try fails: "Couldn't continue this video." with Try again.
+  - After a minute of playing, the tries start over. A 4xx is never retried; that is R29's path.
+- **Play next** follows the playlist, else related videos. When the failed video has no related list of its own, the previous video's is used. The button hides when there is nothing to play.
+- The screen UI replaces the video whenever a problem shows, so no frozen frame stays up.
+- Debug (DEBUG builds only):
+  - `drop-connection <s>`: every new media request fails as a lost connection would, with nothing sent. It is a wrapper on the HTTP source, so the headset's Wi-Fi is never touched.
+  - `problem`, `play-next`; `retry` now presses the problem page's Try again.
+- Tests: `FailuresTest` (2). 99 `:app` tests pass.
+- Headset:
+  - `select aaaaaaaaaaa` (no such video): "This video is unavailable." with Try again and Play next (`planning/spikes/img/P5-9-unavailable.jpg`).
+    - First, the related list was empty, so Play next did nothing. Fixed with the previous video's list.
+    - After the fix, from xeXV1KoX034 then `select aaaaaaaaaaa`, `play-next` → UZ9uyQI3pF0.
+  - `drop-connection 15` and a jump to 10:00 (not yet loaded) showed "Connection lost. Trying again…". It recovered by itself after 2 tries and played on past 11:20; the count went back to 0 a minute later.
+  - `drop-connection 60` and a jump to 25:00: 3 tries, then "Couldn't continue this video." Once the drop ended, `retry` resumed at 25:00 and played on.
+
+### 2026-12-17 — P5-8 done: playback goes into your History
+- Once a video's first frame shows, the app reports the playback through the Phase 1 `TvHistoryReporter`: one TV `player` call for the tracking URLs, then the start ping.
+- Then, every 10 s of wall time, it reports the span just watched. Leaving the video reports the last few seconds.
+- A span counts only when playing explains it (`playback/WatchSpans.kt`, pure, 2 tests): a jump forward or back is a seek, and a paused span has no progress. Neither is reported as watched. Speed is allowed for.
+- It goes through the same write guard as like and save, so it is test-account-only until Phase 7. A failure stops reporting for that video; nothing is retried.
+- Debug: `history` shows the reporting state. Logs under `QuestTube/History`. 97 `:app` tests pass.
+- **Phase 5 agent check, History top after 30 s:**
+  - Before, the top of the test account's History was xeXV1KoX034.
+  - Home, `open 3` (IHIu-4lTBfY): "playback reported", then 4 spans to 42 s over 38 s. `back` added the last one: "done, 5 spans".
+  - Bench `history`: the top is now IHIu-4lTBfY. This is the one test write that is not undone, as in P1-9.
+
+### 2026-12-17 — P5-7 done: live streams
+- Live plays through YouTube's HLS manifest, as since Phase 2. What's new is in the transport bar:
+  - At the live edge, the left reads **● LIVE** in red. Within 30 s of the newest point counts as the edge, because the player starts a live stream a few 5 s segments back.
+  - Behind the edge, it reads how far behind ("−1:15") and shows a **Go live** button. Live has no total time.
+  - The seek bar spans the DVR window. Dragging or hovering reads in time behind live, and the stick seeks inside the window.
+- `PlaybackController.isLive`, `behindLiveMs`, `goLive()` (the player's default position). `TransportTime.liveLabel` / `atLiveEdge`, with 1 new test. 95 `:app` tests pass.
+- Live tiles in Up next already carry a LIVE badge. The quality menu reads "Set by the stream" for live.
+- Debug: `golive`; `transport` reports live, time behind, and the window.
+- Headset, rFZHOHl-L8A (the live test stream, still live; bench `live` shows 6 variants up to 1080p):
+  - Opened at "LIVE (behind 14 s of a 3600 s window)": hardware H.264, 1920x1080.
+  - `seek -60` → "−1:12". `seekto 600` → "−50:01". `golive` → "LIVE (behind 15 s)".
+  - **60 s of live play:** 1,935 more frames at 30 fps, 0 dropped, no new stalls. The 3 stalls on the session were the earlier jumps back.
+  - Screenshot `planning/spikes/img/P5-7-live.jpg`: "−1:15" with Go live and Settings. The screen was turned 95° to frame it, then put back.
+
+### 2026-12-17 — P5-6 done: like, dislike, subscribe, save, with instant UI and rollback
+- `:youtube`:
+  - `YouTubeActions.dislike`, at `like/dislike` with the same body as like. The path comes from YouTube.js `LikeEndpoint` (`LIKE_API_PATH`, `DISLIKE_API_PATH`, `REMOVE_LIKE_API_PATH`), read 17 Dec 2026.
+  - `VideoDetails.rating`, from the TV `next` response's `transportControls` like button (`likeStatus`).
+  - Bench `dislike VIDEO_ID` round trip; `watch` prints the rating. Parser test updated. 63 `:youtube` tests pass.
+  - Bench, test account: `dislike xeXV1KoX034` → disliked OK, undo OK (6 requests, 2 writes).
+- Left panel:
+  - Like and Dislike side by side, then Save to Watch later. Under the channel row, Subscribe / Subscribed.
+  - A press shows the new state at once, and the button dims while its write is in flight. A second press meanwhile does nothing, so taps never queue requests.
+  - On failure only that field goes back, and the panel reads "Couldn't change … Nothing changed." Nothing retries.
+  - Logic in `state/Engagement.kt` (pure, `EngagementTest` 4). 94 `:app` tests pass.
+- Saved: no response says whether a video is in Watch later. It shows as saved only when the loaded Watch later page holds it, or after you save it.
+- After a write, the library page it affects (Liked, Subscriptions or Watch later) reloads on your next visit. It stays put while a playlist from it is playing.
+- Write guard in the app, `QuestTubeActivity.writeGuard`:
+  - Until your own account signs in (end of Phase 7), the app writes only on the test account named in `~/.questtube/config.json`.
+  - The name reaches `BuildConfig.WRITE_ACCOUNT` at build time. Only the generated build file holds it, so it is not in git.
+  - Any other account, or no config, is refused before a request is sent.
+- Debug commands: `engagement`, `like`, `dislike`, `save`, `subscribe`, `fail-next-write`.
+- Headset, test account, xeXV1KoX034. Every write was undone in the same run:
+
+  | Press | App state | Bench read-back | Undone, bench read-back |
+  |---|---|---|---|
+  | Like | LIKE | in Liked | not in Liked |
+  | Dislike | DISLIKE | `rating: DISLIKE` | `INDIFFERENT` |
+  | Save | saved true | in Watch later | not in Watch later |
+  | Subscribe | subscribed true | `subscribed=true` | `subscribed=false` |
+
+  `fail-next-write`, then Like: the rating went back to INDIFFERENT, the notice showed, and the log reads "Rate(rating=LIKE) failed, rolled back: WriteRefusedException". Nothing was sent.
+- Phase 5 agent check "Like read back by the CLI, then removed": done (first row).
+
+### 2026-12-17 — P5-5 done: player settings inside the transport panel
+- A Settings button sits at the right of the transport bar. It opens a menu above the bar, inside the same panel (no `Popup` or `Dialog`). The menu has three columns:
+  - Quality: every height the video offers that the decoder plays here, highest first, as "2160p60". The one playing is marked.
+  - Speed: 0.5x to 2x, Normal marked.
+  - Screen: Curved / Flat, the same setting as in Settings.
+- The menu closes with Close, or when the menus hide.
+- Quality change: the same lookup's streams are played with the new cap from the current position. No new request to YouTube (`YouTubePlayback.start`).
+- `FormatSelector.qualities()` in `:youtube` lists exactly the heights `select()` can pick (1 new test, 63 `:youtube` tests pass).
+- The transport panel is now 1.24 m tall and transparent. The bar is its bottom 0.36 m, in the same place as before. `03-architecture.md` 6.3 is updated, and also records that the buttons were removed.
+- Debug commands: `menu`, `qualities`, `quality <height>`, `speed <x>`. 90 `:app` tests pass.
+- Headset (xeXV1KoX034):
+  - `qualities`: 2160p60, 1440p60, 1080p60, 720p60, 480p, 360p, 240p, 144p; playing 2160p60 VP9.
+  - `quality 1080` at 30 s → "chose vp9 1920x1080@60", **first frame 449 ms after the switch**, at the same position. The phase check asks for under 1 s.
+  - `speed 2`: 18.8 s of video in about 9 s. Back to Normal and 2160p after.
+  - Screenshots, kept in `captures/screens/` because they show commenters and the test account's suggestions:
+    - `P5-5-menu-upnext.jpg`: the menu open over the video, with Up next on the right.
+    - `P5-3-details.jpg`: the left panel with title, counts, channel, description and comments.
+  - To frame them, the screen was turned 90° and 115° and then put back (yaw -2.3, pitch 4.4).
+
+### 2026-12-17 — P5-4 done: Up next, autoplay, playlists in order
+- `ui/UpNextPanel.kt` replaces the right panel's placeholder while watching:
+  - "Up next" and an Autoplay on/off button, the same saved setting as in Settings.
+  - When the video came from a playlist: the playlist's name, "n of N", and its videos with the playing one outlined.
+  - Then related videos: thumbnail, duration or LIVE, title and channel.
+- Related videos: the first page comes with the details request. More load as the list nears its end, one request at a time.
+- Playlists: a video opened from a playlist, from Watch later or from Liked plays on through that page's videos in order. YouTube treats the last two as playlists too.
+  - The order is read live from the page's pager, and its next page loads when you near the end.
+  - Picking a related video leaves the playlist, as on YouTube.
+- When a video ends with autoplay on, the next one plays: the playlist's next video, then the first related one.
+- `state/UpNext.kt` (pure) decides next, previous, and when the queue needs its next page. `PlaybackController.onEnded` is new.
+- Next and previous are on the panel (pick any video) and in the debug commands `next` and `previous`. Previous goes to the playlist's previous video, or restarts the video. The transport buttons for them are gone at your request.
+- Debug commands: `upnext`, `next`, `previous`, `more-related`.
+- Tests: `UpNextTest` (4). 90 `:app` tests pass.
+- Headset:
+  - History, `open 1`: 30 related; `more-related` → 59 in 2 pages. `next` played the first related video, which came with its own 30.
+  - Watch later, `open 2`: "playlist 2 of 8". `next` → 3 of 8, `previous` → 2, `previous` → 1.
+  - Autoplay on: jumping to 5 s before the end of video 1 moved on to 2 of 8 by itself.
+  - Autoplay off: video 2 stayed on its last frame at 8:28 / 8:28. Autoplay is on again.
+  - No screenshot: the headset faces the floor.
+
+### 2026-12-17 — P5-3 done: the left panel shows the video's details and comments
+- `ui/VideoDetailsPanel.kt` replaces the placeholder while watching:
+  - Title; views and date; likes.
+  - The channel row with avatar and subscribers. Pointing at it and clicking opens the channel page.
+  - The description, four lines with Show more / Show less.
+  - "Comments · count", then the comments: author, date, text, likes and replies.
+  - "Comments are turned off" when they are, and a Try again on errors.
+- Requests:
+  - One `next` call when a video starts (`TvYouTubeWatch.watch`). Its related list will feed P5-4.
+  - Comments are fetched only once the menus open, then a page at a time as the list nears its end (`browse/CommentPager.kt`). One request at a time, never retried unless asked.
+- The stick's forward/back scrolls the panel while the pointer is over it (D6). Left/right still seeks.
+- The side panel is 0.9 m wide, so its text is a step smaller than the screen's (30/26/24/22 sp). Styling is for the end.
+- Debug commands: `details`, `expand`, `more-comments`, `channel-row`.
+- Tests: `CommentPagerTest` (2). 86 `:app` tests pass.
+- Headset (xeXV1KoX034):
+  - Menus hidden: details loaded, comments 0, so no comment request.
+  - `b`: 20 comments in 1 page. `expand`: description open. `more-comments`: 40 in 2 pages.
+  - Holding the stick over the panel for 14 s scrolled it to item 92 and loaded pages 3–6 by itself, 120 comments in all.
+  - `channel-row`: `Browsing(Home > History > Channel(UCRauo6y9tx0FB0OLLtqLA-g))`, playback stopped. `back` → History.
+  - No screenshot: the headset faces the floor.
+
+### 2026-12-17 — Transport: buttons removed, bar shows while paused (your requests)
+- The buttons under the seek bar are gone; the controller already does all of them. The panel is now the seek bar with elapsed and total time under it. `04-roadmap.md` P5-2 is updated to match. The debug commands `previous`, `seek` and `pause` stay.
+- With the menus hidden, the bar shows on its own while the video is paused, and for 1.5 s after a seek. It does not show while the loading or problem page is up. `PlaybackController.paused` mirrors `playWhenReady` for the layout system.
+- Headset: playing → `bar alone false`; `pause` → `bar alone true`; `pause` again → false. No screenshot: the headset faces the floor again.
+
+### 2026-12-17 — Transport bar without a container (your request)
+- The transport panel now uses the SDK's transparent panel theme (`PanelStyleOptions()` default), and the bar draws no fill. The seek bar and buttons float over the video, and the buttons keep their own backgrounds. The times have a soft shadow and are now white, so they read over bright video.
+- Headset screenshot with the menus open: `planning/spikes/img/P5-2-transport.jpg`. It is P5-2's first screenshot; the headset faces forward again.
+
+### 2026-12-17 — R29 recovery built (your choice: resolve once more)
+- On an HTTP 403 mid-video, the app stops the player, which puts up the loading page instead of a frozen frame. It looks the video up once more and resumes where it stopped. It does this once per video (`QuestTubeActivity.onPlaybackHttpError`).
+- If that fails too, or for any other HTTP error, the screen reads "Couldn't continue this video." with Try again. Try again is your own action and resumes at the same spot. Debug: `retry` presses it; `transport` now also reports `re-resolved` and the problem text.
+- First version, resolving at once: triggered on the headset (`seek 30`, `seek 10` at the start). The new lookup was refused at the same range (61.3 s) 4 s later, and the message showed. So YouTube remembers more than the URL. Earlier fresh starts made well past the first minute always played.
+- So the one new lookup now waits until 65 s after the video started (`playback/Recovery.kt`, 2 tests). An early refusal shows the loading page for the rest of that time. 84 `:app` tests pass.
+- Not shown working: the same trigger then played through without any 403, two runs in a row, before and after this change. In all, that trigger was refused 3 times out of 5. The delayed path is built, but no run has exercised it yet.
+- Plays of this video for R29 today: 13 in all, one at a time, about a minute or two each, on the test account.
+
+### 2026-12-17 — R29 investigated (you chose "investigate more first")
+- Six more runs on xeXV1KoX034 (4K VP9, NewPipe, url client VISIONOS). Each opened the video fresh, so each had a new resolve and a new URL. One run at a time, no retries:
+
+  | Run | What happened | Result |
+  |---|---|---|
+  | Untouched, twice | nothing | plays past 1:22 and 1:27 |
+  | `seek 30`, `seek 10` just after start, twice (P5-2) | forward seeks in the first seconds | 403 at media 61 s |
+  | E1: one `seek 10` at 4 s | one small forward seek | 403 at media 61 s |
+  | E2: `seek 30` at 1:14 | a forward seek after the first minute | plays on to 2:20 |
+  | E3: `seek 10` at 4 s, then pause 20 s | as E1, but real time catches up | plays on to 1:29 |
+  | E4: `seekto 600` at 5 s | a far jump early on | plays on to 11:22 |
+
+- What the traces show:
+  - In E1 the seek fell inside data already loading, so the requests matched the clean run's, only sent about 10 s sooner. The 403 is on the first request past the one-minute mark.
+  - That request is refused when sent 51 s after the start and served when sent 60.7 s after.
+  - Reading: YouTube refuses a URL that reaches past its first minute of video in less than about a minute of real time. Once past that point, seeking is free (E2).
+  - E4 does not fit a plain "media ahead of the clock" rule. The exact rule is not pinned down.
+- What this means in use: only a forward seek in roughly the first minute of a video can trigger it, and at most once per video. A fresh resolve recovers (bench: HTTP 200 on the same range).
+
+### 2026-12-17 — P5-2 done: transport panel; R29 reproduced; no more 4xx retries
+- The transport panel (`ui/TransportBar.kt`) replaces the placeholder:
+  - A seek bar you point at and drag. The knob follows while you hold, the time turns red, and the seek happens once on release. Hovering shows the time you would jump to. Loaded-ahead video is shaded.
+  - Previous (back to the start until playlists exist in P5-4), −10, Play/Pause, +10, and Next (greyed out until P5-4).
+  - Elapsed time on the left and the total on the right, `h:mm:ss` once a video reaches an hour. Read from the player 4 times a second.
+- Seek readout: a seek made with the menus hidden (stick or command) shows the transport bar alone for 1.5 s (`PanelVisibility.visible(…, transportPeek)`).
+- New `PlayerIntent.SeekTo`, `PlaybackController.seekTo`, `durationMs`, `bufferedMs`. Debug commands: `transport`, `seekto <s>`, `previous`.
+- Tests: `TransportTimeTest` (4) and one visibility test. 82 `:app` tests pass.
+- Headset (xeXV1KoX034, 4K VP9):
+  - `transport` read `0:06 / 30:18`.
+  - After `seek 10` with the menus hidden: readout true 0.4 s later, false 2 s later.
+  - `seekto 900` → 15:00; `previous` → 0:00; `pause` → playing false, and back.
+  - No screenshot: the headset is facing more than 30° down, beyond where the screen can be moved. The panel's look is on your list.
+- **R29 reproduced.** Opening xeXV1KoX034, `seek 30`, then `seek 10` gave HTTP 403 on video itag 315 (url client VISIONOS) at media time 61 s, twice in a row. It froze with no message.
+  - The same video played untouched went past 1:22.
+  - Bench: a fresh NewPipe resolve of the same video served a late range with HTTP 200.
+  - So the refusal belongs to the used URL after seeking, not to the video or the account.
+- Rule fix: Media3's default policy had asked for that 403 five times, against AGENTS.md. `PlaybackController.NoRetryOn4xx` now fails a 4xx load at once. Headset: the trace shows one request, then the player error.
+
+### 2026-12-17 — P5-1 done: selecting a video enters Watching; Back returns
+- No code was needed. Phases 2 to 4 already built this; the check was run on the headset.
+- `goto history`, `open 1` → `Watching`. Playback stats: VP9 hardware decoder, 3840x2160 (the video's highest), 726 frames rendered, 0 dropped.
+- B showed the menus. The top bar's Back (`back`) → `Browsing(Home > History)` with the grid still at its old item, and playback stopped (no session).
+
+### 2026-12-17 — Phase 4 closed
+- Your headset checks:
+  1. Home matches the phone: yes.
+  2. Sharp thumbnails, readable titles: yes.
+  3. Thumbstick scrolling is comfortable, and could be 10% faster. Your list skipped a number, so the agent read "speed it up 10%" as scroll speed. It went from 1600 to 1760 px/s (`ScreenMotionSystem.LIST_SPEED_PX`). Say if you meant the keyboard.
+  4. Subscriptions, Watch later and History: yes.
+  5. Playlists open: yes.
+  - Overall: "Browsing works." Some tweaks and polish come at the end.
+- Your bug: opening a video, browsing, and opening another showed the previous video's last frame until the new one loaded. Media3 leaves the last frame on the surface.
+  - Fix: `PlaybackController.firstFrameShown` goes false on every start and stop, and true on `onRenderedFirstFrame`.
+  - `PanelVisibility.visible(state, videoReady)` swaps the video panel for the screen UI until then. The screen UI reads "Loading video…". 1 new test; 77 `:app` tests pass.
+  - Headset: Watch later, `open 2`, hold B, `open 3`. Log: "first frame 453 ms after start" and "first frame 289 ms after start", plus the stream lookup before each start, all now covered by the loading page. A timing screenshot was not possible: the headset's view showed a system scene at that moment, while the app kept playing.
+
+### 2026-12-17 — Phase 4 agent checks pass
+- A screenshot of every page with real data, all kept in `captures/screens/` out of git because they show the test account's feeds:
+  - Home (`P4-1-home*`), Subscriptions, Watch later, History and a playlist (`P4-check-*`).
+  - Liked with the navigation (`P4-2`), Playlists and a channel (`P4-3`).
+  - Search suggestions and results (`P4-4`), Settings (`P4-7`).
+  - The error state is in git, since it shows no feed: `planning/spikes/img/P4-5-error.jpg`.
+- Scrolling Home loads a second page. Log: "home page 2 loaded: 25 new of 25, 39 shown" (P4-1).
+- A fixed query returns results: "rick astley" gave 19 (P4-4). "pipe organ bach toccata" gave the same top video in the app and on the bench (P4-5).
+- Frame rate while scrolling: 6 s of stick scrolling on Home, from item 0 to item 49, while pages 3 and 4 loaded. The runtime's `VrApi` lines read FPS 90–91/90 with Stale=0 every second, App ≈ 1.0 ms. The USB cable was connected, which raises the clock limits, so this shows the app holds frame rate, not how much headroom it has.
+- The test account's History tiles show views but no age. Not yet checked whether the TV history response has one that the parser misses.
+
+### 2026-12-17 — P4-7 done: account menu and Settings
+- The top bar's Account button opens Settings. It has three sections:
+  - Account: who is signed in, and Sign out…, which asks "Sign out of @… on this headset?" with Sign out and Cancel. Signing out revokes the token, and a stray click is easy at 3 m. Coming back to Settings never finds the question still open.
+  - Screen: curved on/off, and put the screen back in front of me.
+  - Playback: autoplay next video, on by default as on YouTube. It is saved in the "settings" preferences, and Phase 5's Up next toggle will use the same setting.
+- Debug commands: `autoplay on|off`, `settings` (prints all three), `signout-ask` (shows the question without signing out).
+- Headset:
+  - `autoplay off`, force-stop and relaunch → `settings` read autoplay false.
+  - `signout-ask` showed the question (screenshot `captures/screens/P4-7-settings.jpg`, kept out of git because it shows the account handle). Nothing was signed out.
+  - Autoplay was put back on, and the screen back to straight ahead.
+
+### 2026-12-17 — P4-6 done: Back returns to where you were
+- Each page's grid state lives with its pager, keyed by page, so Back and leaving a video find the page as it was.
+- Bug found on the headset and fixed: going back drifted Home from item 13 to item 9, and fetched another page on every return (53 → 72 → 91 items).
+  - The extra log line showed Home's grid measured with History's 15 items for one frame. `collectAsState` keeps its previous value for a frame when its flow changes.
+  - Fix: each page's collector, start effect and grid are all inside the page's `key`.
+- The store's unused `PageEntry.scroll` and `Intent.Scrolled` are removed; positions live only in the grid state. `03-architecture.md` section 8 notes this. 76 `:app` tests pass.
+- Headset after the fix:
+  - Home scrolled to item 13 with 40 items.
+  - Two History round trips, playing a video then holding B, and a channel visit then `back`: Home stayed at item 13 with 40 items every time. No extra request.
+
+### 2026-12-17 — P4-5 done: loading, empty and error states; Refresh
+- Every grid page except search results has a Refresh button beside its title. It clears the feed cache (3 min), reloads the first page, and scrolls to the top.
+- Error footer:
+  - "Couldn't load this page." when nothing loaded, or "Couldn't load more." when a later page failed.
+  - A hint to check the connection, and Try again.
+  - Nothing retries by itself.
+- Each page has its own empty message, for example "Nothing saved to Watch later." or "No results for “…”".
+- If YouTube refuses the sign-in token during browsing (`AuthException.tokenRejected`), the app goes back to the sign-in screen. `FeedPager` reports every failure through `onError`.
+- Debug commands:
+  - `fail-next` makes the next page request fail. It works in debug builds only.
+  - `refresh`, `retry`.
+- Headset:
+  - Home 14 → `fail-next` + `refresh` → "0 items, error". Screenshot `planning/spikes/img/P4-5-error.jpg` shows no feed data.
+  - `retry` → 14 again.
+- Finding: a gibberish search is filled by YouTube from the account's interests. In the app that meant Rick Astley results after an earlier "rick astley" search; the bench got other filler. I checked the app sends the query: "pipe organ bach toccata" gave the same top video in the app and on the bench. So a truly empty search page is rare, and the empty message was not seen on the headset.
+
+### 2026-12-17 — P4-4 done: search with the UI Set's search bar, suggestions, results
+- Added `com.meta.spatial:meta-spatial-sdk-uiset` at the pinned 0.15.0. It pulls Compose runtime 1.7.8, material3 1.3.1 and coroutines 1.10.1, which Gradle resolves to (patch and minor bumps).
+- `ui/SearchPage.kt`:
+  - `SpatialSearchBar`, in `SpatialTheme(darkSpatialColorScheme())`, with `enableAudio = true` for voice input.
+  - The UI Set is sized for small panels, and its text was tiny on the 3 m screen. A 3× local density scales its layout, text and hit area together.
+  - Suggestions are fetched 300 ms after typing stops, and a keystroke cancels the wait, so typing never sends a burst. They show as hoverable rows; picking one searches it.
+  - Results are a paged grid of videos, channels and playlists, using the shared `FeedGrid`.
+- Bug found on the headset and fixed: a new search kept the old suggestions on screen, which hid the results. The suggestion effect now also re-runs when the query changes, and each query has its own page state.
+- Debug commands:
+  - `type <text>` types into the bar.
+  - `enter` submits it.
+  - `goto search <query>` already existed.
+- Headset:
+  - `type rick ast` showed 8 suggestions.
+  - `type rick astley` + `enter` gave "search:rick astley page 1 loaded: 19 new of 19". The tiles included a channel.
+  - Screenshots `captures/screens/P4-4-*.jpg` (kept out of git).
+- Yours, in the Phase 4 checklist: the system keyboard appears when you point at the bar, and voice input works. The bar's tight frame is styling, left for the end.
+
+### 2026-12-17 — P4-3 done: Playlists, a playlist, and the channel page
+- `ui/FeedGrid.kt` replaces the video-only grid. It has tiles for videos, playlists (badge with the video count) and channels (round avatar), plus an optional full-width header. Selecting a video plays it, a playlist opens it, a channel opens its page.
+- The activity routes every grid page through one `sourceFor(page)`. Each page has its own pager and grid position.
+  - Playlists keeps only playlists.
+  - A playlist page pages its videos and takes the playlist's own name as its title.
+  - The channel page's first request is `channel(id)`. Its header is kept for the page, and its uploads continue through `channelShelf`.
+- `ui/ChannelHeader.kt`: avatar, name, handle and subscribers, then the channel's playlists in a sideways row, then "Videos".
+- Debug commands:
+  - `goto playlist <id>`.
+  - `open <n>` selects the nth tile on the showing grid, as a click would.
+- Headset:
+  - Playlists: 4.
+  - `open 1` opened Watch Later: 8 videos, titled from the response.
+  - `back` returned to Playlists.
+  - The test channel showed its header, a playlists row and 24 uploads. Scrolling with the stick loaded page 2: "24 new of 24, 48 shown".
+  - Screenshots `captures/screens/P4-3-*.jpg` (kept out of git).
+
+### 2026-12-17 — P4-2 done: left navigation marks the current page; every library feed on the grid
+- `QtButton(selected = true)` marks the current page with an accent bar on the left and a lighter background. Pressing it does nothing. A playlist page counts as Playlists.
+- Home, Subscriptions, Watch later, History and Liked videos each have their own pager and grid position, kept while signed in. Both are cleared on sign-out.
+- Debug `feed` reports whichever library page is showing.
+- Headset, by `goto`, a few seconds apart:
+  - Subscriptions: 15 videos, has more.
+  - Watch later: 8, end.
+  - History: 15, has more.
+  - Liked videos: 14, end.
+  - These match the bench `doctor` counts.
+- Screenshot `captures/screens/P4-2-liked-nav.jpg` (kept out of git) shows Liked marked. The screen was swung with `drag 30 0` to take it, then put back with `drag -30 0`.
+
+### 2026-12-17 — P4-1 done: home grid with real data
+- Coil 3.0.4 added for thumbnails. It is the newest Coil that needs no newer Compose (1.7) or Kotlin (2.0) than the build has. Pinned in `libs.versions.toml`.
+- `browse/FeedPager.kt` (pure) pages one feed:
+  - One request at a time. A video already shown is not shown again, since TV shelves repeat.
+  - After an error it stops until `retry()` or `refresh()`. The tests caught `start()` quietly retrying a failed first page; that is fixed.
+  - Home keeps videos only. The `:youtube` parser already drops Shorts and ads.
+  - 4 tests (`FeedPagerTest`); 77 `:app` tests pass.
+- `ui/VideoGrid.kt`:
+  - 4 columns. Each tile has a thumbnail with a duration or red LIVE badge, a two-line title, the channel, and views · age.
+  - Hovered tiles lighten. Selecting one plays it.
+  - The next page is fetched when the last row comes into view. Footer shows loading, error with Try again, or empty.
+  - Named "screen" for the stick (D6).
+- Pagers are kept per page while signed in, and dropped on sign-out with the feed cache.
+- `titleMedium` added to the theme (32 sp): titles had been rendering smaller than the meta lines.
+- Debug `feed`: home's count, pages and grid position. Logs go to `QuestTube/Browse`, one line per page.
+- Headset:
+  - Page 1 alone at start: 14 videos.
+  - `hover screen` + 2 s of `depth -1` moved the grid to item 13. Log: "home page 2 loaded: 25 new of 25, 39 shown".
+  - Screenshots `captures/screens/P4-1-home*.jpg` are kept out of git, because they show the test account's feed.
+
+### 2026-12-17 — Phase 3 closed
+- Your headset checks all passed:
+  - Sign-in first time.
+  - Side panels, flat and curved.
+  - Text readable at 8 m.
+  - Distance speed, and the 1.5 m / 8 m limits.
+  - Scrolling versus moving the screen (closes D6).
+  - Dragging works as you want.
+  - Resting on grip doesn't nudge the screen.
+  - Curved look and its 3.5 m radius.
+  - Left controller not needed.
+  - Hover outline and the top bar buttons.
+- Your note: styling polish comes last.
+
+### 2026-12-17 — P3-10 done: `doctor` in the app; Phase 3 agent checks complete
+- The read-only checks moved from the bench into `:youtube` as `diagnostics/Doctor.kt`. The bench `doctor` and the app's `doctor` debug command both run them; the bench keeps the `--writes` round trips. P7-2's diagnostics page can reuse it.
+- The app runs one doctor at a time on IO, one line each under `QuestTube/Doctor`.
+- PC bench `doctor`: 17/17 PASS (18 requests, 0 writes), on the test account.
+- Headset `doctor`: 17/17 PASS. Sample lines: home 13 items; resolve newpipe top 1080p avc1; live 6 variants; TV player script found. The app is signed in as the test account (checked against the stored-account log line).
+- Tests: `:youtube` 62 and `:app` 73, all pass.
+- Phase 3 agent checks, where each was shown:
+  - Reducer tests: pass.
+  - `doctor` on the headset: above.
+  - State screenshots: P3-2.
+  - Battery and clock: P3-4.
+  - Distance, position and curved survive a restart: P3-6, P3-8, P3-9.
+  - Drag screenshot: P3-9.
+  - Curved on and off, for a page and for a video: P3-8.
+
+### 2026-12-17 — P3-9 done: grab and drag with grip
+- `screen/GrabDrag.kt` (pure):
+  - A grab starts when grip goes down with the pointer on the screen. The pointer test is a ray from the controller against the screen rectangle plus 0.1 m; a curved screen is treated as flat.
+  - Nothing moves until the aim turns past 3°. After that the rig's yaw and pitch follow the aim one for one, from where the dead zone was passed, so there is no jump. Pitch is limited to -30°..60°.
+  - Grip pressed while pointing elsewhere is ignored until it is released.
+  - 7 tests (`GrabDragTest`); 73 `:app` tests pass.
+- `ScreenMotionSystem`:
+  - While the screen is held, the stick always moves it closer or farther, even over a list.
+  - The pose is saved on release.
+- `ControllerInputSystem` passes grip (`ButtonSqueezeR`) and the controller's `Transform` each frame.
+- Finding: the controller entity's `Transform` is in world space, and `Pose.forward()` is the pointing direction. Pointing at the screen read: position 0.19, 1.12, 0.56; forward 0.36, -0.20, 0.91.
+- Debug commands:
+  - `drag <yaw> <pitch>` runs a whole grab through the same logic.
+  - `ctrl` prints the controller pose.
+  - `screen` now also prints how far the screen's facing is from the viewer.
+- Headset, by debug:
+  - `drag 30 10`, `drag 0 20` and `drag -60 -50` all left the screen facing you (0.0° off). Pitch was never moved before this task, so its sign is now checked.
+  - A drag survived an app restart. `reset-screen` gave 3.50 m, 0, 0.
+  - Screenshot: `planning/spikes/img/P3-9-dragged.jpg`.
+- Headset, by you (17 Dec 2026): distance on the stick and grip relocation both work as expected. Your last placement: 3.04 m, yaw -0.7°, pitch 3.8°.
+
+### 2026-12-17 — P3-8 done: curved screen setting
+- The Settings page toggle (and debug `curved on|off`) rebuilds the screen UI and video panels with `CylinderShapeOptions` (radius 3.5 m, arc = the flat width) or the quad. Saved as `screen_curved`.
+- Finding: a cylinder panel's entity is the cylinder's axis; the arc is one radius in front. With the entity at the rig origin the screen vanished; with it 3.5 m toward the viewer the arc lands where the flat screen was. Now fixed as `ScreenLayout.CURVE_ENTITY_Z = -CURVE_RADIUS`.
+- Finding: UI layers default to `zIndex` 0, which tied with the video's 0. The curved video sorted over the transport bar. Video `zIndex` is now -1; it still shows, and the UI is in front in both shapes. When curved, the transport bar also comes forward by the curve's depth at its ends (0.29 m).
+- Side panels hinge on the curved edges. 2 new layout tests (cylinder placement, transport clears the curve); `:app` tests pass.
+- Headset: page curved (`planning/spikes/img/P3-8-curved-page.jpg`), 4K60 video curved with transport and right panel (`P3-8-curved-video.jpg`), flat (`P3-8-flat-video.jpg`). Switching during playback kept the same session and position (48.9 s → 62.3 s → 69.7 s, rendered 4445, dropped 0, stalls 0). The page stayed on Home. After an app restart, `screen_curved` was still true and the screen came back curved.
+- Not checked: a curved video that is not 16:9 (the aspect fit scales the cylinder entity).
+- Yours: whether the curve looks right and is comfortable, and whether 3.5 m is a good radius.
+
+### 2026-12-17 — P3-7 done: B, and the stick shared between lists and the screen (D6 default)
+- Finding: the SDK scrolls a panel under the pointer on its own. `PanelInputListener` and `PanelScrollState` read the thumbstick bits, scaled by `Scene.setPanelControllerScrollFactor` (public in 0.15.0, found in the jar). The app sets it to 0, so the app alone decides. `03-architecture.md` section 7 updated.
+- `input/ListFocus.kt`: lists mark themselves with `Modifier.stickScrollable(name, state)`. Pointer enter/exit sets which list is under the pointer. `ScreenMotionSystem` then scrolls that list (1600 px/s, eased; pull back = further down), or moves the screen when there is none. Trigger-drag is Compose's normal touch drag.
+- `input/BButton.kt` (pure): a short press acts on release (`PressB`: back while browsing, menus while watching), and a 0.5 s hold fires `HoldB` once with a silent release. 4 tests. 63 `:app` tests pass.
+- Browsing pages show an 80-row placeholder list (`ui/PlaceholderList.kt`) until Phase 4, so you can try D6 now.
+- Debug commands: `b`, `hover <list>|none` (pretend the pointer rests on a list), `list` (its first visible row).
+- Headset: `hover screen` + 1 s of `depth -1` scrolled row 1 → 11 with the screen still at 3.50 m. `hover none` + 1 s of `depth -1` moved the screen 3.50 → 2.17 m with the list still at row 11. `goto history`, `b` → Home; `b` again on Home → no change.
+- Yours: whether scrolling and moving the screen stay out of each other's way with the real pointer (closes D6).
+
+### 2026-12-17 — P3-6 done: screen distance on the stick, saved
+- `screen/RigPose.kt` (pure): the rig sits on a sphere around you (distance, yaw, pitch; yaw and pitch come with the grab in P3-9) and always faces its centre. `DistanceMotion` (pure): a fixed top speed of 1.6 m/s reached over 0.4 s by smoothstep, never slower than 8% so a tap still nudges. Limits 1.5 m to 8 m. 8 tests (`RigPoseTest`); 59 `:app` tests pass.
+- `screen/ScreenMotionSystem.kt` moves the rig each frame while the stick's forward/back axis is held (pull back = closer). The pose goes to shared preferences on release. The stick always moves the screen for now; P3-7 hands the axis to lists under the pointer (D6).
+- Settings page (`ui/SettingsScreen.kt`, opened by Account): who is signed in, "Put the screen back in front of me", "Sign out".
+- Debug commands: `depth -1|0|+1` (hold the axis, as the stick does), `screen` (the pose), `reset-screen`.
+- Headset: 1 s of `depth -1` went 3.50 → 2.17 m (screenshot `spikes/img/P3-6-closer.jpg`: the screen fills more of the view, and the top bar came with it). After an app restart: 2.17 m. Holding `depth +1` stopped at 8.00 m. `reset-screen`: 3.50 m.
+- Yours to judge in the headset: the speed, and whether 1.5 m and 8 m suit you as limits.
+
+### 2026-12-17 — P3-5 done: theme
+- `ui/Theme.kt`: `QtTheme` (dark scheme, large type: body 34 sp, titles 40-52 sp, the sign-in code 110 sp) and `QtButton`, the one button. Targets are at least 72 x 144 dp. Hover lifts the background and draws a 3 dp white outline, a press darkens further, and a disabled button is faint and ignores the pointer. Hover comes from Compose's own hover tracking: the SDK's `PanelInputListener` turns the ray into Android motion events and counts hovering as input (0.15.0 reference).
+- The top bar, sign-in screen and placeholders use it. The left panel while browsing is now real navigation (`ui/LeftNav.kt`), with the current page's button disabled.
+- Screenshot `spikes/img/P3-5-theme.jpg`: Subscriptions page, themed top bar, Back enabled with two pages on the stack.
+- Not checkable by the agent: whether the hover outline shows under your pointer. On your Phase 3 list.
+
+### 2026-12-17 — P3-4 done: top bar with clock, battery and buttons
+- `ui/TopBar.kt`: the clock on the left (follows the device's 12/24 hour setting, updates as the minute turns), battery on the right (the sticky battery broadcast, as `dumpsys battery` reads it; "charging" shown; red at 15% or less), and Back, Search, Home, Account between them. Back is greyed on the first page. Account opens settings, where sign-out will live. No permission needed.
+- The top panel is now 2.6 x 0.22 m. The reducer lets Home and Search work while watching (they leave the video): 2 new tests, 51 `:app` tests pass.
+- Check: screenshot `spikes/img/P3-4-top-bar.jpg` shows "7:18 PM" and "81% charging". At the same moment the headset's `date` was 19:18:40 and `dumpsys battery` showed level 81, status 2 (charging), AC powered.
+- Clicking the buttons with the pointer is on your Phase 3 headset list.
+
+### 2026-12-17 — P3-3 done: sign-in screen, encrypted tokens, sign-out
+- `ui/SignInScreen.kt`: the address and the code in large type, "Getting a code…" before one arrives, the reason and "Try again" after a failure, and a button that opens the address in the Quest browser. Screenshot `spikes/img/P3-3-sign-in.jpg` (the code in it is spent).
+- `auth/KeystoreTokenStore.kt`: the tokens' JSON sealed with AES-256-GCM under a key held in the Android Keystore. The file is `files/tokens.bin`, mode 600, with no readable token text in it.
+- `auth/AccountSession.kt`: at launch a stored account goes straight to Home, then one refresh checks it. A refused refresh (`invalid_grant`) signs out; no network keeps you signed in. An expired code is replaced by a new one; other failures show on screen. Sign-out revokes the grant, then deletes the file. Nothing logs a token or the code.
+- `:youtube`: `AuthException.tokenRejected`, `CodeExpiredException`, `OAuthClient.revoke` (POST `/o/oauth2/revoke?token=`, per YouTube.js `revokeCredentials`), `YouTubeAuth.signOut()` revokes, then clears. `StoredTokens.encode/decode`. The bench's `signin --sign-out` now revokes too. 62 `:youtube` tests and 49 `:app` tests pass (2 new reducer tests for sign-in failure).
+- Headset: the first approval went to your main account by mistake (`signed in as @Cinkadeus`). `signout` revoked it (HTTP 200) and deleted the file, and a new code came up. The second approval signed in `@eriklensherr51`. After an app restart: `stored account @eriklensherr51`, straight to Home.
+- The debug `approve` command is gone; sign-in is real now.
+
+### 2026-12-17 — P3-2 done: screen rig, six panels shown by state
+- `screen/ScreenRig.kt`: one parent entity at the screen's centre; the six panels hang from it through `TransformParent`, each starting hidden (`Visible(false)`). `fitVideo` scales the video panel only.
+- `screen/ScreenLayout.kt` (pure): local poses. Side panels are 0.9 x 1.8 m, hinged 5 cm off the screen's edges and angled 25° with the outer edge toward you. Top bar 2.4 x 0.2 m above the screen; transport 2.8 x 0.36 m, 4 cm in front of the lower edge. `PanelVisibility` (pure) maps state to panels, as in the table in `03-architecture.md` 6.3.
+- `screen/ScreenLayoutSystem.kt` applies the layout and visibility when they change. The store is wired in: entering `Watching` starts playback, leaving it stops playback. Transitions are logged under `QuestTube/State`.
+- Debug commands added (all through the store): `state`, `approve` (stands in for an approved code until P3-3), `menus`, `hold-b`, `back`, `home`, `goto <page>`, `select <id>`, `channel <id>`, `signout`. The P2 bench commands `play` and `run-tests` still work while signed out; the debug build shows the picture for them.
+- Tests: `ScreenLayoutTest` (8): hinge on the edges, outer edges toward you, mirror, nothing over the picture's sides, top above, transport in front of the lower edge, the visibility table, and screen UI and video never shown together. All 48 `:app` unit tests pass.
+- Headset screenshots of each state (`spikes/img/P3-2-*.jpg`): signed out shows the screen UI alone; browsing shows screen UI, left and top; watching shows only the picture; watching with menus shows the picture with left, right, top and transport. The SDK's yaw sign matches the layout's (the outer edges are drawn larger). The transport bar draws in front of the video without a z-order setting, which answers part of R24; the controller in front was confirmed by you in Phase 2.
+- `hold-b` from watching went back to `Browsing(Home)` and stopped playback with one session line.
+
+### 2026-12-17 — P3-1 done: app state, intents, reducer, store
+- `state/AppState.kt`: `SignedOut(code)`, `Browsing(stack of PageEntry(page, scroll))`, `Watching(videoId, position, menusVisible, immersive, stack)`, the pages and the intents. Buttons are intents by meaning: `PressB` (short press, on release), `HoldB` (D7 default), `Back` (top bar).
+- `state/Reducer.kt` is pure. `TokenRejected` signs out from any state, including while watching; the diagram shows it from Browsing only, and ending the video too is the safe reading. `SignOut` is accepted only while browsing (it lives in settings). Back and B do nothing on the first page.
+- `state/AppStore.kt`: one `StateFlow`, `dispatch` on the main thread, and `onTransition` for side effects. Only real changes are reported.
+- Tests: `ReducerTest` (27) covers every arrow in the diagram plus the rules around them. `AppStoreTest` (1). All 40 `:app` unit tests pass.
+- Not wired into the activity yet. P3-2 does that, when the panels render the state.
+
+### 2026-12-17 — Phase 2 closed: you passed the headset checks
+- 4K is crisp and clearly sharper than 1080p. Sync is flawless. The stick seeks 10 s each way and A pauses and resumes. The controller (drawn as a hand) is in front of the video. 8K explained. D3 closed.
+- Finding, R29: twice the video froze at about a minute in after a run of quick seeks, both times on 2y2Z06hVmWE. Both were `HTTP 403` from YouTube on NewPipe's `VISIONOS`-signed URLs: once on the video track (itag 399, 59 s), once on audio (itag 251, 69 s, after 14 seeks in 20 s). Not reproduced untouched (97 s), with one 60 s jump (to 188 s), or with ten debug seeks in a row on the 3-hour video. The cause is on YouTube's side and not yet pinned down. The URL's client now appears in the chose and error log lines. Investigation, same day: replaying your seek pattern with debug commands did not freeze (to 92 s). The app now keeps a trace of each session's media requests (`files/media-trace.txt` on the headset: time, itag, byte range, media time, result; never the URL) and logs YouTube's refusal body. Your next session, with 20+ seeks, played to 663 s with no refusal. The trace build changes no playback behaviour, so the freeze is intermittent rather than fixed. The trace stays in until it happens again.
+
+### 2026-12-17 — P2-6 done: one session line, spike report
+- The session line is now also logged when a video ends or fails, once per session. The counters stay readable afterwards, so the test runner still sees them. Headset: an ended video logged `ended: ended` and the following `stop` added nothing; a stopped one logged `ended: stopped`.
+- `spikes/P2-playback.md` has a summary, the results table (P2-3 part two) and sections P2-4 to P2-6. D3 measured: 2160p60 clean in AV1 and VP9, preference AV1 > VP9 > AVC. D3 closes with your checks.
+- All agent checks for Phase 2 pass. Your headset checks are under "Waiting on you".
+
+### 2026-12-17 — P2-5 done: the screen takes each video's shape
+- `screen/VideoFit.kt` (pure) fits the video inside the 16:9 box: wider keeps the full width, narrower the full height, and within 0.5% counts as 16:9. `ScreenPlacement.setFit` applies it as a non-uniform `Scale` on the video panel entity. `PlaybackController.onVideoSize` triggers it.
+- Simpler than the planned rebuild: the compositor layer follows the entity's scale, so the panel and its surface stay put. `03-architecture.md` updated.
+- Unit test `VideoFitTest` (4 pass).
+- Headset: the not-16:9 video (8jWaqCzucs8, 3552x2160) logged `quad scale 0.925 x 1.000`. In the screenshot (`spikes/img/P2-5-not-16x9.jpg`) the picture is 650 x 397 px, aspect 1.64 against the video's 1.644: no bars, no cropping. A 16:9 video for comparison (`P2-5-16x9.jpg`) is 702 x 397 px, aspect 1.77, at scale 1 x 1.
+
+### 2026-12-17 — P2-4 done: right-controller input, seek, debug `seek`/`pause`/`pos`
+- `input/StickInterpreter.kt` (pure) turns the four digital stick bits into a 10 s step per sideways flick (repeat every 250 ms after 500 ms) and a forward/back depth event with no job yet. The first axis owns the stick until it centres; a diagonal arriving in one frame goes to sideways.
+- `input/ControllerInputSystem.kt` reads the `right_controller` attachment's `Controller` each frame (the attachment name comes from the SDK's own `InputSystem` in 0.15.0). Stick steps and A (on press) become `PlayerIntent`s on the main thread. The debug commands go through the same `dispatch`.
+- ExoPlayer's seek increments are 10 s. `seekForward()` builds on a pending seek's target, so steps add up.
+- Unit test `StickInterpreterTest` (4 pass): flick = one step, **diagonal push gets one axis**, first axis owns until centre, hold repeats 4/s after 0.5 s.
+- Headset, over-3-hours video, paused: `seek +10` went 14 762 → 24 762 ms (exactly 10 s). Ten `seek +10` in one adb shell call went 24 762 → 124 762 ms (exactly 100 s). While playing, `seek +10` reported its target straight away, and playback went on (VP9 1080p, 0 dropped).
+- Not checked by the agent: the real thumbstick and A. The controllers sleep with the headset on the desk, so `right controller active` was never logged. On your list.
+
+### 2026-12-17 — P2-3 done: NewPipe first, run 13/14, then 14/14 after a solo rerun
+- You chose NewPipe first and Android VR as the fallback (D1). `QuestTubeActivity` builds the chain in that order.
+- `run-tests` on the headset: 13 of 14 PASS, every one through NewPipe with a hardware decoder and 0 dropped frames. This covers 8K video at 1080p, 1440p and 2160p, plus 1080p, 4K60, live (HLS 1080p), not 16:9 (3552x2160), over 3 hours, 360 mono, VR180 and solid colours.
+- The one FAIL, 360 stereo (G6-hgdatqFc), had no picture in the run. Played alone straight after, it worked: AV1 3840x2160, 1218 frames in 40 s, 0 dropped, 0 stalls. That looks like a one-off network stall at startup. Watch for it.
+- 8K is explained, not played (you confirmed 4K60 is enough, and 360/VR180 stay optional): NewPipe offers no 4320p (top 2160p60 for 2y2Z06hVmWE; Android VR offers 4320p60 AV1, but its URLs stop after a minute). The 4320p run and the auto run both played at 2160p60 and passed.
+- The owner's Premium token was deleted after the test below.
+- Bench: `resolve ... --late` and `tvplayer ... --solve-newpipe --download` now ask once for a 1 MB range from the middle of the file.
+
+### 2026-12-17 — D1 reopened: the owner's Premium account tested (reads only)
+- PC, one 1 MB range from the middle of the 1080p file (`resolve 9bZkp7q19f0 --resolver both --late`): Android VR signed out **HTTP 403**, NewPipe HTTP 200. The cut-off is a rule on the URL, not something that builds up during playback. Ads are unlikely to explain it.
+- Owner's Premium account signed in to a separate token folder (`~/.questtube/owner-home`, no test account named, so writes are refused). TV `player` for 9bZkp7q19f0: 20 video and 6 audio formats, but 0 direct URLs and 1 cipher (the low muxed one). Every HD format is SABR-only, just as on the test account (19 video, 4 audio). Premium adds formats but no direct URLs. NewPipe's solver can't parse the TV player script.
+- You then chose NewPipe first and asked for the owner token to be deleted. Done (`signin --sign-out` in that folder).
+
+### 2026-12-17 — P2-3 part one (stopped: D1 reopened)
+
+- Built the path from resolver to player: `ResolverChain`, `FormatSelector` and `DashManifest` in `:youtube`, tested in `PlaybackPrepTest` (6). In `:app`: a DASH source from the generated manifest, HLS for live, a stall counter, the visitor ID kept in the app's files, and debug commands `play` and `run-tests`. Media3 DASH and HLS modules added.
+- First run: 1080p and 4K60 pass with 0 dropped frames. Every other run loses its picture before 60 s. The cause is `HTTP 403` on Android VR URLs at about 54–57 s of video, whatever the bitrate. NewPipe's URLs for the same video played 90 s at 2160p60 with 0 dropped frames.
+- Stopped to ask you about D1, as AGENTS.md requires when a result contradicts a default.
+
+### 2026-12-17 — P2-2 Codec capability probe
+
+- `:app` now uses `:youtube` (Android VR resolver). `playback/CodecProbe` finds the hardware decoders for AV1, VP9 and H.264, logs their limits at startup, and answers `accepts(codec, width, height, fps)`. Debug command `probe [ID…]` resolves the test list (`playback/TestVideos`) and logs a verdict per video format.
+- Check:
+  - The log lists `c2.qti.av1.decoder`, `c2.qti.vp9.decoder` and `c2.qti.avc.decoder` with their limits.
+  - Every test-list format is accepted, up to 8K60 AV1, 360 at 7680×4320 and VR180 at 7680×4096p60.
+- Finding: a fresh install's first Android VR request is refused with a bot check. The next one passes, because the refusal hands out a visitor ID. P2-3 keeps the visitor ID across launches, and keeps that first refusal from marking Android VR as blocked. Details in `planning/spikes/P2-playback.md`.
+
+### 2026-12-17 — P2-1 Direct-to-surface video panel
+
+- `:app` plays through `playback/PlaybackController` (Media3 ExoPlayer 1.11.1) onto a `VideoSurfacePanelRegistration` quad at the screen's place, layer `zIndex` 0. UI panels go to 1 from Phase 3. It logs the video decoder when it starts, plus one session line (decoder, size, frames rendered and dropped). The debug command `stats` prints that line mid-session.
+- With your approval: Android SDK Platform 36 installed, and `compileSdk` raised to 36 for Media3 1.11. `minSdk` and `targetSdk` stay 34.
+- Check, on the headset with the public Media3 frame-counter stream:
+  - `c2.qti.avc.decoder (hardware)`.
+  - `stats`: 1280×720, 689 frames rendered, 0 dropped.
+  - The screenshot shows the playing frame counter, so captures include the video layer.
+- Details in `planning/spikes/P2-playback.md`.
+
+### 2026-12-17 — Phase 1 closed
+
+- You accepted the test video list ("fine, continue on"). The P1-3 playlist-order check was left unchecked by you. The bench's order matched the playlist's cover picture.
+- Phase 2 starts.
+
+### 2026-12-17 — D2 checked on the test account
+
+- You compared the bench's `home` (17 items) with the test account's home page on your phone: "it mostly matches, or enough to call it a win". D2 holds for Phase 1; Phase 7 checks it again on your own account.
+
+### 2026-12-17 — P1-10 Doctor
+
+- Bench `doctor [--writes]`: sign-in, the five feeds, playlists, one playlist, watch, comments, channel, search, suggestions, both resolvers, live, and the TV player script. One line each, PASS or FAIL with the failing part named. `--writes` adds the like, subscribe and save round trips and a history report, under the test-account guard.
+- Check: `gradlew :youtube-cli:run --args="doctor"` gave 17 of 17 PASS, 18 requests, 0 writes. `--args="doctor --writes"` gave 21 of 21 PASS, 51 requests, 10 writes, every round trip back in its starting state.
+- The spike report `planning/spikes/P1-youtube-access.md` has a summary at the top.
+- Phase 1's agent checks all pass. The owner items are under "Waiting on you".
+
+### 2026-12-17 — P1-9 History reporting
+
+- `:youtube` has `TvPlayerScript` (the TV player's signature timestamp, from `iframe_api` and `tv-player-ias-tcl.js`, cached 6 hours), `HistoryReporter`/`TvHistoryReporter` (the TV `player` call, then the playback-tracking pings) and `InnerTube.ping`, a GET to a URL YouTube handed back, with the token for signed-in profiles. The reporter asks the same `WriteGuard` before each ping. Tests: `HistoryReporterTest` (4). The `tvplayer` spike now uses `TvPlayerScript`.
+- Bench: `report-play VIDEO_ID`, a simulated 30-second play: start, then watch time at 10, 20 and 30 s, then a history read. History pings count as writes in the bench's request count.
+- Check, `report-play 9bZkp7q19f0` on the test account: not first in history before, first in history after. Signed out, it refused and sent 0 requests.
+- `:youtube:test`: 54 tests pass.
+
+### 2026-12-17 — P1-8 Actions on the test account
+
+- `:youtube` has `YouTubeActions` and `TvYouTubeActions` (like, remove like, subscribe, unsubscribe, save to Watch later, remove from it), plus `WriteGuard`. The app will use `WriteGuard.ALLOW_ALL`. The bench uses `TestAccountWriteGuard`, which refuses before sending anything when no test account is named or nothing is signed in. When another account is signed in, it refuses after one read-only `accounts_list`. Tests: `YouTubeActionsTest` (6).
+- Bench: `like VIDEO_ID`, `subscribe CHANNEL_ID`, `save VIDEO_ID`. Each runs read → write → read back → undo → read back. The undo runs even if the first read-back fails, and a state that is already set is left alone. Every bench run now prints how many InnerTube requests and writes it sent.
+- Check, on the test account: like, subscribe and save each showed the new state on read-back and the old state after the undo. Signed out, all three refused and sent 0 requests. With the config naming another account, all three refused and sent 0 writes. Details in `planning/spikes/P1-youtube-access.md`.
+- `:youtube:test` passes.
+
+### 2026-12-17 — P1-7 Live
+
+- `:youtube` has `HlsPlaylistParser` (master variants and media playlists, with relative URIs resolved), tested in `HlsPlaylistParserTest` (3 tests). Bench command `live ID [--resolver android_vr|newpipe|both]`.
+- Check, `live rFZHOHl-L8A --resolver both`: Android VR's master playlist downloads and lists 6 variants, 144p to 1080p30 H.264. Its top variant is still live with a 4-hour window, and the newest segment downloads at 20.9 Mbit/s. NewPipe's lists 7 variants with a 1-hour window. Android VR also gives a DASH manifest with 8 representations. Details in `planning/spikes/P1-youtube-access.md`.
+- `:youtube:test` passes.
+
+### 2026-12-17 — P1-6 Stream resolvers, part two 
+
+- Bench spike command `tvplayer ID… [--solve-newpipe] [--download] [--capture]`: the signed-in TV `player` call with the signature timestamp read from the TV player script. It lives in `:youtube-cli` only, with NewPipe added there for the solver test. `StreamFormat` keeps a format's `signatureCipher`.
+- Signed-in TV opens the age-restricted and made-for-kids videos, but all its adaptive formats are SABR-only. Only itag 18 (360p) has a URL, and NewPipe's solver fails on its `n` parameter. Details in `planning/spikes/P1-youtube-access.md`.
+- Test list: 8K is now `2y2Z06hVmWE` (4320p60 SDR), stereo 360 is now `G6-hgdatqFc` (projection `EQUIRECTANGULAR_THREED_TOP_BOTTOM`). Both checked with `resolve`.
+- Correction to part one: Android VR does give stereo, in the projection name for stereo 360 and in a `stereoLayout` field for flat 3D. Only the `MESH` videos leave it to the file.
+- D1 closed on 17 Dec 2026: no solver in v1; you chose it. Age-restricted and made-for-kids videos show a message.
+- Check: the resolvers return playable URLs for every test video except age-restricted and made-for-kids, which no resolver can open above 360p without SABR. `:youtube:test` passes.
+
+### 2026-12-17 — P1-6 Stream resolvers, part one (stopped for D1)
+
+- `:youtube` has `StreamResolver`, `AndroidVrResolver` (one signed-out `player` call, request body per yt-dlp) and `NewPipeResolver` (NewPipeExtractor v0.27.1 from JitPack, its HTTP made serial with no retries). Bench command `resolve ID… [--resolver …] [--download] [--chunk-mb N] [--formats]`. JitPack is limited to the two NewPipe group names.
+- The test list was filled by search on 17 Dec 2026, at your word. The results table, download speeds, findings and suggested swaps are in `planning/spikes/P1-youtube-access.md`.
+- In short: both resolvers play everything except the age-restricted and made-for-kids videos. Android VR alone reaches 8K, AV1 and projection, with direct URLs and no solving. Its downloads are paced to about playback speed. NewPipe's run at line speed, but it tops out at 2160p.
+
+### 2026-12-17 — P1-5 Channel page and search
+
+- `YouTubeFeeds` gained `channel`, `channelShelf`, `search` and `suggestions`, all on the signed-in TV profile except suggestions.
+- Channel: the header (name, handle, subscribers, avatar, banner, subscribe state, description) and titled shelves of tiles. Shorts and posts are dropped. On TV, browsing a shelf's "see all" endpoint (`browseId` with `params`) returns the same channel page again. So each shelf is paged with its own continuation, which answers as `horizontalListContinuation`. The uploads are the shelf that links to the `videos` tab.
+- Search: TV search items are `lockupViewModel`, a newer format than the tiles, so `LockupParser` reads them. Only the first shelf, the results, is kept. "Previously watched", "People also search for" and Shorts are left out. Pages through the results shelf's continuation.
+- Suggestions: YouTube.js's request to `suggestqueries-clients6.youtube.com/complete/search`, a signed-out GET that answers JSONP. It goes through `InnerTube.getText`, so it follows the same one-at-a-time, no-retry rule.
+- Bench: `channel ID [--more]`, `search QUERY [--pages N]`, `suggest QUERY`.
+- Evidence:
+  - `channel UCuAXFkgsw1L7xaCfnd5JJOw --more` (Rick Astley): header read, uploads shelf 24 videos newest first ("3 weeks ago", "5 months ago", …), the next part 24 more, "repeats 0 of 24".
+  - `search rick astley --pages 2`: 20 results (the official video first, then the channel), page 2 17 results, then no further page.
+  - `suggest rick ast`: 14 suggestions.
+  - `:youtube:test`: 36 tests pass, 5 of them new.
+- Note: TV search ended after 37 results for this query. If that proves too few in use, the web profile's search is the fallback the architecture already names (via NewPipeExtractor).
+
+### 2026-12-17 — P1-4 Watch data
+
+- `:youtube` has `YouTubeWatch` and `TvYouTubeWatch`: one TV `next` call gives details, related videos and the comments token. Related videos page by continuation. Comments are a second `next` call, 20 a page. TV returns comments, so the Web and NewPipe comment fallbacks in architecture §4.4 are not needed for now.
+- No reference source has the TV `next` shapes any more, so they were read from captured responses: `videoMetadataRenderer` and `videoOwnerRenderer` for details, the description panel for likes and the description, `pivot` shelves of `tileRenderer` for related videos (the existing tile parser reads them), and the `comment-item-section` panel for the comments token.
+- Comments off: a comments panel with no token, or no panel at all, reads as off, with YouTube's message when there is one. This is covered by unit tests only. No comments-off video has been seen yet.
+- Bench: `watch VIDEO_ID`, `comments VIDEO_ID [--pages N]`, and `raw ENDPOINT key=value… [--profile P]` for capturing shapes. `raw` refuses any endpoint that writes.
+- Test video: you said to pick any, so the ordinary row of `test-videos.md` is `dQw4w9WgXcQ`. Its title says "4K Remaster", so P1-6 may move it to the 4K row.
+- Evidence, on `dQw4w9WgXcQ`:
+  - `watch`: title "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)", channel "Rick Astley" (`UCuAXFkgsw1L7xaCfnd5JJOw`), likes 19M, comments 2.4M and on, a 2376-character description, 33 related items with a next page.
+  - `comments`: 20 comments on page 1 with author, age, likes and replies, and a next page.
+  - `:youtube:test`: 31 tests pass, 7 of them new.
+
+### 2026-12-17 — P1-3 Feeds and playlists
+
+- `:youtube` has `YouTubeFeeds` (suspend functions, as the architecture says) and `TvYouTubeFeeds` on the signed-in TV profile. Home, subscriptions, history, Watch Later, liked, the playlists list, and any one playlist, with paging by continuation token. First pages are cached in memory for three minutes. Added `kotlinx-coroutines-core` 1.9.0.
+- Browse IDs: `FEwhat_to_watch`, `FEsubscriptions`, `FEhistory`, `VLWL`, `VLLL`, `FEplaylist_aggregation`, and `VL` + a playlist ID. The `FE` names follow yt-dlp's `feed/…` mapping. The TV client has no reference source for its playlists page, so the IDs were tried one at a time on the test account and kept when they answered (`06-research.md`).
+- Every item on TV is a `tileRenderer`, so one parser covers every feed. It flattens home's shelves, reads only the selected tab of subscriptions, and leaves out ads, Shorts and repeats. A podcast tile is marked as a video but opens a playlist, so it is read as a playlist.
+- Bench commands `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist ID`, each with `--pages N` (at most 3) and `--capture`. The bench now prints UTF-8.
+- Evidence, test account, every item printed with title, channel, duration and thumbnail URL:
+  - `home --pages 2`: 14 + 10 = 24 items. "page 2 repeats 0 of its 10 items from page 1: pages differ".
+  - `subs --pages 2`: 16 + 15 = 31 items. "page 2 repeats 1 of its 15 items from page 1: pages differ".
+  - `history`: 15 items. `watchlater`: 8. `liked`: 14. These match the counts on the playlists page.
+  - `playlists`: "test23" (3 videos), "test 1" (2), Watch later (8), Liked videos (14).
+  - `playlist PLbygaAp1O5sE`: the 3 videos of "test23", numbered in the response's order.
+  - `:youtube:test`: 24 tests pass, 9 of them new. The parser tests use a hand-written fixture with invented IDs.
+- Note: home's first page alone has fewer than 20 items (14). The check is met over two pages.
+
+### 2026-12-17 — P1-2 InnerTube transport
+
+- `ClientProfiles.kt` holds three profiles: TV (signed in), Android VR and Web (signed out). Values from yt-dlp `_base.py` (last changed 12 Dec 2026) and YouTube.js `Constants.ts`, read 17 Dec 2026. TV moved to yt-dlp's newer `7.20260707.07.00` and its Cobalt user agent. Sign-in still fetches the TV page with YouTube.js's `Cobalt/Version` agent, kept as its own constant, because the longer agent gets a page without the script that holds the client identity.
+- `InnerTube` in `:youtube` is the one transport. One request at a time, no retries (4xx and 5xx are thrown with the status, never the headers), `hl=en`, `gl=US`, UTC on every profile. Signed-out profiles learn a visitor ID on first contact and reuse it, stored in `.questtube/visitor.json`. The account read now goes through it.
+- Bench command `browse [--profile tv|android_vr|web|all] [--id ID] [--capture]`. Defaults: home for TV, YouTube's own channel for the signed-out profiles.
+- Evidence: `signin --force-refresh` printed "forced refresh succeeded" and "this IS the test account (@eriklensherr51)". `browse --profile all`: TV home HTTP 200, `logged_in=1`; Android VR HTTP 200; Web HTTP 200, `logged_in=0`. English labels in all three ("Home", "Videos", "Subscribe", "views", "ago"). `:youtube:test` 15 tests pass, 7 of them new for the transport: English context, device fields, visitor reuse, token only on TV, one request and no retry on a 403, nothing sent when signed out.
+- Found on the way: TV home opens with ad items, for P1-3 to skip. Captures are in `youtube-cli/captures/` (git-ignored).
+
+### 2026-12-17 — P1-1 Device-code sign-in
 
 - `:youtube` has `YouTubeAuth`, `OAuthClient`, `FileTokenStore`, `AccountInfoClient`, and `ClientProfiles.kt` (TV profile only for now). Bench command `signin [--capture] [--force-refresh] [--sign-out]`. Added OkHttp 4.12.0 and kotlinx-serialization-json 1.7.3. Flow, endpoints and TV client values taken from YouTube.js (`OAuth2.ts`, `Constants.ts`, `AccountManager.ts`), read 17 Dec 2026. The client identity is scraped from the TV page's script at run time and is not stored in the repo.
 - Tokens are in `.questtube/tokens.json` under the home folder. The bench config `.questtube/config.json` names the test account. The account's own handle is read back with `account/accounts_list` using the TV profile.

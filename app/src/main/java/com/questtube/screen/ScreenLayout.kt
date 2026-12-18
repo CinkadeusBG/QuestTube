@@ -1,0 +1,123 @@
+package com.questtube.screen
+
+import com.questtube.state.AppState
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** The six panel entities (`03-architecture.md` 6.3). */
+enum class PanelId { SCREEN_UI, SCREEN_VIDEO, LEFT, RIGHT, TOP, TRANSPORT }
+
+data class PanelSize(val width: Float, val height: Float)
+
+/**
+ * A pose relative to the screen rig, whose origin is the screen's centre. +X is to the viewer's right,
+ * +Y up, -Z toward the viewer. [yawDegrees] turns the panel about Y; positive turns its right edge
+ * toward the viewer.
+ */
+data class LocalPose(val x: Float, val y: Float, val z: Float, val yawDegrees: Float)
+
+/**
+ * Where each panel sits around the screen. Pure, so the geometry is tested on the PC. Side panels keep
+ * their own size, hinge on the screen's edges and are angled [SIDE_ANGLE_DEGREES] inward, outer edge
+ * toward the viewer. The top bar sits above the screen; the transport bar floats just in front of the
+ * screen's lower edge.
+ */
+object ScreenLayout {
+    val SCREEN = PanelSize(ScreenPlacement.WIDTH_METERS, ScreenPlacement.HEIGHT_METERS)
+    val SIDE = PanelSize(0.9f, 1.8f)
+    val TOP = PanelSize(2.6f, 0.22f)
+    /**
+     * The bar is the bottom 0.36 m (180 dp). The panel reaches 1.24 m up so the player settings menu (P5-5)
+     * opens above the bar inside it; the panel is transparent, so the extra height is invisible.
+     */
+    val TRANSPORT = PanelSize(2.8f, 1.24f)
+
+    const val SIDE_ANGLE_DEGREES = 25f
+    const val GAP = 0.05f
+    /** How far in front of the screen the transport bar floats. */
+    const val TRANSPORT_LIFT = 0.04f
+
+    fun size(id: PanelId): PanelSize = when (id) {
+        PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO -> SCREEN
+        PanelId.LEFT, PanelId.RIGHT -> SIDE
+        PanelId.TOP -> TOP
+        PanelId.TRANSPORT -> TRANSPORT
+    }
+
+    /** Curved screen radius (`03-architecture.md` 6.5): starts at the default viewing distance. */
+    const val CURVE_RADIUS = 3.5f
+
+    /** Half the curved screen's angle, in radians: its arc is the flat screen's width. */
+    val curveHalfAngle: Double get() = SCREEN.width / 2.0 / CURVE_RADIUS
+
+    /**
+     * Where a cylinder panel's entity sits along Z. The entity is the cylinder's axis and the arc is one radius
+     * in front of it (measured on the headset in P3-8), so the entity goes one radius toward the viewer.
+     */
+    const val CURVE_ENTITY_Z = -CURVE_RADIUS
+
+    fun pose(id: PanelId, curved: Boolean = false): LocalPose = when (id) {
+        PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO -> LocalPose(0f, 0f, if (curved) CURVE_ENTITY_Z else 0f, 0f)
+        PanelId.LEFT -> side(-1f, curved)
+        PanelId.RIGHT -> side(1f, curved)
+        PanelId.TOP -> LocalPose(0f, SCREEN.height / 2 + GAP + TOP.height / 2, 0f, 0f)
+        PanelId.TRANSPORT -> LocalPose(0f, -SCREEN.height / 2 + TRANSPORT.height / 2 + 0.06f, -TRANSPORT_LIFT - (if (curved) sagitta(TRANSPORT.width / 2) else 0f), 0f)
+    }
+
+    /** How far the curved screen has come toward the viewer at [x] metres from its centre. */
+    fun sagitta(x: Float): Float = CURVE_RADIUS - sqrt(CURVE_RADIUS * CURVE_RADIUS - x * x)
+
+    /**
+     * [side] is -1 for left, +1 for right. Flat: the hinge is the screen's edge. Curved: the screen's edge
+     * has come toward the viewer around the arc, so the hinge moves with it and the panel turns by the
+     * arc's angle as well, keeping the same 25° to the screen's edge.
+     */
+    private fun side(side: Float, curved: Boolean): LocalPose {
+        val edgeAngle = if (curved) curveHalfAngle else 0.0
+        val hingeX = if (curved) (CURVE_RADIUS * sin(edgeAngle)).toFloat() else SCREEN.width / 2
+        val hingeZ = if (curved) -(CURVE_RADIUS * (1 - cos(edgeAngle))).toFloat() else 0f
+        val angle = Math.toRadians(SIDE_ANGLE_DEGREES.toDouble()) + edgeAngle
+        val half = SIDE.width / 2
+        // The inner edge sits a gap past the hinge, along the panel; the outer edge swings toward the viewer.
+        val reach = GAP + half
+        val x = side * (hingeX + reach * cos(angle).toFloat())
+        val z = hingeZ - reach * sin(angle).toFloat()
+        // Left panel: outer (left) edge toward the viewer, so its right edge turns away: negative yaw.
+        return LocalPose(x, 0f, z, side * Math.toDegrees(angle).toFloat())
+    }
+
+    /** The two vertical edges of a panel at [pose], as (x, z) pairs, left edge first. For tests. */
+    fun edges(id: PanelId, curved: Boolean = false): Pair<Pair<Float, Float>, Pair<Float, Float>> {
+        val p = pose(id, curved)
+        val half = size(id).width / 2
+        val yaw = Math.toRadians(p.yawDegrees.toDouble())
+        // Positive yaw brings the right edge toward the viewer (-Z).
+        val dx = half * cos(yaw).toFloat()
+        val dz = -half * sin(yaw).toFloat()
+        return (p.x - dx to p.z - dz) to (p.x + dx to p.z + dz)
+    }
+}
+
+/** Which panels show in each state (`03-architecture.md` 6.3). */
+object PanelVisibility {
+    /**
+     * [videoReady] is false until the current video's first frame is drawn. Until then the screen UI (a loading
+     * page) stands in for the video panel, whose surface still holds the previous video's last frame.
+     */
+    fun visible(state: AppState, videoReady: Boolean, transportPeek: Boolean = false): Set<PanelId> {
+        var v = visible(state)
+        // A seek with the menus hidden shows the transport bar alone for a moment, as a seek readout (P5-2).
+        if (state is AppState.Watching && transportPeek) v = v + PanelId.TRANSPORT
+        return if (state is AppState.Watching && !videoReady && PanelId.SCREEN_VIDEO in v) v - PanelId.SCREEN_VIDEO + PanelId.SCREEN_UI else v
+    }
+
+    fun visible(state: AppState): Set<PanelId> = when (state) {
+        // Sign-in is drawn on the screen UI. The top bar's buttons mean nothing until signed in.
+        is AppState.SignedOut -> setOf(PanelId.SCREEN_UI)
+        is AppState.Browsing -> setOf(PanelId.SCREEN_UI, PanelId.LEFT, PanelId.TOP)
+        is AppState.Watching ->
+            if (state.menusVisible) setOf(PanelId.SCREEN_VIDEO, PanelId.LEFT, PanelId.RIGHT, PanelId.TOP, PanelId.TRANSPORT)
+            else setOf(PanelId.SCREEN_VIDEO)
+    }
+}

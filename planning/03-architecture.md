@@ -67,7 +67,7 @@ Rules that keep this honest:
 
 - `:youtube` imports nothing from Android or Spatial SDK. It exposes suspend functions and plain data classes.
 - `:app` never builds an InnerTube request itself. It calls `:youtube` interfaces.
-- `:youtube-cli` has one subcommand per capability (`signin`, `home`, `subs`, `history`, `watchlater`, `channel`, `search`, `watch`, `comments`, `resolve`, `like`, `subscribe`, `save`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
+- `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `watch`, `comments`, `resolve`, `live`, `like`, `subscribe`, `save`, `report-play`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
 - The bench knows which account it is signed in to. You name the test account once, in the bench's local config. The write subcommands (`like`, `subscribe`, `save`, and the history test) compare the signed-in account with that name and refuse on a mismatch. `doctor` is read-only. `doctor --writes` adds the write round-trips, under the same guard.
 
 Inside `:app`:
@@ -116,8 +116,15 @@ Every profile asks YouTube for English (LNG-1). There is no language setting.
 1. The app asks Google's device endpoint for a code, using the YouTube TV app's client credentials as YouTube.js and SmartTube do.
 2. The screen shows the address and the code in large type. No QR code, since a phone cannot scan the inside of a headset. A second button opens the same address in the Quest browser for anyone without a phone to hand.
 3. The app polls until the code is approved, then stores the refresh token encrypted.
-4. Access tokens are refreshed on demand. A failed refresh returns the app to the sign-in screen.
-5. Sign-out revokes the token and deletes the file.
+4. Access tokens are refreshed on demand. A failed refresh returns the app to the sign-in screen, or to another saved account if there is one.
+5. Sign-out revokes the token and deletes the file. Another saved account then takes over; with none, the sign-in screen asks for a code.
+
+**Several accounts (ACC-2, P7-0, added 18 Dec 2026).**
+- The account in use stays in the one encrypted token file that `YouTubeAuth` reads, so sign-in and refresh are unchanged.
+- Every other signed-in account is shelved in its own encrypted file under `accounts/` (`AccountShelf`), under the same Keystore key.
+- **Switching** swaps the files and sends nothing to Google. The app drops the last account's pages and feed cache, then starts again from Home.
+- **Settings:** "Add another account" shelves the account in use and asks for a code. The sign-in screen also lists the saved accounts, to go back to one instead.
+- **Writes:** the write guard checks the account in use, so switching changes nothing about which account writes may go to.
 
 ### 4.4 Where each feature gets its data
 
@@ -148,15 +155,15 @@ Stream URLs are the part YouTube works hardest to protect and the part most like
 | 2 | **NewPipeExtractor** | Maintained by others. A version bump is often the whole fix. Believed to include DASH manifest builders for YouTube, to confirm. | Signed out. Not known to expose projection metadata. |
 | 3 | **TV, signed in**, plus a JavaScript challenge solver | Covers what the first two cannot. | Needs YouTube's player script solved. Two candidate solvers: NewPipeExtractor's built-in one, or yt-dlp's solver scripts run in an embedded JavaScript engine. |
 
-The order is a default. Phase 1 measures all three against real videos and decision D1 fixes the order. Resolver 3 is built only if D1 says the first version needs it.
+The order is a default. Phase 1 measures all three against real videos and decision D1 fixes the order. Resolver 3 is built only if D1 says the first version needs it. **D1, 17 Dec 2026:** it is not built. P1-6 found the signed-in TV client's HD formats are SABR-only and only 360p has a URL. The first version chains resolvers 1 and 2, and age-restricted and made-for-kids videos show "Can't play this video here". The history request (4.6) still uses the TV `player` call, which needs the signature timestamp from the TV player script. **D1 order, 17 Dec 2026:** NewPipe runs first and Android VR second. P2-3 found Android VR URLs refused (HTTP 403) past about a minute of media, and signing in with Premium does not help. 4K60 is the target, and you confirmed 8K is not required. Projection metadata comes only from Android VR, which matters only to the optional Phase 8. Settle it there if Phase 8 is ever started.
 
-A signed-out request can also be refused outright with a "sign in to confirm you're not a bot" answer. That is about the network address, not the video, so it takes out resolvers 1 and 2 together. The chain treats it as that resolver being unavailable, moves on, and leaves it alone for a while. It never retries in a loop. That is risk R23, and it is one more thing D1 weighs when deciding whether resolver 3 is built.
+A signed-out request can also be refused outright with a "sign in to confirm you're not a bot" answer. That is about the network address, not the video, so it takes out resolvers 1 and 2 together. The chain treats it as that resolver being unavailable, moves on, and leaves it alone for a while. It never retries in a loop. One exception, found in P2-2: a fresh install's first request, sent without a visitor ID, is refused, and the refusal hands one out. A refusal of a request sent without a visitor ID does not mark the resolver as blocked, and the visitor ID is kept across launches. That is risk R23, and it is one more thing D1 weighs when deciding whether resolver 3 is built.
 
 If YouTube one day serves only its SABR protocol to every client, none of these works and a SABR client is required. That is risk R2.
 
 ### 4.6 History reporting
 
-Videos played in QuestTube should land in the account's watch history and feed its recommendations, as they would from the official app. On play, the app makes a signed-in TV `player` request for the same video, takes the tracking URLs from it, and calls them at start and at intervals. This runs alongside whichever resolver supplied the streams. It is fire-and-forget: a failure is logged and never interrupts playback.
+Videos played in QuestTube should land in the account's watch history and feed its recommendations, as they would from the official app. On play, the app makes a signed-in TV `player` request for the same video, takes the tracking URLs from it, and calls them at start and at intervals. This runs alongside whichever resolver supplied the streams. It is fire-and-forget: a failure is logged and never interrupts playback. P1-9 confirmed it: the playback URL at start and the watch-time URL every 10 s, sent with the TV token, put the video first in history (`TvHistoryReporter`).
 
 ### 4.7 Being a well-behaved client
 
@@ -260,7 +267,7 @@ Six panel entities, plus one small hidden one if the glow takes option G1 (secti
 | Left | Compose | Browsing; watching with menus | Navigation when browsing. Video details, actions and comments when watching. |
 | Right | Compose | Watching with menus | Suggested videos, autoplay toggle |
 | Top | Compose | Browsing; watching with menus | Clock and battery (STA-1). Back, search, home, account. |
-| Transport | Compose | Watching with menus | Title, seek bar, previous, back 10, play/pause, forward 10, next, settings. Also shows a two-second seek readout when menus are hidden. |
+| Transport | Compose | Watching with menus; alone while paused and for 1.5 s after a seek | Seek bar, elapsed and total time, and a Settings button. No transport buttons: the owner dropped them on 17 Dec 2026 as redundant with the controller. The panel is transparent and 1.24 m tall. The bar is its bottom 0.36 m, and the settings menu (quality, speed, screen) opens in the space above, inside the same panel. |
 
 Screen UI and Screen video occupy the same place and are never visible together.
 
@@ -297,10 +304,11 @@ Lists want the same thumbstick axis for scrolling. How the two share it is decis
 A setting, off by default. When it is on, the Screen UI panel and the Screen video panel use the SDK's cylinder shape in place of a quad. `CylinderShapeOptions` takes a radius, an arc width and a height, and is declared as a shape for both UI panels and media panels.
 
 - The radius starts near the default viewing distance and is tuned in the headset.
-- The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels, and the video panel is built to each video's aspect when the video loads. Page state and playback position are kept across a rebuild.
+- The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels. The video panel is not rebuilt per video: P2-5 found that a non-uniform `Scale` on the video panel entity reshapes the compositor layer, so the quad takes each video's aspect when its size is known (`VideoFit`), and the surface is kept. Page state and playback position are kept across a rebuild.
 - Moving the screen closer or farther leaves the shape alone, so the curve is exact at one distance and close enough at the others.
-- Side panels stay flat and keep their place at the screen's edges.
-- Meta's media guide does not list the cylinder among its video examples, so it is tried on the video panel early, in Phase 3.
+- Side panels stay flat. When curved, they hinge on the curved screen's edges, which have come toward the viewer, and turn by the arc's angle as well as their own 25°.
+- P3-8 found that the cylinder works on the video panel. A cylinder panel's entity is the cylinder's axis, and the arc is one radius in front of it. So when curved, the two screen panels' entities sit one radius toward the viewer (`ScreenLayout.CURVE_ENTITY_Z`), and the arc's centre lands where the flat screen was.
+- P3-8 also found that UI layers default to `zIndex` 0, the same as the video's old value. With the tie, the flat video happened to sort behind the transport bar, but the cylinder sorted in front of it. The video layer now uses `zIndex` -1. It still shows (no hole punch needed), and every UI panel draws in front of it. When curved, the transport bar also comes forward by the curve's depth at its ends, so its pointer hits are not behind the screen.
 
 ## 7. Controls
 
@@ -325,7 +333,7 @@ The stick arrives as four digital direction bits (`ButtonThumbRU`, `RD`, `RL`, `
 
 Grip is `ButtonSqueezeR` and the index trigger is `ButtonTriggerR`. B acts on release, so holding it to leave a video does not flash the menus first. On the first page of the back stack B does nothing.
 
-Whether the SDK scrolls a panel under the pointer by itself when the stick moves is not documented on the pages read. D6's rule needs the app to own that choice, so P3-7 finds out before building the scroll.
+**P3-7 found** that the SDK does scroll a panel under the pointer by itself: in 0.15.0 `PanelInputListener` feeds the thumbstick bits through `PanelScrollState` and injects scroll events, scaled by `Scene.setPanelControllerScrollFactor`. The app sets that factor to 0 and routes the stick itself: lists mark themselves (`Modifier.stickScrollable`), and while the pointer is on one the forward/back axis scrolls it; anywhere else it moves the screen. Trigger-drag scrolling is Compose's own touch drag and is unaffected.
 
 Locomotion stays unregistered so the sticks are never claimed by the SDK.
 
@@ -354,26 +362,32 @@ stateDiagram-v2
 - `Browsing` holds a back stack of pages: Home, Subscriptions, Watch Later, History, Liked, Playlists, a playlist, a channel, search results, settings.
 - `Watching` holds the video, playback position, menu visibility, and whether the picture is flat or immersive.
 - Leaving `Watching` keeps the browsing stack, so Back returns to the page and scroll position you left.
+- Scroll positions are not in the store. Each page's pager, and its Compose grid state (item and offset), are kept by the activity, keyed by page, while signed in, and dropped on sign-out. The stack names pages; the grid state remembers where each one was (P4-6). Two entries for the same page share one position.
 
 ## 9. Floor glow
 
-The decision was a soft glow: a pool of coloured light on the floor that follows the picture.
+The decision was a soft glow, like a television in a dark room: the floor in front of the screen catches the picture's light and a faint, blurred reflection of it. **Changed 18 Dec 2026 (D4, your call after P6-2):** the point light is replaced by a floor shader.
 
-**Mechanism.** A `ProjectionLight` placed at the screen's lower edge and aimed at the floor in front of it. The component takes its colour from the average colour of a panel's content and smooths it over time, which is the whole effect. The light hangs from the screen rig, so the glow follows when the screen is dragged.
+**Mechanism.** The floor is drawn with our own shader, adapted from the hero lighting shader in Meta's Premium Media sample (MIT licence, notice kept in the shader files):
 
-**The catch.** A projection light needs a panel whose texture the scene can read. The main picture is direct-to-surface and has no readable texture. That is the price of 4K quality.
+- The screen is treated as a rectangle of light. Each point of the floor is lit from the nearest point of that rectangle, falling off with distance, so the glow is broad and shaped like the screen, not a spot.
+- The colour comes from the picture blurred down to a few pixels (high mip levels), so the floor's tint varies from left to right with the picture.
+- A faint reflection of the picture, blurred and fading with distance from the screen and toward its edges.
+- Under it all, the floor's own dark base colour.
 
-**Options for the colour source, decision D4:**
+A small system (`GlowFloorSystem`) feeds the shader the screen's position, right and up vectors and size every time the screen moves, the viewer's head position every frame, and the picture's texture once it exists. The shader is compiled at build time by the Spatial Gradle plugin, which uses `glslc` from the Android NDK.
 
-| | Source | For | Against |
-| --- | --- | --- | --- |
-| G1, default | A second, tiny copy of the video: the lowest-resolution stream played by a second ExoPlayer into a small readable panel hidden behind the screen. The light's `sourcePanel` points at it. The copy is decoded in software, so it never competes with the main picture for the hardware decoder. | Main picture stays on the best path at every resolution. A 144p decode costs almost nothing. | Two players to keep in step. The glow tolerates a tenth of a second of drift, so this is forgiving. A second stream of the same video is fetched from YouTube, which no official client does. It is small, and the glow setting's "off" removes it. |
-| G2 | Render the main picture through the readable path, as Meta's sample does for flat video. | One player. Simplest. | Lower performance, and Meta warns of artefacts on 4K panels. |
-| G3, fallback | Average colours from YouTube's storyboard thumbnails. | No second decode. | Updates every few seconds at best. A slow ambient wash, not a live glow. |
+Things that were found the hard way (P6-3, 18 Dec 2026):
 
-When browsing, the light reads the Screen UI panel, so the floor glows faintly with the page. That works only if the light can read a panel that is drawn as a compositor layer. P6-4 checks, and if it cannot, the browsing glow is a fixed dim wash.
+- The screen's position is the rig's pose. A curved panel's own entity sits at the curve's centre, about 3.5 m nearer the viewer.
+- The shader builds its screen-relative space in the floor mesh's own coordinates. Those run opposite to the app's world along Z, so the app flips Z before it sends positions and directions.
+- The viewer's position comes from the app (`Scene.getViewerPose`). The renderer adds only each eye's small offset.
 
-If a point or spot light looks too crude, the upgrade path is the area-light shader from Meta's Premium Media sample, which shapes the pool to the screen's rectangle.
+The floor is 60 m across and fades to black between 6 and 16 m from the viewer, so its edges never show. The light pool and the reflection have separate levels, set with two sliders in the player settings menu so the change shows as you drag. 0 on both leaves the plain dark floor.
+
+**The picture source is G2:** the main picture on the readable path (`ReadableVideoSurfacePanelRegistration` with mips), so the shader can sample it. P6-2 measured no dropped frames up to 2160p60 and you saw no artefacts. G1 cannot run on Horizon OS, which has no software video decoders for YouTube's codecs (`spikes/P6-glow.md`).
+
+While browsing, the glow reads the Screen UI panel if its texture is readable (P6-4); otherwise the floor shows only its base colour.
 
 The floor and glow are hidden in immersive 360 and VR180 playback.
 
@@ -389,7 +403,7 @@ Nice to have, last phase, and the architecture leaves room: `StreamResolver` alr
 
 ## 11. Storage, security, privacy
 
-- The refresh token is stored encrypted on the headset and never logged.
+- The refresh tokens (the account in use and any saved ones) are stored encrypted on the headset and never logged.
 - The PC test bench keeps its token outside the repo, in `.questtube/` under the user's home folder. The same folder holds the name of the test account.
 - Captured API responses contain account data: your feed, your history. They live in `captures/` at the repo root, which is git-ignored. Only hand-trimmed, anonymised fixtures are committed, and a unit test fails if a fixture holds anything shaped like a token or an email address. This matters because the repo has a GitHub remote.
 - To cut off the app's access at any time: Google Account, security, third-party connections, remove the YouTube TV entry.
@@ -404,7 +418,7 @@ Nice to have, last phase, and the architecture leaves room: `StreamResolver` alr
 | App builds | `gradlew :app:assembleDebug`. |
 | App on the headset | Deploy and launch with Meta VR CLI, drive it with debug commands, capture screenshots, read logcat. The CLI works through its MCP server or as plain commands, and `adb` covers the same jobs, so no step depends on one coding tool. The headset can sit on a desk with its proximity sensor overridden from Meta Quest Developer Hub. |
 | YouTube layer on the headset | A `doctor` debug command runs the bench's read-only checks inside the app. The PC and the headset differ in network stack and runtime, so passing on one does not prove the other (risk R25). |
-| Playback | A log line per session: decoder name, video size, frames rendered and dropped. Whether a screenshot includes the direct-to-surface video layer is not documented. P2-1 finds out. If it does not, this log line is the evidence for the picture, and screenshots cover the UI only. |
+| Playback | A log line per session: decoder name, video size, frames rendered and dropped. P2-1 (17 Dec 2026) found that a Meta Cam screenshot does include the direct-to-surface video layer, so screenshots can show the picture. The log line is the evidence for decoder and frame counts. |
 
 What only a person can judge goes on the per-phase headset checklist in the roadmap: sharpness, smoothness, comfort, whether the controls feel right, whether the glow looks good.
 

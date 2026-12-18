@@ -33,6 +33,20 @@ class AuthTest {
     }
 
     @Test
+    fun tokensEncodeAndDecode() {
+        val t = StoredTokens("r", "a", 5L, "@x")
+        assertEquals(t, StoredTokens.decode(t.encode()))
+        assertNull(StoredTokens.decode("not json"))
+    }
+
+    @Test
+    fun signOutWithNothingStoredSendsNothing() {
+        val f = Files.createTempDirectory("qt").resolve("t.json").toFile()
+        // An OAuthClient that would fail if used: no request is made when nothing is stored.
+        assertNull(YouTubeAuth(FileTokenStore(f)).signOut())
+    }
+
+    @Test
     fun tokensNeverAppearInToString() {
         assertFalse(StoredTokens("secretR", "secretA", 1).toString().contains("secret"))
     }

@@ -10,11 +10,20 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
 
-class AuthException(message: String) : Exception(message)
+/**
+ * [tokenRejected] is true when Google refused the refresh token for good (`invalid_grant`: revoked,
+ * expired or signed out elsewhere). The app then returns to the sign-in screen. Any other failure,
+ * such as no network, leaves the account signed in.
+ */
+open class AuthException(message: String, val tokenRejected: Boolean = false) : Exception(message)
+
+/** The device code ran out before anyone approved it. Ask for a new one. */
+class CodeExpiredException : AuthException("the code expired before it was approved")
 
 data class DeviceCode(
     val deviceCode: String,
@@ -48,7 +57,7 @@ class OAuthClient(private val http: OkHttpClient = OkHttpClient()) {
 
     private fun get(url: String): String {
         val req = Request.Builder().url(url)
-            .header("User-Agent", ClientProfiles.TV.userAgent)
+            .header("User-Agent", ClientProfiles.TV_SIGN_IN_PAGE_USER_AGENT)
             .header("Referer", "$BASE/tv")
             .header("Accept-Language", "en-US")
             .build()
@@ -110,8 +119,18 @@ class OAuthClient(private val http: OkHttpClient = OkHttpClient()) {
             put("grant_type", "refresh_token")
         })
         val err = obj["error"]?.jsonPrimitive?.contentOrNull
-        if (err != null || code != 200) throw AuthException("refresh failed: ${err ?: "HTTP $code"}")
+        if (err != null || code != 200) throw AuthException("refresh failed: ${err ?: "HTTP $code"}", tokenRejected = err == "invalid_grant")
         return grant(obj)
+    }
+
+    /**
+     * Revokes the grant behind [token] (access or refresh token), as YouTube.js `revokeCredentials` does
+     * (read 17 Dec 2026): POST `/o/oauth2/revoke?token=...`, no body. Returns the HTTP code; no retry.
+     */
+    fun revoke(token: String): Int {
+        val url = "$BASE/o/oauth2/revoke".toHttpUrl().newBuilder().addQueryParameter("token", token).build()
+        val req = Request.Builder().url(url).post(ByteArray(0).toRequestBody(null)).build()
+        http.newCall(req).execute().use { return it.code }
     }
 
     private fun grant(obj: JsonObject) = TokenGrant(

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="screen_panel" type="id" />
+    <item name="video_panel" type="id" />
+    <item name="left_panel" type="id" />
+    <item name="right_panel" type="id" />
+    <item name="top_panel" type="id" />
+    <item name="transport_panel" type="id" />
 </resources>

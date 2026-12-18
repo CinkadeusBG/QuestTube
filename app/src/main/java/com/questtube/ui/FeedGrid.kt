@@ -1,0 +1,182 @@
+package com.questtube.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.questtube.browse.FeedState
+import com.questtube.input.stickScrollable
+import com.questtube.youtube.feeds.ChannelItem
+import com.questtube.youtube.feeds.FeedItem
+import com.questtube.youtube.feeds.PlaylistItem
+import com.questtube.youtube.feeds.VideoItem
+
+/**
+ * A paged list as a grid (BRW-1, BRW-3): videos, playlists and channels, each with its own tile.
+ * [header] goes above the items, across the full width (a channel's header). Asks for the next page when
+ * the last row comes into view. Named "screen" for the debug `hover` command, so the stick scrolls it (D6).
+ */
+@Composable
+fun FeedGrid(
+    title: String?,
+    feed: FeedState,
+    state: LazyGridState,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onSelect: (FeedItem) -> Unit,
+    header: (@Composable () -> Unit)? = null,
+    /** Shows a Refresh button beside the title. */
+    onRefresh: (() -> Unit)? = null,
+    emptyText: String = "Nothing here yet.",
+) {
+    // Near the end: ask for more. The pager ignores the call while a page is in flight or after the last.
+    LaunchedEffect(state, feed.items.size) {
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { last ->
+                if (feed.items.isNotEmpty() && last >= feed.items.size - COLUMNS) onLoadMore()
+            }
+    }
+    QtTheme {
+        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(COLUMNS),
+                state = state,
+                modifier = Modifier.fillMaxSize().stickScrollable("screen", state),
+                contentPadding = PaddingValues(40.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalArrangement = Arrangement.spacedBy(36.dp),
+            ) {
+                if (title != null || onRefresh != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title ?: "", style = MaterialTheme.typography.headlineLarge, color = Qt.Text, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (onRefresh != null) QtButton("Refresh", enabled = !feed.loading, onClick = onRefresh)
+                    }
+                }
+                if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                items(feed.items, key = { it.id }) { item -> FeedTile(item) { onSelect(item) } }
+                item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+        when {
+            feed.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // The first page failing means the page is empty; a later one means only "more" is missing.
+                Text(if (feed.items.isEmpty()) "Couldn't load this page." else "Couldn't load more.",
+                    style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
+                Text("Check the headset's connection, then try again.", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
+                Spacer(Modifier.height(16.dp))
+                QtButton("Try again", onClick = onRetry)
+            }
+            feed.loading -> Text("Loading…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+            feed.endReached && feed.items.isEmpty() -> Text(emptyText, style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+            else -> Spacer(Modifier.height(1.dp))
+        }
+    }
+}
+
+/** A tile that lightens under the pointer. */
+@Composable
+fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Column(
+        modifier
+            .clip(Qt.Corner)
+            .background(if (hovered) Qt.Raised else Qt.Background)
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(10.dp),
+    ) { content() }
+}
+
+@Composable
+fun FeedTile(item: FeedItem, onClick: () -> Unit) {
+    HoverTile(onClick) {
+        when (item) {
+            is VideoItem -> {
+                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive)
+                Lines(item.title, item.channel, listOfNotNull(item.views, item.published).joinToString(" · "))
+            }
+            is PlaylistItem -> {
+                Thumbnail(item.thumbnailUrl, item.videoCount ?: "Playlist", live = false)
+                Lines(item.title, item.subtitle, null)
+            }
+            is ChannelItem -> {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+                    AsyncImage(item.thumbnailUrl, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(0.8f).aspectRatio(1f).clip(CircleShape).background(Qt.Panel))
+                }
+                Lines(item.title, item.subtitle, null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Thumbnail(url: String?, badge: String?, live: Boolean) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Qt.Panel)) {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (badge != null) {
+            Text(
+                badge,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = Qt.Text,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                    .background(if (live) Qt.Accent else Qt.Background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Lines(title: String, second: String?, third: String?) {
+    Spacer(Modifier.height(12.dp))
+    Text(title, style = MaterialTheme.typography.titleMedium, color = Qt.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    second?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    if (!third.isNullOrEmpty()) Text(third, style = MaterialTheme.typography.bodyMedium, color = Qt.Faint, maxLines = 1)
+}
+
+private const val COLUMNS = 4

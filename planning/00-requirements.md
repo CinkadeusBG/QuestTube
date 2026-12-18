@@ -28,6 +28,7 @@ The one-line version: a native Quest 3 app that behaves the way the original You
 | PLY-8 | Selecting the channel name takes the main screen to that channel. |
 | PLY-9 | 4K and higher playback. Every video plays at the highest resolution available unless a lower one is picked. |
 | ACC-1 | A way to sign in to YouTube. The account has Premium. A smart-TV style code is acceptable. |
+| ACC-2 | More than one account can be signed in at once. Settings has a button for each, and switching takes one click and no new sign-in. *Added 18 Dec 2026 at your request.* |
 | STA-1 | Battery level and time are shown whenever the menus are visible. |
 | INP-1 | Everything can be done with the right controller alone. |
 | LNG-1 | English only. |

@@ -2,17 +2,18 @@ package com.questtube
 
 import android.util.Log
 import androidx.compose.ui.platform.ComposeView
-import com.meta.spatial.castinputforward.CastInputForwardFeature
 import com.meta.spatial.compose.ComposeFeature
 import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.Vector3
-import com.meta.spatial.datamodelinspector.DataModelInspectorFeature
-import com.meta.spatial.debugtools.HotReloadFeature
 import com.meta.spatial.runtime.ReferenceSpace
 import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.DpPerMeterDisplayOptions
+import com.meta.spatial.toolkit.MediaPanelRenderOptions
+import com.meta.spatial.toolkit.MediaPanelSettings
+import com.meta.spatial.toolkit.PixelDisplayOptions
+import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.PanelRegistration
 import com.meta.spatial.toolkit.PanelStyleOptions
 import com.meta.spatial.toolkit.QuadShapeOptions
@@ -20,8 +21,87 @@ import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.createPanelEntity
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
-import com.questtube.scene.spawnFloor
+import com.questtube.input.BButton
+import com.questtube.input.ControllerInputSystem
+import com.questtube.input.ListFocus
+import com.questtube.ui.PlaceholderList
+import com.questtube.ui.FeedGrid
+import com.questtube.ui.SearchPage
+import com.questtube.ui.ChannelHeader
+import com.questtube.youtube.feeds.ChannelItem
+import com.questtube.youtube.feeds.ChannelPage
+import com.questtube.youtube.feeds.FeedItem
+import com.questtube.youtube.feeds.FeedPage
+import com.questtube.youtube.feeds.PlaylistItem
+import com.questtube.browse.FeedPager
+import com.questtube.youtube.feeds.Feed
+import com.questtube.youtube.feeds.TvYouTubeFeeds
+import com.questtube.youtube.feeds.VideoItem
+import com.questtube.input.DebugCommands
+import com.questtube.input.PlayerIntent
+import com.questtube.playback.CodecProbe
+import com.questtube.playback.PlaybackController
+import com.questtube.playback.Recovery
+import com.questtube.playback.WatchSpans
+import com.questtube.playback.Failures
+import com.questtube.playback.PlaybackTestRunner
+import com.questtube.playback.TestVideos
+import com.questtube.playback.YouTubePlayback
+import com.questtube.youtube.innertube.FileVisitorStore
+import com.questtube.youtube.streams.NewPipeResolver
+import com.questtube.youtube.streams.ResolverChain
+import com.questtube.youtube.innertube.InnerTube
+import com.questtube.youtube.streams.AndroidVrResolver
+import com.questtube.youtube.streams.StreamException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.questtube.scene.GlowFloor
+import com.questtube.scene.GlowFloorSystem
+import com.questtube.scene.GlowSource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.questtube.screen.PanelId
+import com.meta.spatial.toolkit.CylinderShapeOptions
+import com.questtube.screen.ScreenLayout
+import com.questtube.screen.ScreenLayoutSystem
+import com.questtube.screen.ScreenMotionSystem
+import com.questtube.ui.SettingsScreen
+import com.questtube.ui.DiagnosticsScreen
 import com.questtube.screen.ScreenPlacement
+import com.questtube.screen.ScreenRig
+import com.questtube.auth.AccountSession
+import com.questtube.auth.KeystoreTokenStore
+import com.questtube.state.AppState
+import com.questtube.ui.SignInScreen
+import com.questtube.ui.LeftNav
+import com.questtube.ui.TopBar
+import com.questtube.ui.TransportBar
+import com.questtube.ui.PlayerSettings
+import com.questtube.ui.QualityOption
+import com.questtube.ui.VideoDetailsPanel
+import com.questtube.ui.DetailsActions
+import com.questtube.state.Engagement
+import com.questtube.youtube.watch.Rating
+import com.questtube.ui.UpNextPanel
+import com.questtube.ui.QueueView
+import com.questtube.state.PlayQueue
+import com.questtube.state.UpNext
+import com.questtube.ui.WatchInfo
+import com.questtube.browse.CommentPager
+import com.questtube.ui.TransportSnapshot
+import com.questtube.ui.TransportTime
+import android.os.SystemClock
+import com.questtube.youtube.auth.YouTubeAuth
+import com.questtube.state.AppStore
+import com.questtube.state.Intent
+import com.questtube.state.Page
+import com.questtube.ui.PanelPlaceholder
+import com.questtube.screen.VideoFit
 import com.questtube.ui.PlaceholderScreen
 
 /**
@@ -30,19 +110,311 @@ import com.questtube.ui.PlaceholderScreen
  */
 class QuestTubeActivity : AppSystemActivity() {
     private var sceneConfigured = false
+    private val playback by lazy { PlaybackController(this) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // The visitor ID outlives the process: a fresh install's first request is refused without one (P2-2).
+    // Tokens encrypted under a Keystore key (P3-3). Signed-in profiles (TV) get a fresh access token.
+    private val activeTokens by lazy { KeystoreTokenStore(java.io.File(filesDir, "tokens.bin")) }
+    private val auth by lazy { YouTubeAuth(activeTokens) }
+    /** The other signed-in accounts (P7-0), one encrypted file each. */
+    private val shelf by lazy { com.questtube.auth.AccountShelf(java.io.File(filesDir, "accounts"), activeTokens) { KeystoreTokenStore(it) } }
+    /** The saved accounts not in use, as Settings and the sign-in screen list them. */
+    private val savedAccounts = androidx.compose.runtime.mutableStateOf<List<com.questtube.auth.AccountShelf.Saved>>(emptyList())
+    /** Counts account changes; the screen's pages are rebuilt on each (P7-0). */
+    private val accountEpoch = androidx.compose.runtime.mutableIntStateOf(0)
+    /** The handle of the account in use, as Settings shows it. */
+    private val activeHandle = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private val innerTube by lazy {
+        InnerTube(accessToken = { auth.accessToken() }, visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json")))
+    }
+    private val account by lazy { AccountSession(auth, innerTube, store, scope, shelf, ::refreshAccounts, ::forgetAccountData) }
+
+    /** The account in use changes: drop its pages and feed cache, and rebuild the screen's pages (P7-0). */
+    private fun forgetAccountData() {
+        pagers.clear()
+        grids.clear()
+        channelPages.clear()
+        feeds.invalidate()
+        accountEpoch.value++
+    }
+
+    /** Reads the saved accounts and the one in use again, for the screens that list them. */
+    private fun refreshAccounts() {
+        scope.launch {
+            val (saved, handle) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { account.savedAccounts() to auth.storedHandle() }
+            savedAccounts.value = saved
+            activeHandle.value = handle
+        }
+    }
+    // D1, 17 Dec 2026: NewPipe first. Android VR URLs are refused past about a minute of media (P2-3).
+    private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
+    private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
+    private val feeds by lazy { TvYouTubeFeeds(innerTube) }
+    private val watchApi by lazy { com.questtube.youtube.watch.TvYouTubeWatch(innerTube) }
+    private val actionsApi by lazy { com.questtube.youtube.actions.TvYouTubeActions(innerTube, writeGuard) }
+    /** Debug: the next write is refused before anything is sent, to show the rollback (P5-6). */
+    @Volatile private var failNextWrite = false
+
+    /**
+     * Until your own account signs in at the end of Phase 7, writes go only to the test account named in the
+     * bench config (`BuildConfig.WRITE_ACCOUNT`, read at build time from outside the repo), as on the bench.
+     * Anything else is refused before a request is sent.
+     */
+    private val writeGuard = com.questtube.youtube.actions.WriteGuard {
+        if (BuildConfig.DEBUG && failNextWrite) {
+            failNextWrite = false
+            throw com.questtube.youtube.actions.WriteRefusedException("debug: simulated failure")
+        }
+        val allowed = BuildConfig.WRITE_ACCOUNT.removePrefix("@")
+        val handle = auth.storedHandle()?.removePrefix("@")
+        if (allowed.isEmpty() || handle == null || !handle.equals(allowed, ignoreCase = true)) {
+            throw com.questtube.youtube.actions.WriteRefusedException("writes go only to the test account until Phase 7")
+        }
+    }
+
+    /** History reporting (P5-8), through the same write guard as the other writes. */
+    private val historyReporter by lazy {
+        com.questtube.youtube.history.TvHistoryReporter(innerTube, com.questtube.youtube.history.TvPlayerScript(innerTube), writeGuard)
+    }
+    private var historyJob: kotlinx.coroutines.Job? = null
+    /** The playback being reported: its reports, and where and when the last span ended. */
+    private class HistoryTrack(val videoId: String, val report: com.questtube.youtube.history.PlaybackReport, var fromMs: Long, var atMs: Long, var spans: Int = 0)
+    private var historyTrack: HistoryTrack? = null
+    private var historyStatus = "-"
+
+    /** Your rating, subscription and Watch later state for the video playing, shown at once on a press. */
+    private val engagement = androidx.compose.runtime.mutableStateOf(Engagement())
+    private val engagementNotice = androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** The watched video's details and comments (P5-3), and the left panel's own state for it. */
+    private val watchInfo = androidx.compose.runtime.mutableStateOf<WatchInfo?>(null)
+    private val detailsList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
+    private val descriptionExpanded = androidx.compose.runtime.mutableStateOf(false)
+    /** The playlist being played through, if the video came from one (P5-4). */
+    private val playQueue = androidx.compose.runtime.mutableStateOf<PlayQueue?>(null)
+    private val upNextList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
+    /** What is playing: the lookup's streams and the formats chosen from them (P5-5 quality menu). */
+    private val started = androidx.compose.runtime.mutableStateOf<YouTubePlayback.Started?>(null)
+    private val transportMenu = androidx.compose.runtime.mutableStateOf(false)
+    private val speedSetting = androidx.compose.runtime.mutableStateOf(1f)
+    private var watchJob: kotlinx.coroutines.Job? = null
+    /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
+    private val pagers = HashMap<String, FeedPager>()
+    /** Each page's grid position, kept with its pager. */
+    private val grids = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
+
+    /** Channel headers, by channel id, filled in by the channel page's first request. */
+    private val channelPages = androidx.compose.runtime.mutableStateMapOf<String, ChannelPage>()
+
+    /** What a page shows on the grid: its key (for its pager and grid position), its title, and its pager. */
+    private class PageSource(val key: String, val title: String?, val pager: FeedPager, val emptyText: String = "Nothing here yet.")
+
+    /** Debug `fail-next`: the next page request fails, to show the error state. */
+    @Volatile private var failNext = false
+
+    private fun pager(key: String, keep: (FeedItem) -> Boolean, load: suspend (String?) -> FeedPage): FeedPager =
+        pagers.getOrPut(key) {
+            FeedPager(scope, key, { c ->
+                if (BuildConfig.DEBUG && failNext) { failNext = false; throw java.io.IOException("debug: simulated failure") }
+                load(c)
+            }, keep, log = { Log.i(QuestLog.tag("Browse"), it) }, onError = ::onBrowseError)
+        }
+
+    /** A refused sign-in while browsing goes back to the sign-in screen; anything else stays on the page. */
+    private fun onBrowseError(e: Exception) {
+        if (e is com.questtube.youtube.auth.AuthException && e.tokenRejected) {
+            Log.w(QuestLog.tag("Browse"), "sign-in refused while browsing, back to sign-in")
+            runOnUiThread { store.dispatch(Intent.TokenRejected) }
+        }
+    }
+
+    private fun library(feed: Feed, title: String, empty: String, keep: (FeedItem) -> Boolean = { it is VideoItem }) =
+        PageSource(feed.name.lowercase(), title, pager(feed.name.lowercase(), keep) { c -> feeds.feed(feed, c) }, empty)
+
+    /** Refresh: past the feed cache, from the top. */
+    private fun refresh(src: PageSource) {
+        feeds.invalidate()
+        src.pager.refresh()
+        scope.launch { gridFor(src.key).scrollToItem(0) }
+    }
+
+    /** The grid page for [page], or null for pages that are not grids (settings, search until P4-4). */
+    private fun sourceFor(page: Page): PageSource? = when (page) {
+        Page.Home -> library(Feed.HOME, "Home", "Your home feed is empty.")
+        Page.Subscriptions -> library(Feed.SUBSCRIPTIONS, "Subscriptions", "No new videos from your subscriptions.")
+        Page.WatchLater -> library(Feed.WATCH_LATER, "Watch later", "Nothing saved to Watch later.")
+        Page.History -> library(Feed.HISTORY, "History", "Your history is empty.")
+        Page.Liked -> library(Feed.LIKED, "Liked videos", "No liked videos yet.")
+        Page.Playlists -> library(Feed.PLAYLISTS, "Playlists", "No playlists yet.") { it is PlaylistItem }
+        is Page.Playlist -> "playlist:${page.id}".let { key ->
+            // The playlist's own name comes with its first page.
+            PageSource(key, null, pager(key, { it is VideoItem }) { c -> feeds.playlist(page.id, c) }, "This playlist is empty.")
+        }
+        is Page.Channel -> "channel:${page.id}".let { key ->
+            PageSource(key, null, pager(key, { it is VideoItem }) { c ->
+                if (c != null) feeds.channelShelf(c)
+                else feeds.channel(page.id).let { ch ->
+                    // The header is kept for the page; its uploads are the grid, continuing through the shelf.
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { channelPages[page.id] = ch }
+                    FeedPage(ch.uploads?.items.orEmpty(), ch.uploads?.continuation)
+                }
+            })
+        }
+        is Page.Search -> page.query.takeIf { it.isNotBlank() }?.let { q ->
+            "search:$q".let { key -> PageSource(key, null, pager(key, { true }) { c -> feeds.search(q, c) }, "No results for \u201c$q\u201d.") }
+        }
+        else -> null
+    }
+
+    /** The search bar's text, hoisted so the debug `type` command can type into it. */
+    private val searchText = androidx.compose.runtime.mutableStateOf("")
+
+    /** A grid page: its pager started once, its own grid position, and a channel's header when it has one. */
+    @androidx.compose.runtime.Composable
+    private fun GridPage(page: Page, src: PageSource) {
+        // Everything inside the key, collector included. collectAsState keeps its last value for a frame when
+        // its flow changes, so collected outside it, going back showed the old page's items in this page's grid
+        // for one frame: the grid's position was clamped and a page loaded that nobody asked for (P4-6).
+        androidx.compose.runtime.key(src.key) {
+            val pager = src.pager
+            val feed by pager.state.collectAsState()
+            LaunchedEffect(pager) { pager.start() }
+            val channel = (page as? Page.Channel)?.let { channelPages[it.id] }
+            FeedGrid(
+                title = when (page) { is Page.Channel, is Page.Search -> null; else -> src.title ?: feed.title ?: "Playlist" },
+                feed = feed,
+                state = gridFor(src.key),
+                onLoadMore = pager::loadMore,
+                onRetry = pager::retry,
+                onSelect = ::select,
+                header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
+                onRefresh = if (page is Page.Search) null else ({ refresh(src) }),
+                emptyText = src.emptyText,
+            )
+        }
+    }
+
+    private fun select(item: FeedItem) {
+        if (item is VideoItem) {
+            // Playlists, Watch later and Liked play on in order; any other page starts no queue.
+            val page = (store.state.value as? AppState.Browsing)?.page
+            val queued = page is Page.Playlist || page == Page.WatchLater || page == Page.Liked
+            playQueue.value = if (queued) page?.let(::sourceFor)?.let { PlayQueue(it.key, it.pager.state.value.title ?: it.title, item.id) } else null
+        }
+        selectItem(item)
+    }
+
+    private fun selectItem(item: FeedItem) = store.dispatch(
+        when (item) {
+            is VideoItem -> Intent.SelectVideo(item.id)
+            is PlaylistItem -> Intent.Navigate(Page.Playlist(item.id))
+            is ChannelItem -> Intent.SelectChannel(item.id)
+        },
+    )
+
+    private fun gridFor(key: String) = grids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
+    private var testJob: kotlinx.coroutines.Job? = null
+    private val store = AppStore()
+    private var rig: ScreenRig? = null
+    private var motion: ScreenMotionSystem? = null
+    private var floor: GlowFloor? = null
+    private var displayRate: com.questtube.display.DisplayRateSystem? = null
+    private var controllerInput: ControllerInputSystem? = null
+    private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
+    /** Autoplay the next video (P4-7; used by the Up next panel in Phase 5). On by default, as on YouTube. */
+    private val autoplaySetting = androidx.compose.runtime.mutableStateOf(true)
+    /** The floor's glow and reflection as Settings shows them, 0..1 of their ranges (P6-3). Saved. */
+    private val floorGlowSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.LIGHT / FLOOR_LIGHT_MAX)
+    private val floorReflectionSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.REFLECTION / FLOOR_REFLECTION_MAX)
+    private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
+    /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
+    private val screenList = androidx.compose.foundation.lazy.LazyListState()
+    /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
+    @Volatile private var directPlayback = false
+    /** Until this time (elapsed realtime), a seek made with the menus hidden shows the transport bar (P5-2). */
+    @Volatile private var transportPeekUntil = 0L
+    /** The trigger showed the bar with the menus hidden, and it stays until the trigger hides it (your request). */
+    @Volatile private var transportPinned = false
+    /** The pointer is on the transport bar or its open menu, so a trigger press there is a click, not a toggle. */
+    @Volatile private var pointerOnTransport = false
+    /** The video already resolved a second time after a 403 (R29). Reset when another video starts. */
+    private var reResolved: String? = null
+
+    /**
+     * R29: a resume waiting out YouTube's first-minute refusal. It starts at [atMs] (elapsed realtime) from
+     * [targetMs]; stick seeks and the seek bar move the target while it waits (P7-5, your report of 18 Dec 2026).
+     */
+    private class Resuming(val atMs: Long, val durationMs: Long, startMs: Long) {
+        val targetMs = androidx.compose.runtime.mutableLongStateOf(startMs)
+    }
+    private val resuming = androidx.compose.runtime.mutableStateOf<Resuming?>(null)
+    /** Shown on the screen in place of the video when it stopped and won't go on by itself. */
+    private val playbackProblem = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var stoppedAtMs = 0L
+    /** What Try again does on the problem page, and whether it offers Play next (P5-9). */
+    private var problemRetry: () -> Unit = {}
+    private var problemOffersNext = false
+    private var networkAttempts = 0
+    private var networkJob: kotlinx.coroutines.Job? = null
+    private var videoStartedAt = 0L
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
-        if (BuildConfig.DEBUG) {
-            features.add(CastInputForwardFeature(this))
-            features.add(HotReloadFeature(this))
-            features.add(DataModelInspectorFeature(spatial, componentManager))
-        }
+        features.addAll(DebugFeatures.create(this, spatial))
         return features
     }
 
     override fun registerPanels(): List<PanelRegistration> {
-        return listOf(screenRegistration())
+        return listOf(
+            screenRegistration(),
+            videoRegistration(),
+            leftRegistration(),
+            rightRegistration(),
+            topRegistration(),
+            transportRegistration(),
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Log.i(QuestLog.tag("Lifecycle"), "activity resumed")
+        if (BuildConfig.DEBUG) DebugCommands.handler = ::debugCommand
+    }
+
+    override fun onPause() {
+        Log.i(QuestLog.tag("Lifecycle"), "activity paused")
+        DebugCommands.handler = null
+        super.onPause()
+    }
+
+    // P7-4: taking the headset off pauses a playing video; putting it back on resumes it, but only
+    // when the pause was ours. A video you paused yourself stays paused.
+    private var pausedForHeadset = false
+
+    override fun onHMDUnmounted() {
+        super.onHMDUnmounted()
+        val playing = store.state.value is AppState.Watching && playback.playWhenReady
+        if (playing) { playback.pause(); pausedForHeadset = true }
+        Log.i(QuestLog.tag("Lifecycle"), "headset off: ${if (playing) "paused at ${playback.positionMs} ms" else "nothing playing"}")
+    }
+
+    override fun onHMDMounted() {
+        super.onHMDMounted()
+        val resume = pausedForHeadset && store.state.value is AppState.Watching
+        pausedForHeadset = false
+        if (resume) playback.resume()
+        Log.i(QuestLog.tag("Lifecycle"), "headset on: ${if (resume) "resumed at ${playback.positionMs} ms" else "nothing to resume"}")
+    }
+
+    override fun onSessionStateChanged(state: com.meta.spatial.runtime.SessionState) {
+        super.onSessionStateChanged(state)
+        Log.i(QuestLog.tag("Lifecycle"), "session $state")
+    }
+
+    override fun onDestroy() {
+        account.stop()
+        scope.cancel()
+        playback.release()
+        super.onDestroy()
     }
 
     override fun onSceneReady() {
@@ -52,6 +424,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
         scene.setReferenceSpace(ReferenceSpace.LOCAL_FLOOR)
         scene.enablePassthrough(false)
+        // The floor draws its own colour (GlowFloor); this light is for anything else lit in the scene.
         scene.setLightingEnvironment(
             ambientColor = Vector3(0.03f, 0.03f, 0.035f),
             sunColor = Vector3(2.0f, 2.0f, 2.1f),
@@ -64,31 +437,1179 @@ class QuestTubeActivity : AppSystemActivity() {
             systemManager.unregisterSystem<LocomotionSystem>()
         }
 
-        spawnFloor()
-        Entity.createPanelEntity(
-            R.id.screen_panel,
-            ScreenPlacement.facingUser(),
+        val screenPrefs = getSharedPreferences("screen", MODE_PRIVATE)
+
+        CodecProbe.logDecoders()
+        val glowFloor = GlowFloor(this).also { floor = it }
+        // The screen rig: six panels hanging from one parent, shown by state (P3-2).
+        ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
+        curvedSetting.value = ScreenRig.startCurved
+        autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
+        getSharedPreferences("settings", MODE_PRIVATE).let { p ->
+            setFloorGlow(p.getFloat("floor_glow", floorGlowSetting.value))
+            setFloorReflection(p.getFloat("floor_reflection", floorReflectionSetting.value))
+        }
+        val screen = ScreenRig.create().also { rig = it }
+        val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
+        // Section 9: the floor glows while the picture is up.
+        systemManager.registerSystem(
+            GlowFloorSystem(
+                glowFloor,
+                video = screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_VIDEO),
+                page = screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_UI),
+                screen = screen.rig,
+                viewer = { scene.getViewerPose() },
+            ) {
+                // The picture while it plays; otherwise the page on the screen (P6-4).
+                if (store.state.value is AppState.Watching && playback.firstFrameShown && playbackProblem.value == null) GlowSource.VIDEO
+                else GlowSource.PAGE
+            },
         )
+        systemManager.registerSystem(motionSystem)
+        // P7-1: the display runs at a whole multiple of the playing video's frame rate.
+        systemManager.registerSystem(
+            com.questtube.display.DisplayRateSystem(
+                scene,
+                watching = { store.state.value is AppState.Watching },
+                frameRate = { if (playback.firstFrameShown) playback.frameRate else null },
+            ).also { displayRate = it },
+        )
+        systemManager.registerSystem(
+            ControllerInputSystem(
+                ::dispatch,
+                onDepth = { motionSystem.depth = it },
+                onB = { e -> store.dispatch(if (e == BButton.Event.HOLD) Intent.HoldB else Intent.PressB) },
+                onGrip = { held, pose ->
+                    val f = pose.forward()
+                    motionSystem.grabInput(held, pose.t.x, pose.t.y, pose.t.z, f.x, f.y, f.z)
+                },
+                onTrigger = ::onTrigger,
+            ).also { controllerInput = it },
+        )
+        // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
+        scene.setPanelControllerScrollFactor(0f)
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }))
+        store.onTransition = ::onTransition
+        account.start()
+        playback.onError = ::onPlaybackError
+        playback.onEnded = ::onVideoEnded
+        playback.onVideoSize = { size ->
+            val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
+            screen.fitVideo(fit)
+            Log.i(QuestLog.tag("Screen"), "video ${size.width}x${size.height}: quad scale ${"%.3f".format(fit.x)} x ${"%.3f".format(fit.y)}")
+        }
 
         Log.i(QuestLog.tag("Scene"), "Dark room ready")
+    }
+
+    /**
+     * Direct-to-surface video. Its pixel size follows the video, so the display option is only a
+     * placeholder. It is a compositor layer at [VIDEO_Z_INDEX]; UI panels go above it.
+     */
+    /**
+     * The picture on the readable path (D4, 03-architecture.md section 9), so the floor shader can sample
+     * it. 4K panel pixels so 2160p is not scaled down; mips so the shader can read it blurred.
+     */
+    private fun videoRegistration(): PanelRegistration =
+        com.meta.spatial.toolkit.ReadableVideoSurfacePanelRegistration(
+            R.id.video_panel,
+            surfaceConsumer = { _, surface -> playback.setSurface(surface) },
+            settingsCreator = {
+                com.meta.spatial.toolkit.ReadableMediaPanelSettings(
+                    shape = mediaScreenShape(),
+                    display = PixelDisplayOptions(width = 3840, height = 2160),
+                    rendering = com.meta.spatial.toolkit.ReadableMediaPanelRenderOptions(mips = GLOW_MIPS, zIndex = VIDEO_Z_INDEX),
+                )
+            },
+        )
+
+    /** Side effects of a state change: start and stop playback. Logged under QuestTube/State. */
+    private fun onTransition(from: AppState, intent: Intent, to: AppState) {
+        Log.i(QuestLog.tag("State"), "${describe(from)} --${intent}--> ${describe(to)}")
+        if (to is AppState.SignedOut && from !is AppState.SignedOut) {
+            // Sign-out revokes; a refused token was already deleted; adding an account keeps this one (P7-0).
+            account.afterSignOut(intent)
+        }
+        // Another account is next: drop what this one saw.
+        if (to is AppState.SignedOut && from !is AppState.SignedOut) forgetAccountData()
+        if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
+        transportPinned = false
+        val wasVideo = (from as? AppState.Watching)?.videoId
+        val nowVideo = (to as? AppState.Watching)?.videoId
+        if (nowVideo != null && nowVideo != wasVideo) {
+            directPlayback = false
+            reResolved = null
+            resuming.value = null
+            playbackProblem.value = null
+            networkAttempts = 0
+            networkJob?.cancel()
+            videoStartedAt = SystemClock.elapsedRealtime()
+            flushHistory()
+            startVideo(nowVideo, 0, "$nowVideo watch")
+            loadWatchInfo(nowVideo)
+            trackHistory(nowVideo)
+        } else if (nowVideo == null && wasVideo != null) {
+            testJob?.cancel()
+            resuming.value = null
+            playbackProblem.value = null
+            playback.stop()
+            watchJob?.cancel()
+            watchInfo.value = null
+            playQueue.value = null
+            started.value = null
+            flushHistory()
+        }
+    }
+
+    /**
+     * P5-8: once the first frame shows, report the playback (one `player` call and one ping), then every
+     * [WatchSpans.TICK_MS] report the span just watched. Seeks and pauses report nothing. Any failure stops
+     * reporting for this video; nothing is retried.
+     */
+    private fun trackHistory(videoId: String) {
+        historyJob?.cancel()
+        historyTrack = null
+        historyStatus = "waiting for the first frame"
+        val tag = QuestLog.tag("History")
+        historyJob = scope.launch {
+            while (!playback.firstFrameShown) kotlinx.coroutines.delay(500)
+            val report = try {
+                historyReporter.start(videoId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                historyStatus = "not reported: ${e.javaClass.simpleName}"
+                Log.w(tag, "$videoId: $historyStatus (${e.message})")
+                return@launch
+            }
+            if (report == null) {
+                historyStatus = "not reported: no tracking URLs"
+                Log.w(tag, "$videoId: $historyStatus")
+                return@launch
+            }
+            val track = HistoryTrack(videoId, report, playback.positionMs, SystemClock.elapsedRealtime()).also { historyTrack = it }
+            historyStatus = "playback reported"
+            Log.i(tag, "$videoId: playback reported at ${track.fromMs / 1000} s")
+            while (true) {
+                kotlinx.coroutines.delay(WatchSpans.TICK_MS)
+                if (!reportSpan(track)) return@launch
+            }
+        }
+    }
+
+    /** Reports the span since the last one, if playing explains it. False when reporting failed. */
+    private suspend fun reportSpan(track: HistoryTrack): Boolean {
+        val to = playback.positionMs
+        val now = SystemClock.elapsedRealtime()
+        val span = if (playback.paused) null else WatchSpans.span(track.fromMs, to, now - track.atMs, playback.speed)
+        track.fromMs = to
+        track.atMs = now
+        if (span == null) return true
+        return try {
+            track.report.watched(span.fromSeconds, span.toSeconds)
+            track.spans++
+            historyStatus = "${track.spans} spans reported, last to ${span.toSeconds.toInt()} s"
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            historyStatus = "stopped: ${e.javaClass.simpleName}"
+            Log.w(QuestLog.tag("History"), "${track.videoId}: $historyStatus")
+            false
+        }
+    }
+
+    /** Leaving a video: stop ticking and report the last few seconds watched, once. */
+    private fun flushHistory() {
+        historyJob?.cancel()
+        historyJob = null
+        val track = historyTrack ?: return
+        historyTrack = null
+        scope.launch { reportSpan(track); Log.i(QuestLog.tag("History"), "${track.videoId}: done, ${track.spans} spans") }
+    }
+
+    /**
+     * A press on Like, Dislike, Subscribe or Save (P5-6): shown at once, then one write. On failure that field
+     * goes back to what it was and the panel says so. Nothing is retried.
+     */
+    private fun press(w: Engagement.Write?) {
+        w ?: return
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        val channelId = watchInfo.value?.takeIf { it.videoId == videoId }?.page?.details?.channelId
+        if (w is Engagement.Write.Subscribe && channelId == null) return
+        val before = engagement.value
+        engagement.value = before.applying(w)
+        engagementNotice.value = null
+        val tag = QuestLog.tag("Actions")
+        scope.launch {
+            val still = { (store.state.value as? AppState.Watching)?.videoId == videoId }
+            try {
+                when (w) {
+                    is Engagement.Write.Rate -> when (w.rating) {
+                        Rating.LIKE -> actionsApi.like(videoId)
+                        Rating.DISLIKE -> actionsApi.dislike(videoId)
+                        Rating.INDIFFERENT -> actionsApi.removeLike(videoId)
+                    }
+                    is Engagement.Write.Subscribe -> if (w.on) actionsApi.subscribe(channelId!!) else actionsApi.unsubscribe(channelId!!)
+                    is Engagement.Write.Save -> if (w.on) actionsApi.saveToWatchLater(videoId)
+                        else check(actionsApi.removeFromWatchLater(videoId)) { "not on the first page of Watch later" }
+                }
+                Log.i(tag, "$w done")
+                if (still()) engagement.value = engagement.value.done(w)
+                // The library pages it changes load fresh next time (not the playlist being played through).
+                feeds.invalidate()
+                val stale = when (w) {
+                    is Engagement.Write.Rate -> "liked"
+                    is Engagement.Write.Subscribe -> "subscriptions"
+                    is Engagement.Write.Save -> WATCH_LATER_KEY
+                }
+                if (playQueue.value?.sourceKey != stale) { pagers.remove(stale); grids.remove(stale) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "$w failed, rolled back: ${e.javaClass.simpleName}: ${e.message}")
+                if (still()) {
+                    engagement.value = engagement.value.rolledBack(w, before)
+                    engagementNotice.value = when (w) {
+                        is Engagement.Write.Rate -> "Couldn't change your rating."
+                        is Engagement.Write.Subscribe -> "Couldn't change your subscription."
+                        is Engagement.Write.Save -> "Couldn't change Watch later."
+                    } + " Nothing changed."
+                }
+                onBrowseError(e)
+            }
+        }
+    }
+
+    /** The quality menu's entries: every height the selector can play here, highest first, as "2160p60". */
+    private fun qualityOptions(s: YouTubePlayback.Started?): List<QualityOption> {
+        val streams = s?.streams?.takeIf { !it.isLive } ?: return emptyList()
+        return com.questtube.youtube.streams.FormatSelector.qualities(streams, CodecProbe::accepts).map { h ->
+            val fps = com.questtube.youtube.streams.FormatSelector.select(streams, h, CodecProbe::accepts)?.video?.fps ?: 30
+            QualityOption(h, "${h}p" + if (fps > 30) "$fps" else "")
+        }
+    }
+
+    /** Quality change (P5-5): same streams, a new cap, from where it was. No new lookup. */
+    private fun setQuality(height: Int) {
+        val s = started.value ?: return
+        val w = store.state.value as? AppState.Watching ?: return
+        val at = playback.positionMs
+        Log.i(QuestLog.tag("Playback"), "quality ${height}p at ${at / 1000} s")
+        started.value = youTubePlayback.start(s.streams, height, "${w.videoId} watch (${height}p)", at)
+    }
+
+    private fun setSpeed(speed: Float) {
+        playback.setSpeed(speed)
+        speedSetting.value = speed
+    }
+
+    /** The queue's videos in order, as loaded so far. */
+    private fun queueVideos(q: PlayQueue): List<VideoItem> =
+        pagers[q.sourceKey]?.state?.value?.items.orEmpty().filterIsInstance<VideoItem>()
+
+    private fun playQueued(videoId: String) {
+        playQueue.value = playQueue.value?.copy(videoId = videoId)
+        playQueue.value?.let { q -> if (UpNext.queueNearEnd(queueVideos(q).map { it.id }, videoId)) pagers[q.sourceKey]?.loadMore() }
+        store.dispatch(Intent.SelectVideo(videoId))
+    }
+
+    /** A related video leaves the playlist, as on YouTube. */
+    private fun playRelated(videoId: String) {
+        playQueue.value = null
+        store.dispatch(Intent.SelectVideo(videoId))
+    }
+
+    /** Next: the playlist's next video, else the first related one. Returns what it chose, or null. */
+    private fun playNext(reason: String): String? {
+        val w = store.state.value as? AppState.Watching ?: return null
+        val q = playQueue.value
+        val queueIds = q?.let { queueVideos(it).map { v -> v.id } }
+        val next = UpNext.next(queueIds, w.videoId, relatedIds(w.videoId)) ?: run {
+            Log.i(QuestLog.tag("Watch"), "$reason: nothing up next"); return null
+        }
+        Log.i(QuestLog.tag("Watch"), "$reason: playing $next (${if (queueIds?.contains(next) == true) "playlist" else "related"})")
+        if (queueIds?.contains(next) == true) playQueued(next) else playRelated(next)
+        return next
+    }
+
+    /**
+     * The related videos to follow [videoId]: its own, or, when it has none (it couldn't load, P5-9), those
+     * of the video before it.
+     */
+    private fun relatedIds(videoId: String): List<String> =
+        watchInfo.value?.takeIf { it.videoId == videoId }?.related?.state?.value?.items.orEmpty().map { it.id }
+            .ifEmpty { previousRelated }
+
+    /** The related list of the last video whose details loaded, kept for [relatedIds]. */
+    private var previousRelated: List<String> = emptyList()
+
+    private fun hasNext(): Boolean {
+        val w = store.state.value as? AppState.Watching ?: return false
+        return UpNext.next(playQueue.value?.let { queueVideos(it).map { v -> v.id } }, w.videoId, relatedIds(w.videoId)) != null
+    }
+
+    /** Previous: the playlist's previous video, else back to the start of this one. */
+    private fun playPrevious(): String? {
+        val w = store.state.value as? AppState.Watching ?: return null
+        val prev = UpNext.previous(playQueue.value?.let { queueVideos(it).map { v -> v.id } }, w.videoId)
+        if (prev != null) playQueued(prev) else dispatch(PlayerIntent.SeekTo(0))
+        return prev
+    }
+
+    private fun onVideoEnded() {
+        if (store.state.value !is AppState.Watching) return
+        if (autoplaySetting.value) playNext("video ended") else Log.i(QuestLog.tag("Watch"), "video ended, autoplay off")
+    }
+
+    /** The right panel (P5-4): Up next while watching, nothing otherwise. */
+    private fun rightRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.RIGHT)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.RIGHT),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        val st = s as? AppState.Watching
+                        if (st == null) PanelPlaceholder("") else {
+                            val info = watchInfo.value?.takeIf { it.videoId == st.videoId }
+                            val related = info?.related?.state?.collectAsState()?.value
+                            val q = playQueue.value
+                            val queueItems = q?.let { pagers[it.sourceKey]?.state?.collectAsState()?.value?.items }
+                            UpNextPanel(
+                                queue = q?.let { QueueView(it.title, queueItems.orEmpty().filterIsInstance<VideoItem>(), st.videoId) },
+                                related = related,
+                                active = st.menusVisible,
+                                autoplay = autoplaySetting.value,
+                                listState = upNextList.value,
+                                onAutoplay = ::setAutoplay,
+                                onQueued = ::playQueued,
+                                onRelated = ::playRelated,
+                                onLoadMore = { info?.related?.loadMore() },
+                                onRetry = { info?.related?.retry() },
+                            )
+                        }
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
+    }
+
+    /** One `next` request for the video's details; comments wait until the left panel shows (P5-3). */
+    private fun loadWatchInfo(videoId: String) {
+        watchJob?.cancel()
+        watchInfo.value?.related?.state?.value?.items?.map { it.id }?.takeIf { it.isNotEmpty() }?.let { previousRelated = it }
+        watchInfo.value = WatchInfo(videoId)
+        detailsList.value = androidx.compose.foundation.lazy.LazyListState()
+        upNextList.value = androidx.compose.foundation.lazy.LazyListState()
+        engagement.value = Engagement()
+        engagementNotice.value = null
+        descriptionExpanded.value = false
+        val tag = QuestLog.tag("Watch")
+        watchJob = scope.launch {
+            try {
+                val page = watchApi.watch(videoId)
+                val comments = (page.comments as? com.questtube.youtube.watch.CommentsState.Available)?.let {
+                    CommentPager(scope, it.firstPage, { t -> watchApi.comments(t) }, log = { line -> Log.i(tag, line) })
+                }
+                // The first page came with the details: no request for it.
+                val related = FeedPager(scope, "related", { c -> if (c == null) page.related else watchApi.moreRelated(c) },
+                    keep = { it is VideoItem }, log = { line -> Log.i(tag, line) }, onError = ::onBrowseError).also { it.start() }
+                watchInfo.value = WatchInfo(videoId, page, comments = comments, related = related)
+                // Saved is known only when Watch later has been loaded and holds the video.
+                val saved = pagers[WATCH_LATER_KEY]?.state?.value?.items?.any { it.id == videoId }?.takeIf { it }
+                engagement.value = Engagement(rating = page.details.rating, subscribed = page.details.subscribed, saved = saved)
+                Log.i(tag, "details loaded: comments ${if (comments != null) "on" else "off"}, related ${page.related.items.size}")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "details failed: ${e.javaClass.simpleName}")
+                watchInfo.value = WatchInfo(videoId, error = e.message ?: e.javaClass.simpleName)
+                onBrowseError(e)
+            }
+        }
+    }
+
+    private fun startVideo(videoId: String, startMs: Long, label: String, delayMs: Long = 0, startAt: () -> Long = { startMs }) {
+        testJob?.cancel()
+        started.value = null
+        testJob = scope.launch {
+            if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
+            val at = startAt()
+            if (resuming.value != null) Log.i(QuestLog.tag("Playback"), "resuming $videoId at ${at / 1000} s")
+            resuming.value = null
+            started.value = youTubePlayback.play(videoId, null, label, at) { reason ->
+                showProblem(reason, offerNext = true, retry = ::retryVideo)
+            }
+        }
+    }
+
+    /** The loading page's line while a resume waits (R29): where it resumes, and in how many seconds. */
+    @androidx.compose.runtime.Composable
+    private fun resumingNote(r: Resuming): String {
+        val now by androidx.compose.runtime.produceState(SystemClock.elapsedRealtime(), r) {
+            while (true) { value = SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(250) }
+        }
+        val left = ((r.atMs - now + 999) / 1000).coerceAtLeast(0)
+        val at = com.questtube.ui.TransportTime.label(r.targetMs.longValue, r.durationMs)
+        return if (left > 0) "YouTube needs a moment. Resuming at $at in $left s." else "Resuming at $at…"
+    }
+
+    /** P5-9: the screen shows [reason] in place of the video, with Try again and, if [offerNext], Play next. */
+    private fun showProblem(reason: String, offerNext: Boolean, retry: () -> Unit) {
+        Log.w(QuestLog.tag("Playback"), "showing: $reason")
+        problemRetry = retry
+        problemOffersNext = offerNext
+        playbackProblem.value = reason
+    }
+
+    /**
+     * R29 (your choice, 17 Dec 2026): YouTube refuses a used URL with 403 after an early forward seek, and a
+     * later fresh resolve serves the same bytes. So a 403 mid-video resolves once more, no sooner than
+     * [Recovery.delayMs] allows, and resumes where it stopped, once per video. A second refusal stops with a message and Try again; nothing else asks again by itself.
+     */
+    private fun onPlaybackError(f: PlaybackController.Failure) {
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        val positionMs = f.positionMs
+        stoppedAtMs = positionMs
+        val tag = QuestLog.tag("Playback")
+        if (f.httpCode == null) {
+            if (f.network) {
+                // P5-9: a dropped connection. The same media is prepared again after a wait, a few times.
+                val wait = Failures.networkRetryDelay(networkAttempts)
+                if (wait == null) {
+                    Log.w(tag, "connection still lost after ${networkAttempts} tries: Try again offered")
+                    showProblem(Failures.COULDNT_CONTINUE, offerNext = false) { networkAttempts = 0; retryConnection(videoId) }
+                } else {
+                    networkAttempts++
+                    Log.i(tag, "connection lost at ${positionMs / 1000} s: try $networkAttempts in ${wait / 1000} s")
+                    showProblem(Failures.CONNECTION_LOST, offerNext = false) { retryConnection(videoId) }
+                    networkJob?.cancel()
+                    networkJob = scope.launch { kotlinx.coroutines.delay(wait); retryConnection(videoId) }
+                }
+            } else {
+                Log.w(tag, "player error ${f.codeName} at ${positionMs / 1000} s")
+                playback.stop()
+                showProblem(Failures.CANT_PLAY, offerNext = true, retry = ::retryVideo)
+            }
+            return
+        }
+        val code = f.httpCode
+        if (code == 403 && reResolved != videoId) {
+            reResolved = videoId
+            val wait = Recovery.delayMs(videoStartedAt, SystemClock.elapsedRealtime())
+            Log.i(QuestLog.tag("Playback"), "403 at ${positionMs / 1000} s: resolving once more in ${wait / 1000} s and resuming there")
+            // Stopping shows the loading page instead of the frozen frame while it waits and looks up.
+            // Seeks during the wait move where it resumes (see [dispatch]).
+            val r = Resuming(SystemClock.elapsedRealtime() + wait, playback.durationMs, positionMs)
+            resuming.value = r
+            playback.stop()
+            startVideo(videoId, positionMs, "$videoId watch (resumed)", wait) { r.targetMs.longValue }
+        } else {
+            Log.w(QuestLog.tag("Playback"), "HTTP $code at ${positionMs / 1000} s: stopped, Try again offered")
+            playback.stop()
+            showProblem(Failures.COULDNT_CONTINUE, offerNext = true, retry = ::retryVideo)
+        }
+    }
+
+    /** The same media again, from where it stopped. After a minute of playing, the tries start over. */
+    private fun retryConnection(videoId: String) {
+        networkJob?.cancel()
+        if ((store.state.value as? AppState.Watching)?.videoId != videoId) return
+        playbackProblem.value = null
+        playback.retry()
+        networkJob = scope.launch {
+            kotlinx.coroutines.delay(60_000)
+            if (playbackProblem.value == null && playback.firstFrameShown) networkAttempts = 0
+        }
+    }
+
+    /** Play next from the problem page: the playlist's next, else the first related video. */
+    private fun playNextAfterProblem() {
+        playbackProblem.value = null
+        playNext("can't play")
+    }
+
+    /** Try again on the problem page: your own action, so it may resolve again. */
+    private fun retryVideo() {
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        playbackProblem.value = null
+        startVideo(videoId, stoppedAtMs, "$videoId watch (try again)")
+    }
+
+    /** Quad, or the cylinder when the curved setting is on (`03-architecture.md` 6.5). */
+    private fun cylinder() =
+        CylinderShapeOptions(radius = ScreenLayout.CURVE_RADIUS, width = ScreenPlacement.WIDTH_METERS, height = ScreenPlacement.HEIGHT_METERS)
+
+    private fun quad() = QuadShapeOptions(width = ScreenPlacement.WIDTH_METERS, height = ScreenPlacement.HEIGHT_METERS)
+
+    private fun uiScreenShape(): com.meta.spatial.toolkit.UIPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
+
+    private fun mediaScreenShape(): com.meta.spatial.toolkit.MediaPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
+
+    private var doctorJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Debug `doctor` (P3-10): the bench's read-only checks, run here on the headset, one log line each
+     * under QuestTube/Doctor. One run at a time, so it never sends a burst.
+     */
+    /** The diagnostics page's state (P7-2). */
+    private val resolverHealth = androidx.compose.runtime.mutableStateOf<List<com.questtube.ui.ResolverLine>>(emptyList())
+    private val diagnosticsLines = androidx.compose.runtime.mutableStateListOf<com.questtube.ui.CheckLine>()
+    private val diagnosticsRunning = androidx.compose.runtime.mutableStateOf(false)
+    private val diagnosticsSummary = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    private fun refreshResolverHealth() {
+        val now = System.currentTimeMillis()
+        fun ago(t: Long) = ((now - t) / 60_000).let { if (it < 1) "just now" else "$it min ago" }
+        fun inMin(t: Long) = ((t - now) / 60_000 + 1).let { "$it min" }
+        resolverHealth.value = resolver.health().map { h ->
+            val state = when {
+                h.pausedUntilMs != null -> "paused after a bot check, for ${inMin(h.pausedUntilMs!!)}"
+                h.demotedUntilMs != null -> "tried last for ${inMin(h.demotedUntilMs!!)}, after failing where another worked"
+                h.lastFailureMs != null && (h.lastOkMs ?: 0) < h.lastFailureMs!! -> "last failed ${ago(h.lastFailureMs!!)} (${h.lastFailure})"
+                h.lastOkMs != null -> "working, last used ${ago(h.lastOkMs!!)}"
+                else -> "not used yet"
+            }
+            com.questtube.ui.ResolverLine(h.name, state, h.pausedUntilMs == null && h.demotedUntilMs == null && !state.startsWith("last failed"))
+        }
+    }
+
+    /** The diagnostics page's button: the doctor's checks, shown as they finish. Once at a time. */
+    private fun runDiagnostics() {
+        if (diagnosticsRunning.value || doctorJob?.isActive == true) return
+        diagnosticsRunning.value = true
+        diagnosticsLines.clear()
+        diagnosticsSummary.value = null
+        val tag = QuestLog.tag("Doctor")
+        doctorJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            Log.i(tag, "diagnostics page: checks started")
+            val failed = try {
+                com.questtube.youtube.diagnostics.Doctor(auth, innerTube).run { line ->
+                    if (line.pass) Log.i(tag, line.toString()) else Log.w(tag, line.toString())
+                    scope.launch { diagnosticsLines += com.questtube.ui.CheckLine(line.name, line.pass, line.detail) }
+                }
+            } finally {
+                scope.launch { diagnosticsRunning.value = false }
+            }
+            Log.i(tag, "-- ${if (failed == 0) "all lines pass" else "$failed failed"}")
+            scope.launch { diagnosticsSummary.value = if (failed == 0) "All checks pass." else "$failed check${if (failed == 1) "" else "s"} failed." }
+        }
+    }
+
+    private fun runDoctor(): String {
+        if (doctorJob?.isActive == true) return "doctor already running"
+        val tag = QuestLog.tag("Doctor")
+        doctorJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            Log.i(tag, "doctor started")
+            val failed = com.questtube.youtube.diagnostics.Doctor(auth, innerTube).run { line ->
+                if (line.pass) Log.i(tag, line.toString()) else Log.w(tag, line.toString())
+            }
+            Log.i(tag, "-- ${if (failed == 0) "all lines pass" else "$failed failed"}")
+        }
+        return "doctor started; lines go to QuestTube/Doctor"
+    }
+
+    private fun setFloorGlow(level: Float) {
+        floorGlowSetting.value = level.coerceIn(0f, 1f)
+        floor?.light = floorGlowSetting.value * FLOOR_LIGHT_MAX
+    }
+
+    private fun setFloorReflection(level: Float) {
+        floorReflectionSetting.value = level.coerceIn(0f, 1f)
+        floor?.reflection = floorReflectionSetting.value * FLOOR_REFLECTION_MAX
+    }
+
+    private fun saveFloorSettings() {
+        getSharedPreferences("settings", MODE_PRIVATE).edit()
+            .putFloat("floor_glow", floorGlowSetting.value).putFloat("floor_reflection", floorReflectionSetting.value).apply()
+        Log.i(QuestLog.tag("Settings"), "floor glow ${floorGlowSetting.value}, reflection ${floorReflectionSetting.value}")
+    }
+
+    private fun setAutoplay(on: Boolean) {
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("autoplay", on).apply()
+        autoplaySetting.value = on
+        Log.i(QuestLog.tag("Settings"), "autoplay ${if (on) "on" else "off"}")
+    }
+
+    private fun setCurved(on: Boolean) {
+        rig?.setCurved(on)
+        getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("screen_curved", on).apply()
+        curvedSetting.value = on
+        Log.i(QuestLog.tag("Screen"), "curved ${if (on) "on" else "off"}")
+    }
+
+    private fun openInBrowser(url: String) {
+        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            .onFailure { Log.w(QuestLog.tag("Account"), "could not open the browser: ${it.javaClass.simpleName}") }
+    }
+
+    private fun describe(s: AppState): String = when (s) {
+        is AppState.SignedOut -> "SignedOut" + when { s.error != null -> "(error shown)"; s.code != null -> "(code shown)"; else -> "" }
+        is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
+        is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"})"
+    }
+
+    /** The left panel: navigation while browsing, video details while watching (Phase 5). */
+    private fun leftRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.LEFT)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.LEFT),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        when (val st = s) {
+                            is AppState.Watching -> VideoDetailsPanel(
+                                info = watchInfo.value?.takeIf { it.videoId == st.videoId },
+                                active = st.menusVisible,
+                                listState = detailsList.value,
+                                descriptionExpanded = descriptionExpanded,
+                                onChannel = { store.dispatch(Intent.SelectChannel(it)) },
+                                onRetry = { loadWatchInfo(st.videoId) },
+                                actions = DetailsActions(
+                                    engagement = engagement.value,
+                                    notice = engagementNotice.value,
+                                    onLike = { press(engagement.value.pressLike()) },
+                                    onDislike = { press(engagement.value.pressDislike()) },
+                                    onSubscribe = { press(engagement.value.pressSubscribe()) },
+                                    onSave = { press(engagement.value.pressSave()) },
+                                ),
+                            )
+                            is AppState.Browsing -> LeftNav(st.page) { store.dispatch(Intent.Navigate(it)) }
+                            is AppState.SignedOut -> PanelPlaceholder("")
+                        }
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
+    }
+
+    /** The top bar (P3-4). Account opens settings, which holds sign-out. */
+    private fun topRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.TOP)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.TOP),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        TopBar(
+                            canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
+                            onBack = { store.dispatch(Intent.Back) },
+                            onSearch = { store.dispatch(Intent.Navigate(Page.Search(""))) },
+                            onHome = { store.dispatch(Intent.GoHome) },
+                            onAccount = { store.dispatch(Intent.Navigate(Page.Settings)) },
+                        )
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions() // transparent theme: no card behind the bar,
+                )
+            },
+        )
+    }
+
+    private fun placeholderRegistration(id: PanelId, lines: (AppState) -> List<String>): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(id)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(id),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        PanelPlaceholder(id.name.lowercase().replaceFirstChar { it.uppercase() }, lines(s))
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
+    }
+
+    /** The transport panel (P5-2). Its buttons act through [dispatch], like the controller. */
+    private fun transportRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.TRANSPORT)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.TRANSPORT),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        TransportBar(
+                            read = ::transportSnapshot,
+                            onSeekTo = { dispatch(PlayerIntent.SeekTo(it)) },
+                            settings = PlayerSettings(
+                                qualities = qualityOptions(started.value),
+                                quality = started.value?.selection?.video?.height,
+                                speed = speedSetting.value,
+                                curved = curvedSetting.value,
+                                onQuality = ::setQuality,
+                                onSpeed = ::setSpeed,
+                                onCurved = ::setCurved,
+                                floorGlow = floorGlowSetting.value,
+                                floorReflection = floorReflectionSetting.value,
+                                onFloorGlow = ::setFloorGlow,
+                                onFloorReflection = ::setFloorReflection,
+                                onFloorDone = ::saveFloorSettings,
+                            ),
+                            menuOpen = transportMenu.value,
+                            onMenu = { transportMenu.value = it },
+                            onGoLive = { playback.goLive() },
+                            onPointerOver = { pointerOnTransport = it },
+                        )
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions() // the SDK's transparent theme: nothing drawn behind the bar,
+                )
+            },
+        )
+    }
+
+    /**
+     * With the menus hidden, the transport bar shows alone while paused (your request, 17 Dec 2026) and for
+     * a moment after a seek. Not while the loading or problem page stands in for the video.
+     */
+    private fun showTransportAlone() =
+        transportPinned || SystemClock.elapsedRealtime() < transportPeekUntil ||
+            (playback.paused && playback.firstFrameShown && playbackProblem.value == null)
+
+    /**
+     * With the menus hidden, the trigger shows the transport bar without pausing, so you can scrub or open
+     * Settings while the video plays (your request, 17 Dec 2026). Pressed again away from the bar, it hides it.
+     * Pressed on the bar, it is a click on the bar and the bar stays.
+     */
+    private fun onTrigger(): String {
+        val s = store.state.value as? AppState.Watching ?: return "not watching"
+        if (s.menusVisible) return "menus are up"
+        if (!showTransportAlone()) {
+            transportPinned = true
+        } else if (!pointerOnTransport) {
+            transportPinned = false
+            transportPeekUntil = 0L
+            transportMenu.value = false
+        }
+        return "bar alone ${showTransportAlone()}"
+    }
+
+    private fun transportSnapshot() = resuming.value?.let { r ->
+        // While a resume waits (R29) the player is stopped; the bar shows where it will resume.
+        TransportSnapshot(r.targetMs.longValue, r.durationMs, 0, playing = false)
+    } ?: TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady, playback.isLive, playback.behindLiveMs)
+
+    /** One place where controller, transport panel and debug input act on the player. */
+    private fun dispatch(intent: PlayerIntent) {
+        val r = resuming.value
+        if (r != null) {
+            // R29: the player is stopped while the resume waits. A seek moves where it will resume.
+            fun clamp(ms: Long) = if (r.durationMs > 0) ms.coerceIn(0, r.durationMs) else ms.coerceAtLeast(0)
+            when (intent) {
+                is PlayerIntent.Seek -> r.targetMs.longValue = clamp(r.targetMs.longValue + intent.steps * PlaybackController.SEEK_STEP_MS)
+                is PlayerIntent.SeekTo -> r.targetMs.longValue = clamp(intent.positionMs)
+                PlayerIntent.TogglePause -> {}
+            }
+        } else when (intent) {
+            is PlayerIntent.Seek -> playback.seekSteps(intent.steps)
+            is PlayerIntent.SeekTo -> playback.seekTo(intent.positionMs)
+            PlayerIntent.TogglePause -> playback.togglePause()
+        }
+        // A seek with the menus hidden shows the transport bar for a moment, so you see where you landed.
+        val s = store.state.value
+        if (intent !is PlayerIntent.TogglePause && s is AppState.Watching && !s.menusVisible) {
+            transportPeekUntil = SystemClock.elapsedRealtime() + SEEK_READOUT_MS
+        }
+        if (r != null) Log.i(QuestLog.tag("Input"), "$intent -> resumes at ${r.targetMs.longValue} ms")
+        else Log.i(QuestLog.tag("Input"), "$intent -> position ${playback.positionMs} ms, playing ${playback.playWhenReady}")
+    }
+
+    private fun debugCommand(command: String): String? = when (command) {
+        "stats" -> playback.sessionLine()
+        "display" -> displayRate?.describe() ?: "no display system yet"
+        "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
+        "pos" -> "position ${playback.positionMs} ms"
+        "details" -> watchInfo.value?.let { w ->
+            val d = w.page?.details
+            val c = w.comments?.state?.value
+            if (d == null) "details ${if (w.error != null) "failed" else "loading"}"
+            else "details: channel ${d.channel != null}, views ${d.views != null}, description ${d.description?.length ?: 0} chars " +
+                "(expanded ${descriptionExpanded.value}), comments ${c?.comments?.size ?: "off"} in ${c?.pages ?: 0} pages" +
+                (if (c?.endReached == true) ", end" else "") + ", list at item ${detailsList.value.firstVisibleItemIndex}"
+        } ?: "not watching"
+        "engagement" -> engagement.value.let { e -> "rating ${e.rating ?: "?"}, subscribed ${e.subscribed ?: "?"}, saved ${e.saved ?: "?"}, " +
+            "pending ${e.pending.ifEmpty { null } ?: "-"}, notice ${engagementNotice.value ?: "-"}" }
+        "like" -> { press(engagement.value.pressLike()); "pressed Like" }
+        "dislike" -> { press(engagement.value.pressDislike()); "pressed Dislike" }
+        "subscribe" -> { press(engagement.value.pressSubscribe()); "pressed Subscribe" }
+        "save" -> { press(engagement.value.pressSave()); "pressed Save" }
+        "fail-next-write" -> { failNextWrite = true; "the next write will be refused before sending" }
+        "golive" -> { playback.goLive(); "jumped to live" }
+        // As if YouTube refused the stream with 403 now (R29), without asking YouTube for anything.
+        "fake-403" -> { onPlaybackError(PlaybackController.Failure(403, false, "ERROR_CODE_IO_BAD_HTTP_STATUS", playback.positionMs)); "fake 403 at ${playback.positionMs} ms" }
+        "resuming" -> resuming.value?.let { "resumes at ${it.targetMs.longValue} ms in ${(it.atMs - SystemClock.elapsedRealtime()) / 1000} s" } ?: "not waiting"
+        "history" -> "history reporting: $historyStatus"
+        "problem" -> "problem: ${playbackProblem.value ?: "-"}, offers next $problemOffersNext, network tries $networkAttempts"
+        "play-next" -> if (playbackProblem.value != null && problemOffersNext) { playNextAfterProblem(); "playing next" } else "no problem offering next"
+        "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
+        "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
+            ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
+        "upnext" -> watchInfo.value?.let { w ->
+            val q = playQueue.value
+            val ids = q?.let { queueVideos(it).map { v -> v.id } }
+            val related = w.related?.state?.value
+            "up next: " + (if (q != null) "playlist ${ids!!.indexOf(w.videoId) + 1} of ${ids.size}" else "no playlist") +
+                ", related ${related?.items?.size ?: 0} in ${related?.pages ?: 0} pages, next ${UpNext.next(ids, w.videoId, related?.items.orEmpty().map { it.id }) ?: "-"}" +
+                ", autoplay ${autoplaySetting.value}"
+        } ?: "not watching"
+        "next" -> playNext("next")?.let { "next: $it" } ?: "nothing up next"
+        "previous" -> playPrevious()?.let { "previous: $it" } ?: "restarted"
+        "more-related" -> watchInfo.value?.related?.let { it.loadMore(); "asked for more related" } ?: "no related"
+        "expand" -> { descriptionExpanded.value = !descriptionExpanded.value; "description expanded ${descriptionExpanded.value}" }
+        "more-comments" -> watchInfo.value?.comments?.let { it.loadMore(); "asked for more comments" } ?: "no comments"
+        "channel-row" -> watchInfo.value?.page?.details?.channelId?.let { store.dispatch(Intent.SelectChannel(it)); "opened the channel" } ?: "no channel"
+        "transport" -> transportSnapshot().let {
+            "${TransportTime.label(it.positionMs, it.durationMs)} / ${TransportTime.label(it.durationMs)}, " +
+                "buffered ${TransportTime.label(it.bufferedMs, it.durationMs)}, playing ${it.playing}, " +
+                "bar alone ${showTransportAlone()}, " +
+                (if (it.live) "live, ${TransportTime.liveLabel(it.behindMs)} (behind ${it.behindMs / 1000} s of a ${it.durationMs / 1000} s window), " else "") +
+                "re-resolved ${reResolved != null}, problem ${playbackProblem.value ?: "-"}"
+        }
+        "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
+        "run-tests" -> { runPlaybackTests(); "playback tests started" }
+        "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
+        "state" -> describe(store.state.value)
+        "b" -> intent(Intent.PressB)
+        "trigger" -> onTrigger()
+        "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
+        "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
+        "doctor" -> runDoctor()
+        "diagnostics-run" -> { runDiagnostics(); "diagnostics page: checks running ${diagnosticsRunning.value}" }
+        "fail-next" -> { failNext = true; "the next page request will fail" }
+        "refresh" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
+        "retry" -> if (playbackProblem.value != null) { playbackProblem.value = null; problemRetry(); "retrying the video at ${stoppedAtMs / 1000} s" }
+            else (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
+        "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
+            // As if enter were pressed in the search bar.
+            searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q))) } ?: "search bar empty"
+        } ?: "not on search"
+        "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
+            src.pager.state.value.let { f ->
+                "${src.key}: ${f.items.size} items (fingerprint ${"%08x".format(f.items.map { it.id }.hashCode())}), ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
+                    "${f.error?.let { ", error" } ?: ""}${f.title?.let { ", titled" } ?: ""}; grid at item ${gridFor(src.key).firstVisibleItemIndex}"
+            }
+        } ?: "not on a grid page"
+        "ctrl" -> controllerInput?.lastPose?.let { p ->
+            val f = p.forward()
+            val aim = com.questtube.screen.Aim.of(f.x, f.y, f.z)
+            "controller at ${"%.2f, %.2f, %.2f".format(p.t.x, p.t.y, p.t.z)}, forward ${"%.2f, %.2f, %.2f".format(f.x, f.y, f.z)}, " +
+                "aim yaw ${"%.1f".format(aim.yawDegrees)} pitch ${"%.1f".format(aim.pitchDegrees)}"
+        } ?: "no controller pose yet"
+        "reset-screen" -> { motion?.reset(); "screen reset" }
+        "curved on" -> { setCurved(true); "curved on" }
+        "curved off" -> { setCurved(false); "curved off" }
+        "autoplay on" -> { setAutoplay(true); "autoplay on" }
+        "autoplay off" -> { setAutoplay(false); "autoplay off" }
+        "settings" -> "curved ${curvedSetting.value}, autoplay ${autoplaySetting.value}, sign-out asking ${confirmingSignOut.value}"
+        "signout-ask" -> { confirmingSignOut.value = true; "sign-out confirmation showing" }
+        // Store intents, the same ones real input sends (03-architecture.md section 7).
+        "menus" -> intent(Intent.PressB)
+        "hold-b" -> intent(Intent.HoldB)
+        "back" -> intent(Intent.Back)
+        "home" -> intent(Intent.GoHome)
+        "signout" -> intent(Intent.SignOut)
+        // P7-0: saved accounts. `accounts` lists them (numbered from 1); `switch <n>` uses one; `add-account` asks for a code.
+        "accounts" -> account.savedAccounts().let { saved ->
+            "in use ${auth.storedHandle() ?: "none"}; saved " + saved.mapIndexed { i, a -> "${i + 1} ${a.handle ?: "?"}" }.ifEmpty { listOf("none") }.joinToString(", ")
+        }
+        "add-account" -> intent(Intent.AddAccount)
+        else -> if (command.startsWith("seekto ")) {
+            val seconds = command.removePrefix("seekto ").trim().toLongOrNull()
+            if (seconds == null) "seekto takes seconds"
+            else { dispatch(PlayerIntent.SeekTo(seconds * 1000)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("seek ")) {
+            // `seek +10` or `seek -30`: whole 10 s steps, as the stick sends them.
+            val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
+            if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
+            else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("type ")) {
+            // `type <text>`: as if typed into the search bar (suggestions follow after a pause).
+            searchText.value = command.removePrefix("type ")
+            "search bar: ${searchText.value}"
+        } else if (command == "floor-debug on" || command == "floor-debug off") {
+            floor?.let { it.debugView = command.endsWith("on"); it.describe() + ", debug view ${it.debugView}" } ?: "no floor yet"
+        } else if (command.startsWith("switch ")) {
+            val n = command.removePrefix("switch ").trim().toIntOrNull()
+            val saved = account.savedAccounts()
+            val target = n?.let { saved.getOrNull(it - 1) } ?: return "switch takes a number from `accounts`"
+            account.switchTo(target.id)
+            "switching to ${target.handle ?: "saved account $n"}"
+        } else if (command.startsWith("floor-reflect")) {
+            // `floor-reflect <scale>`: the reflection's brightness.
+            val f = floor ?: return "no floor yet"
+            command.removePrefix("floor-reflect").trim().toFloatOrNull()?.let { setFloorReflection(it / FLOOR_REFLECTION_MAX); saveFloorSettings(); f.describe() } ?: "floor-reflect takes a scale, such as 0.85"
+        } else if (command.startsWith("floor-light")) {
+            // `floor-light <scale>`: the light pool under the screen, apart from the reflection.
+            val f = floor ?: return "no floor yet"
+            command.removePrefix("floor-light").trim().toFloatOrNull()?.let { setFloorGlow(it / FLOOR_LIGHT_MAX); saveFloorSettings(); f.describe() } ?: "floor-light takes a scale, such as 0.5"
+        } else if (command.startsWith("floor-glow")) {
+            // `floor-glow <strength> [gain]`: the glow's strength (its reach and brightness) and a gain on its colour.
+            val f = floor ?: return "no floor yet"
+            val n = command.removePrefix("floor-glow").trim().split(' ').filter(String::isNotEmpty).map { it.toFloatOrNull() }
+            if (n.isEmpty() || n.size > 2 || n.any { it == null }) "floor-glow takes strength and an optional gain"
+            else { f.strength = n[0]!!; n.getOrNull(1)?.let { f.gain = it }; f.describe() }
+        } else if (command.startsWith("floor")) {
+            // `floor` reports; `floor <base>` sets the floor's own colour, linear grey.
+            val f = floor ?: return "no floor yet"
+            val arg = command.removePrefix("floor").trim()
+            if (arg.isEmpty()) f.describe()
+            else arg.toFloatOrNull()?.let { f.base = it; f.describe() } ?: "floor takes a linear grey, such as 0.008"
+        } else if (command.startsWith("open ")) {
+            // `open <n>`: select the nth tile (from 1) on the grid showing, as a click would.
+            val n = command.removePrefix("open ").trim().toIntOrNull()
+            val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+            val item = if (n != null && items != null) items.getOrNull(n - 1) else null
+            if (item == null) "no tile $n here" else { select(item); describe(store.state.value) }
+        } else if (command.startsWith("drop-connection ")) {
+            // Debug: every new media request fails as a lost connection would, for this many seconds.
+            val s = command.removePrefix("drop-connection ").trim().toLongOrNull()
+            if (s == null) "drop-connection takes seconds"
+            else { com.questtube.playback.DroppableDataSource.droppedUntil = System.currentTimeMillis() + s * 1000; "media requests fail for $s s" }
+        } else if (command.startsWith("quality ")) {
+            val h = command.removePrefix("quality ").trim().removeSuffix("p").toIntOrNull()
+            if (h == null || qualityOptions(started.value).none { it.height == h }) "no quality $h here"
+            else { setQuality(h); "quality ${h}p from ${playback.positionMs} ms" }
+        } else if (command.startsWith("speed ")) {
+            val x = command.removePrefix("speed ").trim().removeSuffix("x").toFloatOrNull()
+            if (x == null || x !in com.questtube.ui.SPEEDS) "speed takes one of ${com.questtube.ui.SPEEDS}" else { setSpeed(x); "speed $x" }
+        } else if (command.startsWith("drag ")) {
+            // `drag <yaw> <pitch>` in degrees: one whole grab, through the same logic as grip.
+            val parts = command.removePrefix("drag ").trim().split(" ").mapNotNull { it.toFloatOrNull() }
+            if (parts.size != 2) "drag takes yaw and pitch in degrees"
+            else motion?.let { it.debugDrag(parts[0], parts[1]); it.describe() } ?: "no rig"
+        } else if (command.startsWith("hover ")) {
+            // Debug: act as if the pointer rested on a list (`hover screen`) or on nothing (`hover none`).
+            val name = command.removePrefix("hover ").trim()
+            ListFocus.debugTarget = if (name == "none") null else ListFocus.byName[name]
+            "hover ${ListFocus.debugTarget?.name ?: "none"}"
+        } else if (command.startsWith("depth ")) {
+            // Hold the stick's forward/back axis: `depth -1` (closer), `depth +1` (farther), `depth 0` (release).
+            val d = command.removePrefix("depth ").trim().removePrefix("+").toIntOrNull()?.coerceIn(-1, 1)
+            if (d == null) "depth takes -1, 0 or +1" else { motion?.depth = d; "depth $d" }
+        } else if (command.startsWith("goto ")) {
+            val page = pageFor(command.removePrefix("goto ").trim())
+            if (page == null) "unknown page" else intent(Intent.Navigate(page))
+        } else if (command.startsWith("select ")) {
+            intent(Intent.SelectVideo(command.removePrefix("select ").trim()))
+        } else if (command.startsWith("channel ")) {
+            intent(Intent.SelectChannel(command.removePrefix("channel ").trim()))
+        } else if (command.startsWith("play ")) {
+            val args = command.removePrefix("play ").trim().split(' ')
+            val id = args[0]
+            val maxHeight = args.getOrNull(1)?.toIntOrNull()
+            // A third word picks one resolver for the spike: `vr` or `np`.
+            val target = when (args.getOrNull(2)) {
+                "vr" -> YouTubePlayback(playback, AndroidVrResolver(innerTube))
+                "np" -> YouTubePlayback(playback, NewPipeResolver())
+                else -> youTubePlayback
+            }
+            testJob?.cancel()
+            directPlayback = store.state.value !is AppState.Watching
+            testJob = scope.launch { target.play(id, maxHeight, "$id ${maxHeight ?: "auto"} ${args.getOrNull(2) ?: "chain"}") }
+            "play requested"
+        } else if (command.startsWith("probe ")) {
+            val ids = command.removePrefix("probe ").split(' ').filter { it.length == 11 }
+            probeTestList(ids.map { it to it })
+            "probe started"
+        } else null
+    }
+
+    private fun intent(i: Intent): String {
+        store.dispatch(i)
+        return describe(store.state.value)
+    }
+
+    private fun pageFor(name: String): Page? = when (name.substringBefore(' ')) {
+        "home" -> Page.Home
+        "subscriptions" -> Page.Subscriptions
+        "watchlater" -> Page.WatchLater
+        "history" -> Page.History
+        "liked" -> Page.Liked
+        "playlists" -> Page.Playlists
+        "settings" -> Page.Settings
+        "diagnostics" -> Page.Diagnostics
+        "search" -> Page.Search(name.substringAfter(' ', ""))
+        "playlist" -> name.substringAfter(' ', "").takeIf { it.isNotBlank() }?.let { Page.Playlist(it) }
+        else -> null
+    }
+
+    /** P2-3: the 8K video at each level, then every test video at its highest decodable level. */
+    private fun runPlaybackTests() {
+        testJob?.cancel()
+        directPlayback = true
+        val eightK = TestVideos.ALL.first { it.second == "8K" }.first
+        val runs = listOf(1080, 1440, 2160, 4320).map { Triple(eightK, "8K", it as Int?) } +
+            TestVideos.ALL.map { (id, name) -> Triple(id, name, null as Int?) }
+        val results = java.io.File(getExternalFilesDir(null), "playback-tests.txt")
+        testJob = scope.launch { PlaybackTestRunner(playback, youTubePlayback, results).run(runs) }
+    }
+
+    /**
+     * P2-2: resolves each test video once with Android VR, one after another with a pause between, and
+     * logs whether the hardware decoder accepts each video format's exact size and frame rate.
+     */
+    private fun probeTestList(videos: List<Pair<String, String>>) = scope.launch(Dispatchers.IO) {
+        val tag = QuestLog.tag("Codec")
+        val resolver = AndroidVrResolver(innerTube)
+        for ((id, label) in videos) {
+            try {
+                val streams = resolver.resolve(id)
+                val formats = streams.video.distinctBy { listOf(it.codec, it.width, it.height, it.fps, it.isHdr) }
+                if (formats.isEmpty()) Log.i(tag, "probe $label: no adaptive video formats (live uses its manifest)")
+                for (f in formats.sortedWith(compareBy({ it.codec }, { it.height }, { it.fps }))) {
+                    val codec = f.codec ?: continue
+                    val fps = (f.fps ?: 30).toDouble()
+                    val ok = CodecProbe.accepts(codec, f.width ?: 0, f.height ?: 0, fps)
+                    Log.i(
+                        tag,
+                        "probe $label: $codec ${f.width}x${f.height}@${f.fps}${if (f.isHdr) " HDR" else ""} " +
+                            "${if (ok) "accepted" else "REFUSED"} by ${CodecProbe.decoderFor(codec)?.name ?: "no hardware decoder"}",
+                    )
+                }
+            } catch (e: StreamException) {
+                Log.i(tag, "probe $label: ${e.failure}")
+            }
+            delay(2000)
+        }
+        Log.i(tag, "probe done")
     }
 
     private fun screenRegistration(): ComposeViewPanelRegistration {
         return ComposeViewPanelRegistration(
             registrationId = R.id.screen_panel,
             composeViewCreator = { _, context ->
-                ComposeView(context).apply { setContent { PlaceholderScreen() } }
+                ComposeView(context).apply {
+                    setContent {
+                      // A new account in use rebuilds the pages, so none keeps the last account's feed (P7-0).
+                      androidx.compose.runtime.key(accountEpoch.value) {
+                        // Placeholder until P3-3 (sign-in) and Phase 4 (pages).
+                        val s by store.state.collectAsState()
+                        when (val st = s) {
+                            is AppState.SignedOut -> SignInScreen(
+                                st,
+                                onOpenBrowser = ::openInBrowser,
+                                onRetry = { account.beginSignIn() },
+                                savedAccounts = savedAccounts.value.map { it.id to it.handle },
+                                onUseSaved = { account.switchTo(it) },
+                            )
+                            is AppState.Browsing -> if (st.page == Page.Settings) {
+                                // Coming to Settings never finds a half-finished sign-out.
+                                LaunchedEffect(Unit) { confirmingSignOut.value = false }
+                                LaunchedEffect(Unit) { refreshAccounts() }
+                                SettingsScreen(
+                                    accountHandle = activeHandle.value,
+                                    otherAccounts = savedAccounts.value.map { it.id to it.handle },
+                                    onSwitchAccount = { account.switchTo(it) },
+                                    onAddAccount = { store.dispatch(Intent.AddAccount) },
+                                    curved = curvedSetting.value,
+                                    onCurved = ::setCurved,
+                                    autoplay = autoplaySetting.value,
+                                    onAutoplay = ::setAutoplay,
+                                    onResetScreen = { motion?.reset() },
+                                    confirmingSignOut = confirmingSignOut,
+                                    onSignOut = { store.dispatch(Intent.SignOut) },
+                                    onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
+                                )
+                            } else if (st.page == Page.Diagnostics) {
+                                // The resolvers' state is read on arrival and again after each check run.
+                                LaunchedEffect(diagnosticsRunning.value) { refreshResolverHealth() }
+                                DiagnosticsScreen(
+                                    inUse = resolver.lastUsed,
+                                    resolvers = resolverHealth.value,
+                                    checks = diagnosticsLines,
+                                    running = diagnosticsRunning.value,
+                                    summary = diagnosticsSummary.value,
+                                    onRun = ::runDiagnostics,
+                                )
+                            } else if (st.page is Page.Search) {
+                                val page = st.page as Page.Search
+                                // Coming to a search page shows its query in the bar (back from a result, or a new search).
+                                LaunchedEffect(page) { searchText.value = page.query }
+                                androidx.compose.runtime.key(page.query) {
+                                    SearchPage(
+                                        query = page.query,
+                                        text = searchText,
+                                        suggest = feeds::suggestions,
+                                        onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q))) },
+                                    ) { sourceFor(page)?.let { GridPage(page, it) } }
+                                }
+                            } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
+                                ?: PlaceholderList(st.page.toString(), screenList)
+                            is AppState.Watching -> PlaceholderScreen(
+                                playbackProblem.value,
+                                waiting = resuming.value?.let { r -> resumingNote(r) },
+                                onRetry = { playbackProblem.value = null; problemRetry() },
+                                onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
+                            )
+                        }
+                      }
+                    }
+                }
             },
             settingsCreator = {
-                UIPanelSettings(
-                    shape = QuadShapeOptions(
-                        width = ScreenPlacement.WIDTH_METERS,
-                        height = ScreenPlacement.HEIGHT_METERS,
-                    ),
+                val ui = UIPanelSettings(
+                    shape = uiScreenShape(),
                     display = DpPerMeterDisplayOptions(),
                     style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
                 )
+                // The floor glows from the page while browsing (P6-4), so its texture gets mips like the video's.
+                object : com.meta.spatial.toolkit.PanelSettings {
+                    override fun toPanelConfigOptions() = ui.toPanelConfigOptions().apply { mips = GLOW_MIPS }
+                }
             },
         )
+    }
+
+    companion object {
+        /** UI panels use a higher layer zIndex so they draw in front of the video. */
+        const val VIDEO_Z_INDEX = -1
+        /** How long a seek made with the menus hidden shows the transport bar. */
+        const val SEEK_READOUT_MS = 1500L
+        /** Mip levels on the readable picture: enough to reach about one pixel from 4K. */
+        const val GLOW_MIPS = 12
+        /** The Settings sliders' full range: floor light pool and reflection scales (P6-3). */
+        const val FLOOR_LIGHT_MAX = 0.2f
+        const val FLOOR_REFLECTION_MAX = 1.5f
+        /** The Watch later page's pager key, `library(Feed.WATCH_LATER, …)`. */
+        const val WATCH_LATER_KEY = "watch_later"
+
+        /** Public Media3 test media, from the Media3 demo app's sample list. */
+        const val TEST_STREAM = "https://storage.googleapis.com/exoplayer-test-media-1/mp4/frame-counter-one-hour.mp4"
     }
 }
