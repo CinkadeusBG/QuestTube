@@ -304,7 +304,7 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state) { directPlayback })
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }))
         store.onTransition = ::onTransition
         account.start()
         playback.onVideoSize = { size ->

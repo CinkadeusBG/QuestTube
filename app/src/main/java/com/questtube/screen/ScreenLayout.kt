@@ -97,6 +97,15 @@ object ScreenLayout {
 
 /** Which panels show in each state (`03-architecture.md` 6.3). */
 object PanelVisibility {
+    /**
+     * [videoReady] is false until the current video's first frame is drawn. Until then the screen UI (a loading
+     * page) stands in for the video panel, whose surface still holds the previous video's last frame.
+     */
+    fun visible(state: AppState, videoReady: Boolean): Set<PanelId> {
+        val v = visible(state)
+        return if (state is AppState.Watching && !videoReady && PanelId.SCREEN_VIDEO in v) v - PanelId.SCREEN_VIDEO + PanelId.SCREEN_UI else v
+    }
+
     fun visible(state: AppState): Set<PanelId> = when (state) {
         // Sign-in is drawn on the screen UI. The top bar's buttons mean nothing until signed in.
         is AppState.SignedOut -> setOf(PanelId.SCREEN_UI)

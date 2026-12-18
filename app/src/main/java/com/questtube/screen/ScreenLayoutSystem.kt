@@ -14,6 +14,8 @@ class ScreenLayoutSystem(
     private val state: StateFlow<AppState>,
     /** Debug only: the P2 bench commands play a video outside `Watching`; show the picture anyway. */
     private val directPlayback: () -> Boolean = { false },
+    /** False until the video's first frame is drawn; the screen UI stands in, so no old frame shows. */
+    private val videoReady: () -> Boolean = { true },
 ) : SystemBase() {
     private var shown: Set<PanelId>? = null
     private var layoutDirty = true
@@ -26,7 +28,7 @@ class ScreenLayoutSystem(
             rig.applyLayout()
         }
         val s = state.value
-        var visible = PanelVisibility.visible(s)
+        var visible = PanelVisibility.visible(s, videoReady())
         if (directPlayback() && s !is AppState.Watching) visible = visible - PanelId.SCREEN_UI + PanelId.SCREEN_VIDEO
         if (visible != shown) {
             shown = visible

@@ -8,21 +8,17 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-7 done and every agent check passes.
-- **Next task:** your Phase 4 headset checks (below). Phase 5, watching, starts after them.
-- **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
+- **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
+- **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
+- **Next task:** P5-1, selecting a video enters `Watching` at its highest resolution; Back returns to the page (D7 default).
+- **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
+- **Polish list** (for the end, from your notes and the agent's):
+  - The search bar's frame is tight around its scaled-up text (P4-4).
+  - History tiles show no age (P4 checks).
+  - Any tweaks you name after trying a phase. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
-
-- **Phase 4 headset checks** (roadmap Phase 4). The headset app is on Home, signed in to the test account.
-  - Home matches what the test account shows on your phone. D2's final word comes in Phase 7, on your own account.
-  - Thumbnails are sharp and titles are readable.
-  - Scrolling with the thumbstick is comfortable. Point at the grid and push forward or pull back; the next page loads as you near the end.
-  - Search: point at the search bar and the system keyboard appears. Its voice input (the microphone) works. Suggestions show as you type, and enter searches.
-  - Subscriptions, Watch later and History show what the test account holds.
-  - The test account's playlists are all there and open. Also try a channel from a search result.
-  - Also worth a glance: Back returns to where you were on a page; Refresh; and Settings → Sign out… asks first. Pick Cancel unless you mean it.
 
 - **R29, freezes after a burst of seeks:** you chose to investigate first. If a video freezes, tell the agent straight away so it can read `media-trace.txt` before the next video overwrites it.
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
@@ -30,6 +26,19 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 4 closed
+- Your headset checks:
+  1. Home matches the phone: yes.
+  2. Sharp thumbnails, readable titles: yes.
+  3. Thumbstick scrolling is comfortable, and could be 10% faster. Your list skipped a number, so the agent read "speed it up 10%" as scroll speed. It went from 1600 to 1760 px/s (`ScreenMotionSystem.LIST_SPEED_PX`). Say if you meant the keyboard.
+  4. Subscriptions, Watch later and History: yes.
+  5. Playlists open: yes.
+  - Overall: "Browsing works." Some tweaks and polish come at the end.
+- Your bug: opening a video, browsing, and opening another showed the previous video's last frame until the new one loaded. Media3 leaves the last frame on the surface.
+  - Fix: `PlaybackController.firstFrameShown` goes false on every start and stop, and true on `onRenderedFirstFrame`.
+  - `PanelVisibility.visible(state, videoReady)` swaps the video panel for the screen UI until then. The screen UI reads "Loading video…". 1 new test; 77 `:app` tests pass.
+  - Headset: Watch later, `open 2`, hold B, `open 3`. Log: "first frame 453 ms after start" and "first frame 289 ms after start", plus the stream lookup before each start, all now covered by the loading page. A timing screenshot was not possible: the headset's view showed a system scene at that moment, while the app kept playing.
 
 ### 2026-12-17 — Phase 4 agent checks pass
 - A screenshot of every page with real data, all kept in `captures/screens/` out of git because they show the test account's feeds:

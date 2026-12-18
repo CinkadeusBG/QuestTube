@@ -49,6 +49,14 @@ class PlaybackController(context: Context) {
     private var videoSize: VideoSize = VideoSize.UNKNOWN
     private var wasReady = false
     private var sessionLogged = false
+
+    /**
+     * True once the current video's first frame is on the surface. Until then the surface still holds the
+     * previous video's last frame, so the screen shows a loading page in its place (P4 owner report).
+     */
+    @Volatile var firstFrameShown = false
+        private set
+    private var startedAt = 0L
     private val trace = MediaTrace(context.getExternalFilesDir(null)?.let { File(it, "media-trace.txt") })
 
     /** Times the player ran out of data after it had started. */
@@ -65,6 +73,11 @@ class PlaybackController(context: Context) {
             ) {
                 this@PlaybackController.decoderName = decoderName
                 Log.i(tag, "video decoder $decoderName (${hardwareLabel(decoderName)}), started in ${initializationDurationMs} ms")
+            }
+
+            override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+                if (!firstFrameShown) Log.i(tag, "first frame ${android.os.SystemClock.elapsedRealtime() - startedAt} ms after start: ${label ?: "-"}")
+                firstFrameShown = true
             }
 
             override fun onVideoSizeChanged(eventTime: AnalyticsListener.EventTime, videoSize: VideoSize) {
@@ -150,6 +163,8 @@ class PlaybackController(context: Context) {
 
     private fun start(label: String, setMedia: () -> Unit) {
         endSession("replaced")
+        firstFrameShown = false
+        startedAt = android.os.SystemClock.elapsedRealtime()
         this.label = label
         sessionLogged = false
         trace.reset()
@@ -197,6 +212,7 @@ class PlaybackController(context: Context) {
     }
 
     fun stop() {
+        firstFrameShown = false
         endSession("stopped")
         player.stop()
     }

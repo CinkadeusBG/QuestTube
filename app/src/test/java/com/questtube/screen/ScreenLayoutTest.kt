@@ -85,4 +85,16 @@ class ScreenLayoutTest {
             AppState.Watching(videoId = "v", stack = AppState.HOME), AppState.Watching(videoId = "v", menusVisible = true, stack = AppState.HOME))
         for (s in states) assertTrue(!PanelVisibility.visible(s).containsAll(setOf(PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO)))
     }
+
+    @Test fun aStartingVideoShowsTheLoadingPageNotTheOldFrame() {
+        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME)
+        assertEquals(setOf(PanelId.SCREEN_UI), PanelVisibility.visible(watching, videoReady = false))
+        assertEquals(setOf(PanelId.SCREEN_VIDEO), PanelVisibility.visible(watching, videoReady = true))
+        val menus = watching.copy(menusVisible = true)
+        val starting = PanelVisibility.visible(menus, videoReady = false)
+        assertTrue(PanelId.SCREEN_UI in starting && PanelId.SCREEN_VIDEO !in starting && PanelId.TRANSPORT in starting)
+        // Browsing is unaffected.
+        val browsing = AppState.Browsing(AppState.HOME)
+        assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = false))
+    }
 }
