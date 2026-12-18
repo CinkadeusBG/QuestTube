@@ -297,7 +297,7 @@ Lists want the same thumbstick axis for scrolling. How the two share it is decis
 A setting, off by default. When it is on, the Screen UI panel and the Screen video panel use the SDK's cylinder shape in place of a quad. `CylinderShapeOptions` takes a radius, an arc width and a height, and is declared as a shape for both UI panels and media panels.
 
 - The radius starts near the default viewing distance and is tuned in the headset.
-- The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels, and the video panel is built to each video's aspect when the video loads. Page state and playback position are kept across a rebuild.
+- The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels. The video panel is not rebuilt per video: P2-5 found that a non-uniform `Scale` on the video panel entity reshapes the compositor layer, so the quad takes each video's aspect when its size is known (`VideoFit`), and the surface is kept. Page state and playback position are kept across a rebuild.
 - Moving the screen closer or farther leaves the shape alone, so the curve is exact at one distance and close enough at the others.
 - Side panels stay flat and keep their place at the screen's edges.
 - Meta's media guide does not list the cylinder among its video examples, so it is tried on the video panel early, in Phase 3.

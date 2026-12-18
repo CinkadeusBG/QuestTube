@@ -63,6 +63,7 @@ class PlaybackController(context: Context) {
 
             override fun onVideoSizeChanged(eventTime: AnalyticsListener.EventTime, videoSize: VideoSize) {
                 this@PlaybackController.videoSize = videoSize
+                if (videoSize.width > 0 && videoSize.height > 0) onVideoSize?.invoke(videoSize)
             }
 
             override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: androidx.media3.common.PlaybackException) {
@@ -90,6 +91,9 @@ class PlaybackController(context: Context) {
     val isReady: Boolean get() = player.playbackState == Player.STATE_READY
     val decodedSize: VideoSize get() = videoSize
     val hasError: Boolean get() = player.playerError != null
+
+    /** Told each real video size, on the main thread, so the screen can take the video's shape. */
+    var onVideoSize: ((VideoSize) -> Unit)? = null
 
     /** Called by the video panel when its surface exists. */
     fun setSurface(surface: Surface) {

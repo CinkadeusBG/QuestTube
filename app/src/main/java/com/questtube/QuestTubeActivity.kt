@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.questtube.scene.spawnFloor
 import com.questtube.screen.ScreenPlacement
+import com.questtube.screen.VideoFit
 import com.questtube.ui.PlaceholderScreen
 
 /**
@@ -118,10 +119,12 @@ class QuestTubeActivity : AppSystemActivity() {
         spawnFloor()
         // The screen is the video panel for now. The placeholder UI panel returns in Phase 3,
         // in front of the video by zIndex.
-        Entity.createPanelEntity(
-            R.id.video_panel,
-            ScreenPlacement.facingUser(),
-        )
+        val screen = ScreenPlacement(Entity.createPanelEntity(R.id.video_panel, ScreenPlacement.facingUser()))
+        playback.onVideoSize = { size ->
+            val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
+            screen.setFit(fit)
+            Log.i(QuestLog.tag("Screen"), "video ${size.width}x${size.height}: quad scale ${"%.3f".format(fit.x)} x ${"%.3f".format(fit.y)}")
+        }
 
         Log.i(QuestLog.tag("Scene"), "Dark room ready")
     }

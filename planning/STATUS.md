@@ -6,8 +6,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 in progress on branch `phase-2` (P2-1 to P2-4 done). D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Next task:** P2-5, aspect-fit quad for non-16:9 video.
+- **Phase:** 2 in progress on branch `phase-2` (P2-1 to P2-5 done). D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
+- **Next task:** P2-6, the per-session playback log line and the spike report.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -18,6 +18,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P2-5 done: the screen takes each video's shape
+- `screen/VideoFit.kt` (pure) fits the video inside the 16:9 box: wider keeps the full width, narrower the full height, and within 0.5% counts as 16:9. `ScreenPlacement.setFit` applies it as a non-uniform `Scale` on the video panel entity. `PlaybackController.onVideoSize` triggers it.
+- Simpler than the planned rebuild: the compositor layer follows the entity's scale, so the panel and its surface stay put. `03-architecture.md` updated.
+- Unit test `VideoFitTest` (4 pass).
+- Headset: the not-16:9 video (8jWaqCzucs8, 3552x2160) logged `quad scale 0.925 x 1.000`. In the screenshot (`spikes/img/P2-5-not-16x9.jpg`) the picture is 650 x 397 px, aspect 1.64 against the video's 1.644: no bars, no cropping. A 16:9 video for comparison (`P2-5-16x9.jpg`) is 702 x 397 px, aspect 1.77, at scale 1 x 1.
 
 ### 2026-12-17 — P2-4 done: right-controller input, seek, debug `seek`/`pause`/`pos`
 - `input/StickInterpreter.kt` (pure) turns the four digital stick bits into a 10 s step per sideways flick (repeat every 250 ms after 500 ms) and a forward/back depth event with no job yet. The first axis owns the stick until it centres; a diagonal arriving in one frame goes to sideways.

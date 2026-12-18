@@ -35,9 +35,22 @@ class ScreenPlacement(private val screen: Entity) {
         setDistanceMeters(current + deltaMeters)
     }
 
+    private var uniform = 1f
+    private var fit = VideoFit.Fit(1f, 1f)
+
     fun setUniformScale(scale: Float) {
-        val clamped = scale.coerceIn(MIN_SCALE, MAX_SCALE)
-        screen.setComponent(Scale(Vector3(clamped, clamped, 1f)))
+        uniform = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        applyScale()
+    }
+
+    /** Gives the quad the video's shape inside the 16:9 box (P2-5). */
+    fun setFit(fit: VideoFit.Fit) {
+        this.fit = fit
+        applyScale()
+    }
+
+    private fun applyScale() {
+        screen.setComponent(Scale(Vector3(uniform * fit.x, uniform * fit.y, 1f)))
     }
 
     companion object {
