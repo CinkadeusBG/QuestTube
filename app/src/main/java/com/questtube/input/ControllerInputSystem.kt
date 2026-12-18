@@ -16,7 +16,11 @@ import com.questtube.QuestLog
  * Thumbstick left and right seek 10 s (see [StickInterpreter]); A is play/pause, on press.
  * The left controller is ignored for now; the architecture says it may mirror the right later.
  */
-class ControllerInputSystem(private val dispatch: (PlayerIntent) -> Unit) : SystemBase() {
+class ControllerInputSystem(
+    private val dispatch: (PlayerIntent) -> Unit,
+    /** The forward/back axis: -1, 0 or +1. Called on the frame thread. D6: lists will claim it in P3-7. */
+    private val onDepth: (Int) -> Unit = {},
+) : SystemBase() {
     private val tag = QuestLog.tag("Input")
     private val stick = StickInterpreter()
     private val main = Handler(Looper.getMainLooper())
@@ -39,8 +43,7 @@ class ControllerInputSystem(private val dispatch: (PlayerIntent) -> Unit) : Syst
         )) {
             when (event) {
                 is StickEvent.Step -> send(PlayerIntent.Seek(event.direction))
-                // No job until Phase 3 (D6). Logged so a headset check can see it was recognised.
-                is StickEvent.Depth -> Log.i(tag, "depth axis ${event.direction}")
+                is StickEvent.Depth -> { onDepth(event.direction); Log.i(tag, "depth axis ${event.direction}") }
             }
         }
 

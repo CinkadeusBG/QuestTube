@@ -50,6 +50,8 @@ import androidx.compose.runtime.getValue
 import com.questtube.screen.PanelId
 import com.questtube.screen.ScreenLayout
 import com.questtube.screen.ScreenLayoutSystem
+import com.questtube.screen.ScreenMotionSystem
+import com.questtube.ui.SettingsScreen
 import com.questtube.screen.ScreenPlacement
 import com.questtube.screen.ScreenRig
 import com.questtube.auth.AccountSession
@@ -87,6 +89,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private var testJob: kotlinx.coroutines.Job? = null
     private val store = AppStore()
     private var rig: ScreenRig? = null
+    private var motion: ScreenMotionSystem? = null
     /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
     @Volatile private var directPlayback = false
 
@@ -147,12 +150,15 @@ class QuestTubeActivity : AppSystemActivity() {
             systemManager.unregisterSystem<LocomotionSystem>()
         }
 
-        systemManager.registerSystem(ControllerInputSystem(::dispatch))
+        val screenPrefs = getSharedPreferences("screen", MODE_PRIVATE)
 
         CodecProbe.logDecoders()
         spawnFloor()
         // The screen rig: six panels hanging from one parent, shown by state (P3-2).
         val screen = ScreenRig.create().also { rig = it }
+        val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
+        systemManager.registerSystem(motionSystem)
+        systemManager.registerSystem(ControllerInputSystem(::dispatch, onDepth = { motionSystem.depth = it }))
         systemManager.registerSystem(ScreenLayoutSystem(screen, store.state) { directPlayback })
         store.onTransition = ::onTransition
         account.start()
@@ -311,6 +317,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
         "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
         "state" -> describe(store.state.value)
+        "screen" -> motion?.pose?.let { "screen ${"%.2f".format(it.distance)} m, yaw ${it.yawDegrees}, pitch ${it.pitchDegrees}" } ?: "no rig"
+        "reset-screen" -> { motion?.reset(); "screen reset" }
         // Store intents, the same ones real input sends (03-architecture.md section 7).
         "menus" -> intent(Intent.PressB)
         "hold-b" -> intent(Intent.HoldB)
@@ -322,6 +330,10 @@ class QuestTubeActivity : AppSystemActivity() {
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("depth ")) {
+            // Hold the stick's forward/back axis: `depth -1` (closer), `depth +1` (farther), `depth 0` (release).
+            val d = command.removePrefix("depth ").trim().removePrefix("+").toIntOrNull()?.coerceIn(-1, 1)
+            if (d == null) "depth takes -1, 0 or +1" else { motion?.depth = d; "depth $d" }
         } else if (command.startsWith("goto ")) {
             val page = pageFor(command.removePrefix("goto ").trim())
             if (page == null) "unknown page" else intent(Intent.Navigate(page))
@@ -418,7 +430,13 @@ class QuestTubeActivity : AppSystemActivity() {
                         val s by store.state.collectAsState()
                         when (val st = s) {
                             is AppState.SignedOut -> SignInScreen(st, onOpenBrowser = ::openInBrowser, onRetry = { account.beginSignIn() })
-                            is AppState.Browsing -> PanelPlaceholder(st.page.toString(), listOf("Back stack: " + st.stack.size))
+                            is AppState.Browsing -> if (st.page == Page.Settings) {
+                                SettingsScreen(
+                                    accountHandle = auth.storedHandle(),
+                                    onResetScreen = { motion?.reset() },
+                                    onSignOut = { store.dispatch(Intent.SignOut) },
+                                )
+                            } else PanelPlaceholder(st.page.toString(), listOf("Back stack: " + st.stack.size))
                             is AppState.Watching -> PlaceholderScreen()
                         }
                     }

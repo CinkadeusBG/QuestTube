@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-5 done. The headset app is signed in to the test account.
-- **Next task:** P3-6, screen distance on the thumbstick's forward/back axis, saved between sessions. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-6 done. The headset app is signed in to the test account.
+- **Next task:** P3-7, browsing input: B goes back, lists scroll by stick and by trigger-drag (D6 default). First find out whether the SDK scrolls a panel under the pointer by itself. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-6 done: screen distance on the stick, saved
+- `screen/RigPose.kt` (pure): the rig sits on a sphere around you (distance, yaw, pitch; yaw and pitch come with the grab in P3-9) and always faces its centre. `DistanceMotion` (pure): a fixed top speed of 1.6 m/s reached over 0.4 s by smoothstep, never slower than 8% so a tap still nudges. Limits 1.5 m to 8 m. 8 tests (`RigPoseTest`); 59 `:app` tests pass.
+- `screen/ScreenMotionSystem.kt` moves the rig each frame while the stick's forward/back axis is held (pull back = closer). The pose goes to shared preferences on release. The stick always moves the screen for now; P3-7 hands the axis to lists under the pointer (D6).
+- Settings page (`ui/SettingsScreen.kt`, opened by Account): who is signed in, "Put the screen back in front of me", "Sign out".
+- Debug commands: `depth -1|0|+1` (hold the axis, as the stick does), `screen` (the pose), `reset-screen`.
+- Headset: 1 s of `depth -1` went 3.50 → 2.17 m (screenshot `spikes/img/P3-6-closer.jpg`: the screen fills more of the view, and the top bar came with it). After an app restart: 2.17 m. Holding `depth +1` stopped at 8.00 m. `reset-screen`: 3.50 m.
+- Yours to judge in the headset: the speed, and whether 1.5 m and 8 m suit you as limits.
 
 ### 2026-12-17 — P3-5 done: theme
 - `ui/Theme.kt`: `QtTheme` (dark scheme, large type: body 34 sp, titles 40-52 sp, the sign-in code 110 sp) and `QtButton`, the one button. Targets are at least 72 x 144 dp. Hover lifts the background and draws a 3 dp white outline, a press darkens further, and a disabled button is faint and ignores the pointer. Hover comes from Compose's own hover tracking: the SDK's `PanelInputListener` turns the ray into Android motion events and counts hovering as input (0.15.0 reference).
