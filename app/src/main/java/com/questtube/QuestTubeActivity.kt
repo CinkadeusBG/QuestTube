@@ -215,6 +215,9 @@ class QuestTubeActivity : AppSystemActivity() {
     private var motion: ScreenMotionSystem? = null
     private var controllerInput: ControllerInputSystem? = null
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
+    /** Autoplay the next video (P4-7; used by the Up next panel in Phase 5). On by default, as on YouTube. */
+    private val autoplaySetting = androidx.compose.runtime.mutableStateOf(true)
+    private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
     /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
@@ -284,6 +287,7 @@ class QuestTubeActivity : AppSystemActivity() {
         // The screen rig: six panels hanging from one parent, shown by state (P3-2).
         ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
         curvedSetting.value = ScreenRig.startCurved
+        autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
         val screen = ScreenRig.create().also { rig = it }
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
         systemManager.registerSystem(motionSystem)
@@ -381,6 +385,12 @@ class QuestTubeActivity : AppSystemActivity() {
             Log.i(tag, "-- ${if (failed == 0) "all lines pass" else "$failed failed"}")
         }
         return "doctor started; lines go to QuestTube/Doctor"
+    }
+
+    private fun setAutoplay(on: Boolean) {
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("autoplay", on).apply()
+        autoplaySetting.value = on
+        Log.i(QuestLog.tag("Settings"), "autoplay ${if (on) "on" else "off"}")
     }
 
     private fun setCurved(on: Boolean) {
@@ -522,6 +532,10 @@ class QuestTubeActivity : AppSystemActivity() {
         "reset-screen" -> { motion?.reset(); "screen reset" }
         "curved on" -> { setCurved(true); "curved on" }
         "curved off" -> { setCurved(false); "curved off" }
+        "autoplay on" -> { setAutoplay(true); "autoplay on" }
+        "autoplay off" -> { setAutoplay(false); "autoplay off" }
+        "settings" -> "curved ${curvedSetting.value}, autoplay ${autoplaySetting.value}, sign-out asking ${confirmingSignOut.value}"
+        "signout-ask" -> { confirmingSignOut.value = true; "sign-out confirmation showing" }
         // Store intents, the same ones real input sends (03-architecture.md section 7).
         "menus" -> intent(Intent.PressB)
         "hold-b" -> intent(Intent.HoldB)
@@ -655,11 +669,16 @@ class QuestTubeActivity : AppSystemActivity() {
                         when (val st = s) {
                             is AppState.SignedOut -> SignInScreen(st, onOpenBrowser = ::openInBrowser, onRetry = { account.beginSignIn() })
                             is AppState.Browsing -> if (st.page == Page.Settings) {
+                                // Coming to Settings never finds a half-finished sign-out.
+                                LaunchedEffect(Unit) { confirmingSignOut.value = false }
                                 SettingsScreen(
                                     accountHandle = auth.storedHandle(),
                                     curved = curvedSetting.value,
                                     onCurved = ::setCurved,
+                                    autoplay = autoplaySetting.value,
+                                    onAutoplay = ::setAutoplay,
                                     onResetScreen = { motion?.reset() },
+                                    confirmingSignOut = confirmingSignOut,
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
                             } else if (st.page is Page.Search) {

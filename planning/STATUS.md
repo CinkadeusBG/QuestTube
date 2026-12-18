@@ -8,8 +8,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-6 done.
-- **Next task:** P4-7, the account menu (sign out) and Settings: curved screen, autoplay, reset screen position.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-7 done.
+- **Next task:** the Phase 4 agent checks: a screenshot of every page, and frame rate while scrolling.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,17 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P4-7 done: account menu and Settings
+- The top bar's Account button opens Settings. It has three sections:
+  - Account: who is signed in, and Sign out…, which asks "Sign out of @… on this headset?" with Sign out and Cancel. Signing out revokes the token, and a stray click is easy at 3 m. Coming back to Settings never finds the question still open.
+  - Screen: curved on/off, and put the screen back in front of me.
+  - Playback: autoplay next video, on by default as on YouTube. It is saved in the "settings" preferences, and Phase 5's Up next toggle will use the same setting.
+- Debug commands: `autoplay on|off`, `settings` (prints all three), `signout-ask` (shows the question without signing out).
+- Headset:
+  - `autoplay off`, force-stop and relaunch → `settings` read autoplay false.
+  - `signout-ask` showed the question (screenshot `captures/screens/P4-7-settings.jpg`, kept out of git because it shows the account handle). Nothing was signed out.
+  - Autoplay was put back on, and the screen back to straight ahead.
 
 ### 2026-12-17 — P4-6 done: Back returns to where you were
 - Each page's grid state lives with its pager, keyed by page, so Back and leaving a video find the page as it was.
