@@ -76,6 +76,17 @@ object ClientProfiles {
      */
     const val TV_SIGN_IN_PAGE_USER_AGENT = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
 
+    /**
+     * The user agent to fetch a stream URL's bytes with, when the URL was signed for a client whose app
+     * must be the one asking: NewPipe's `VISIONOS` URLs (`c=VISIONOS`). Null for any other URL.
+     * Taken from NewPipeExtractor itself, so it follows the extractor's visionOS client version, as
+     * NewPipe's own player does (`YoutubeHttpDataSource`, TeamNewPipe/NewPipe dev, read 2026-12-18).
+     */
+    fun streamUserAgent(url: String): String? =
+        if (org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.isVisionOsStreamingUrl(url))
+            org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.getVisionOsUserAgent(null)
+        else null
+
     val all = listOf(TV, ANDROID_VR, WEB)
 
     fun byKey(key: String): ClientProfile? = all.firstOrNull { it.key.equals(key, ignoreCase = true) }

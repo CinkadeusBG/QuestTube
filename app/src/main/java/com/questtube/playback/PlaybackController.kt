@@ -184,9 +184,14 @@ class PlaybackController(context: Context) {
      * manifest. Live: YouTube's own HLS manifest.
      */
     fun play(streams: ResolvedStreams, selection: Selection?, label: String, startMs: Long = 0) {
-        val upstream = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgentFor(streams.resolver))
+        // The agent is a default header, so StreamRequests can set the visionOS one per request (R29).
+        val plain = DefaultHttpDataSource.Factory()
+            .setUserAgent(null)
+            .setDefaultRequestProperties(mapOf("User-Agent" to userAgentFor(streams.resolver)))
+            .setKeepPostFor302Redirects(true)
             .setAllowCrossProtocolRedirects(false)
+        val requests = StreamRequests()
+        val upstream = androidx.media3.datasource.ResolvingDataSource.Factory(plain) { requests.transform(it) }
         val http: androidx.media3.datasource.DataSource.Factory =
             if (com.questtube.BuildConfig.DEBUG) androidx.media3.datasource.DataSource.Factory { DroppableDataSource(upstream.createDataSource()) }
             else upstream
