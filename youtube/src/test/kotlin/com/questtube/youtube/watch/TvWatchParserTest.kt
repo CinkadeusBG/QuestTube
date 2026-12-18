@@ -29,6 +29,9 @@ class TvWatchParserTest {
             "pivot":{"sectionListRenderer":{
               "contents":[{"shelfRenderer":{"content":{"horizontalListRenderer":{"items":[${tile("r0000000001")},${tile("r0000000002")}]}}}}],
               "continuations":[{"nextContinuationData":{"continuation":"RELATED_2"}}]}}}},
+          "transportControls":{"transportControlsRenderer":{"buttons":[
+            {"button":{"toggleButtonRenderer":{"isToggled":false}}},
+            {"button":{"likeButtonRenderer":{"likeStatus":"DISLIKE","likesAllowed":true}}}]}},
           "engagementPanels":[
             $commentsPanel,
             {"engagementPanelSectionListRenderer":{"content":{"structuredDescriptionContentRenderer":{"items":[
@@ -59,6 +62,7 @@ class TvWatchParserTest {
         assertEquals("19M", d.likes)
         assertEquals("Line one.\nLine two.", d.description)
         assertEquals("2.4M", d.commentCount)
+        assertEquals(Rating.DISLIKE, d.rating)
     }
 
     @Test

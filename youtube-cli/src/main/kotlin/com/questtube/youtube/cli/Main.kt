@@ -33,6 +33,7 @@ fun main(args: Array<String>) {
         println("  suggest QUERY")
         println("  resolve VIDEO_ID... [--resolver android_vr|newpipe|both] [--download] [--chunk-mb N] [--formats]")
         println("  tvplayer VIDEO_ID... [--solve-newpipe] [--download]   (P1-6 spike: signed-in TV player)")
+        println("  like | dislike | save VIDEO_ID, subscribe CHANNEL_ID   (round trip on the test account only, undone)")
         return
     }
     val code = try {
@@ -48,7 +49,7 @@ fun main(args: Array<String>) {
             "resolve" -> resolveCommand(args.drop(1))
             "tvplayer" -> tvPlayerSpike(args.drop(1))
             "live" -> liveCommand(args.drop(1))
-            "like", "subscribe", "save" -> writeCommand(cmd, args.drop(1))
+            "like", "dislike", "subscribe", "save" -> writeCommand(cmd, args.drop(1))
             "report-play" -> reportPlayCommand(args.drop(1))
             "doctor" -> doctorCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))

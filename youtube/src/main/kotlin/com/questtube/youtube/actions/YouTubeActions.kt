@@ -20,6 +20,8 @@ import kotlinx.serialization.json.putJsonObject
 /** The account writes the app makes: like, subscribe, save to Watch later, and their undos. */
 interface YouTubeActions {
     suspend fun like(videoId: String)
+    suspend fun dislike(videoId: String)
+    /** Clears a like or a dislike. */
     suspend fun removeLike(videoId: String)
     suspend fun subscribe(channelId: String)
     suspend fun unsubscribe(channelId: String)
@@ -77,6 +79,9 @@ class TvYouTubeActions(
 ) : YouTubeActions {
 
     override suspend fun like(videoId: String) = write("like/like", likeBody(videoId))
+
+    // YouTube.js `LikeEndpoint` (read 17 Dec 2026): DISLIKE goes to like/dislike, same body as like.
+    override suspend fun dislike(videoId: String) = write("like/dislike", likeBody(videoId))
 
     override suspend fun removeLike(videoId: String) = write("like/removelike", likeBody(videoId))
 

@@ -18,6 +18,14 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+        // Until your own account signs in (end of Phase 7), the app writes (like, subscribe, save) only on
+        // the test account named in the bench config outside the repo, as the bench does. Empty: no writes.
+        val benchConfig = File(System.getProperty("user.home"), ".questtube/config.json")
+        val writeAccount = if (benchConfig.isFile) {
+            ((groovy.json.JsonSlurper().parse(benchConfig) as Map<*, *>)["testAccount"] as? String).orEmpty()
+                .let { if (it.isEmpty() || it.startsWith("@")) it else "@$it" }
+        } else ""
+        buildConfigField("String", "WRITE_ACCOUNT", "\"$writeAccount\"")
     }
 
     packaging {

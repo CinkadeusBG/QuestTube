@@ -100,3 +100,32 @@ fun QtButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = tr
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (enabled || selected) Qt.Text else Qt.Faint)
     }
 }
+
+/**
+ * A button that stays pressable while on (P5-6: like, subscribe, save). On shows the accent bar, like the
+ * current page in the navigation; [busy] dims it while its write is in flight.
+ */
+@Composable
+fun QtToggle(label: String, on: Boolean, modifier: Modifier = Modifier, busy: Boolean = false, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val pressed by source.collectIsPressedAsState()
+    val bg = when {
+        pressed -> Qt.Pressed
+        hovered -> Qt.Hover
+        on -> Qt.Hover
+        else -> Qt.Raised
+    }
+    Box(
+        modifier
+            .defaultMinSize(minWidth = Qt.MinTarget * 2, minHeight = Qt.MinTarget)
+            .background(bg, Qt.Corner)
+            .border(3.dp, if (hovered) Qt.Text else Color.Transparent, Qt.Corner)
+            .drawBehind { if (on) drawRect(Qt.Accent, size = androidx.compose.ui.geometry.Size(8.dp.toPx(), size.height)) }
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (busy) Qt.Dim else Qt.Text)
+    }
+}

@@ -34,7 +34,12 @@ data class VideoDetails(
     val description: String?,
     /** "2.4M" */
     val commentCount: String?,
+    /** The signed-in account's rating of the video. Null if the response does not say. */
+    val rating: Rating? = null,
 )
+
+/** A video's rating by the signed-in account, as the TV like button reports it (`likeStatus`). */
+enum class Rating { LIKE, DISLIKE, INDIFFERENT }
 
 data class Comment(
     val id: String,
@@ -127,6 +132,9 @@ object TvWatchParser {
             likes = likes,
             description = JsonTree.text(body?.get("descriptionBodyText"))?.takeIf { it.isNotBlank() },
             commentCount = commentsPanel?.obj("header")?.obj("engagementPanelTitleHeaderRenderer")?.get("contextualInfo")?.let(JsonTree::text),
+            // The TV player's own like button, under `transportControls`.
+            rating = root["transportControls"]?.let { first(it, "likeButtonRenderer") }?.str("likeStatus")
+                ?.let { s -> Rating.entries.firstOrNull { it.name == s } },
         )
         val pivot = swn.obj("pivot") ?: JsonObject(emptyMap())
         return WatchPage(details, TvFeedParser.parse(pivot), commentsState(commentsPanel))

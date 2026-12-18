@@ -9,6 +9,8 @@ import com.questtube.youtube.auth.YouTubeAuth
 import com.questtube.youtube.feeds.Feed
 import com.questtube.youtube.feeds.VideoItem
 import com.questtube.youtube.feeds.TvYouTubeFeeds
+import com.questtube.youtube.watch.Rating
+import com.questtube.youtube.watch.TvYouTubeWatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
@@ -21,7 +23,7 @@ private class RoundTrip(
 )
 
 /**
- * `like VIDEO_ID`, `subscribe CHANNEL_ID`, `save VIDEO_ID` (P1-8).
+ * `like VIDEO_ID`, `dislike VIDEO_ID` (P5-6), `subscribe CHANNEL_ID`, `save VIDEO_ID` (P1-8).
  *
  * Each is a round trip on the test account: read, write, read back, undo, read back. The undo runs even
  * when the first read-back fails. The guard is asked before anything else, so on any account but the
@@ -52,6 +54,9 @@ internal suspend fun roundTrip(cmd: String, target: String): Int {
         feeds.feed(feed).items.any { item -> item is VideoItem && item.id == id }
     val trip = when (cmd) {
         "like" -> RoundTrip("liked", { firstPageHas(Feed.LIKED, target) }, { actions.like(target) }, { actions.removeLike(target) })
+        // A dislike shows in no feed; the video's own `next` response reports it.
+        "dislike" -> RoundTrip("disliked", { TvYouTubeWatch(it).watch(target).details.rating == Rating.DISLIKE },
+            { actions.dislike(target) }, { actions.removeLike(target) })
         "subscribe" -> RoundTrip("subscribed", { feeds.channel(target).subscribed == true },
             { actions.subscribe(target) }, { actions.unsubscribe(target) })
         "save" -> RoundTrip("in Watch later", { firstPageHas(Feed.WATCH_LATER, target) },

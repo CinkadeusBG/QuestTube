@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-6, like / dislike / remove, subscribe / unsubscribe, save to Watch later, with instant UI and rollback.
+- **Next task:** P5-7, live streams: play, live badge, seek inside the DVR window, jump to live.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,36 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-6 done: like, dislike, subscribe, save, with instant UI and rollback
+- `:youtube`:
+  - `YouTubeActions.dislike`, at `like/dislike` with the same body as like. The path comes from YouTube.js `LikeEndpoint` (`LIKE_API_PATH`, `DISLIKE_API_PATH`, `REMOVE_LIKE_API_PATH`), read 17 Dec 2026.
+  - `VideoDetails.rating`, from the TV `next` response's `transportControls` like button (`likeStatus`).
+  - Bench `dislike VIDEO_ID` round trip; `watch` prints the rating. Parser test updated. 63 `:youtube` tests pass.
+  - Bench, test account: `dislike xeXV1KoX034` → disliked OK, undo OK (6 requests, 2 writes).
+- Left panel:
+  - Like and Dislike side by side, then Save to Watch later. Under the channel row, Subscribe / Subscribed.
+  - A press shows the new state at once, and the button dims while its write is in flight. A second press meanwhile does nothing, so taps never queue requests.
+  - On failure only that field goes back, and the panel reads "Couldn't change … Nothing changed." Nothing retries.
+  - Logic in `state/Engagement.kt` (pure, `EngagementTest` 4). 94 `:app` tests pass.
+- Saved: no response says whether a video is in Watch later. It shows as saved only when the loaded Watch later page holds it, or after you save it.
+- After a write, the library page it affects (Liked, Subscriptions or Watch later) reloads on your next visit. It stays put while a playlist from it is playing.
+- Write guard in the app, `QuestTubeActivity.writeGuard`:
+  - Until your own account signs in (end of Phase 7), the app writes only on the test account named in `~/.questtube/config.json`.
+  - The name reaches `BuildConfig.WRITE_ACCOUNT` at build time. Only the generated build file holds it, so it is not in git.
+  - Any other account, or no config, is refused before a request is sent.
+- Debug commands: `engagement`, `like`, `dislike`, `save`, `subscribe`, `fail-next-write`.
+- Headset, test account, xeXV1KoX034. Every write was undone in the same run:
+
+  | Press | App state | Bench read-back | Undone, bench read-back |
+  |---|---|---|---|
+  | Like | LIKE | in Liked | not in Liked |
+  | Dislike | DISLIKE | `rating: DISLIKE` | `INDIFFERENT` |
+  | Save | saved true | in Watch later | not in Watch later |
+  | Subscribe | subscribed true | `subscribed=true` | `subscribed=false` |
+
+  `fail-next-write`, then Like: the rating went back to INDIFFERENT, the notice showed, and the log reads "Rate(rating=LIKE) failed, rolled back: WriteRefusedException". Nothing was sent.
+- Phase 5 agent check "Like read back by the CLI, then removed": done (first row).
 
 ### 2026-12-17 — P5-5 done: player settings inside the transport panel
 - A Settings button sits at the right of the transport bar. It opens a menu above the bar, inside the same panel (no `Popup` or `Dialog`). The menu has three columns:

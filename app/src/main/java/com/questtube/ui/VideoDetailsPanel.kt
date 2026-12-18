@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.questtube.browse.CommentPager
+import com.questtube.state.Engagement
+import com.questtube.youtube.watch.Rating
 import com.questtube.input.stickScrollable
 import com.questtube.youtube.watch.Comment
 import com.questtube.youtube.watch.CommentsState
@@ -49,6 +51,16 @@ import com.questtube.youtube.watch.WatchPage
  * What the app knows about the video being watched: the `next` response once it arrives, or why it
  * didn't. [comments] exists when the video has comments turned on.
  */
+/** The left panel's account actions (P5-6) and what they show. [notice] says why a write was undone. */
+data class DetailsActions(
+    val engagement: Engagement,
+    val notice: String?,
+    val onLike: () -> Unit,
+    val onDislike: () -> Unit,
+    val onSubscribe: () -> Unit,
+    val onSave: () -> Unit,
+)
+
 data class WatchInfo(
     val videoId: String,
     val page: WatchPage? = null,
@@ -71,6 +83,7 @@ fun VideoDetailsPanel(
     descriptionExpanded: MutableState<Boolean>,
     onChannel: (String) -> Unit,
     onRetry: () -> Unit,
+    actions: DetailsActions,
 ) {
     QtTheme {
         Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
@@ -83,7 +96,7 @@ fun VideoDetailsPanel(
                         QtButton("Try again", onClick = onRetry)
                     }
                 }
-                else -> Details(page, info.comments, active, listState, descriptionExpanded, onChannel)
+                else -> Details(page, info.comments, active, listState, descriptionExpanded, onChannel, actions)
             }
         }
     }
@@ -97,8 +110,10 @@ private fun Details(
     listState: LazyListState,
     descriptionExpanded: MutableState<Boolean>,
     onChannel: (String) -> Unit,
+    actions: DetailsActions,
 ) {
     val d = page.details
+    val e = actions.engagement
     val comments = pager?.state?.collectAsState()?.value
     LaunchedEffect(pager, active) { if (active) pager?.start() }
     // The next page when the last few comments come into view.
@@ -126,7 +141,25 @@ private fun Details(
                 if (likes != null) Text(likes, style = Small, color = Qt.Dim)
             }
         }
-        d.channel?.let { name -> item { ChannelRow(name, d.subscribers, d.channelThumbnailUrl, d.channelId?.let { id -> { onChannel(id) } }) } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val rating = e.rating
+                    QtToggle("Like", rating == Rating.LIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending, onClick = actions.onLike)
+                    QtToggle("Dislike", rating == Rating.DISLIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending, onClick = actions.onDislike)
+                }
+                QtToggle(if (e.saved == true) "Saved to Watch later" else "Save to Watch later", e.saved == true, Modifier.fillMaxWidth(),
+                    busy = Engagement.Kind.SAVE in e.pending, onClick = actions.onSave)
+                actions.notice?.let { Text(it, style = Small, color = Qt.Error) }
+            }
+        }
+        d.channel?.let { name -> item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChannelRow(name, d.subscribers, d.channelThumbnailUrl, d.channelId?.let { id -> { onChannel(id) } })
+                if (d.channelId != null) QtToggle(if (e.subscribed == true) "Subscribed" else "Subscribe", e.subscribed == true,
+                    Modifier.fillMaxWidth(), busy = Engagement.Kind.SUBSCRIPTION in e.pending, onClick = actions.onSubscribe)
+            }
+        } }
         d.description?.takeIf { it.isNotBlank() }?.let { description -> item {
             Column(Modifier.fillMaxWidth().background(Qt.Raised, Qt.Corner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

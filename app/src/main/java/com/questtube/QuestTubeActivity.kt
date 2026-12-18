@@ -82,6 +82,9 @@ import com.questtube.ui.TransportBar
 import com.questtube.ui.PlayerSettings
 import com.questtube.ui.QualityOption
 import com.questtube.ui.VideoDetailsPanel
+import com.questtube.ui.DetailsActions
+import com.questtube.state.Engagement
+import com.questtube.youtube.watch.Rating
 import com.questtube.ui.UpNextPanel
 import com.questtube.ui.QueueView
 import com.questtube.state.PlayQueue
@@ -119,6 +122,30 @@ class QuestTubeActivity : AppSystemActivity() {
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
     private val feeds by lazy { TvYouTubeFeeds(innerTube) }
     private val watchApi by lazy { com.questtube.youtube.watch.TvYouTubeWatch(innerTube) }
+    private val actionsApi by lazy { com.questtube.youtube.actions.TvYouTubeActions(innerTube, writeGuard) }
+    /** Debug: the next write is refused before anything is sent, to show the rollback (P5-6). */
+    @Volatile private var failNextWrite = false
+
+    /**
+     * Until your own account signs in at the end of Phase 7, writes go only to the test account named in the
+     * bench config (`BuildConfig.WRITE_ACCOUNT`, read at build time from outside the repo), as on the bench.
+     * Anything else is refused before a request is sent.
+     */
+    private val writeGuard = com.questtube.youtube.actions.WriteGuard {
+        if (BuildConfig.DEBUG && failNextWrite) {
+            failNextWrite = false
+            throw com.questtube.youtube.actions.WriteRefusedException("debug: simulated failure")
+        }
+        val allowed = BuildConfig.WRITE_ACCOUNT.removePrefix("@")
+        val handle = auth.storedHandle()?.removePrefix("@")
+        if (allowed.isEmpty() || handle == null || !handle.equals(allowed, ignoreCase = true)) {
+            throw com.questtube.youtube.actions.WriteRefusedException("writes go only to the test account until Phase 7")
+        }
+    }
+
+    /** Your rating, subscription and Watch later state for the video playing, shown at once on a press. */
+    private val engagement = androidx.compose.runtime.mutableStateOf(Engagement())
+    private val engagementNotice = androidx.compose.runtime.mutableStateOf<String?>(null)
     /** The watched video's details and comments (P5-3), and the left panel's own state for it. */
     private val watchInfo = androidx.compose.runtime.mutableStateOf<WatchInfo?>(null)
     private val detailsList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
@@ -414,6 +441,59 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
+    /**
+     * A press on Like, Dislike, Subscribe or Save (P5-6): shown at once, then one write. On failure that field
+     * goes back to what it was and the panel says so. Nothing is retried.
+     */
+    private fun press(w: Engagement.Write?) {
+        w ?: return
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        val channelId = watchInfo.value?.takeIf { it.videoId == videoId }?.page?.details?.channelId
+        if (w is Engagement.Write.Subscribe && channelId == null) return
+        val before = engagement.value
+        engagement.value = before.applying(w)
+        engagementNotice.value = null
+        val tag = QuestLog.tag("Actions")
+        scope.launch {
+            val still = { (store.state.value as? AppState.Watching)?.videoId == videoId }
+            try {
+                when (w) {
+                    is Engagement.Write.Rate -> when (w.rating) {
+                        Rating.LIKE -> actionsApi.like(videoId)
+                        Rating.DISLIKE -> actionsApi.dislike(videoId)
+                        Rating.INDIFFERENT -> actionsApi.removeLike(videoId)
+                    }
+                    is Engagement.Write.Subscribe -> if (w.on) actionsApi.subscribe(channelId!!) else actionsApi.unsubscribe(channelId!!)
+                    is Engagement.Write.Save -> if (w.on) actionsApi.saveToWatchLater(videoId)
+                        else check(actionsApi.removeFromWatchLater(videoId)) { "not on the first page of Watch later" }
+                }
+                Log.i(tag, "$w done")
+                if (still()) engagement.value = engagement.value.done(w)
+                // The library pages it changes load fresh next time (not the playlist being played through).
+                feeds.invalidate()
+                val stale = when (w) {
+                    is Engagement.Write.Rate -> "liked"
+                    is Engagement.Write.Subscribe -> "subscriptions"
+                    is Engagement.Write.Save -> WATCH_LATER_KEY
+                }
+                if (playQueue.value?.sourceKey != stale) { pagers.remove(stale); grids.remove(stale) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "$w failed, rolled back: ${e.javaClass.simpleName}: ${e.message}")
+                if (still()) {
+                    engagement.value = engagement.value.rolledBack(w, before)
+                    engagementNotice.value = when (w) {
+                        is Engagement.Write.Rate -> "Couldn't change your rating."
+                        is Engagement.Write.Subscribe -> "Couldn't change your subscription."
+                        is Engagement.Write.Save -> "Couldn't change Watch later."
+                    } + " Nothing changed."
+                }
+                onBrowseError(e)
+            }
+        }
+    }
+
     /** The quality menu's entries: every height the selector can play here, highest first, as "2160p60". */
     private fun qualityOptions(s: YouTubePlayback.Started?): List<QualityOption> {
         val streams = s?.streams?.takeIf { !it.isLive } ?: return emptyList()
@@ -527,6 +607,8 @@ class QuestTubeActivity : AppSystemActivity() {
         watchInfo.value = WatchInfo(videoId)
         detailsList.value = androidx.compose.foundation.lazy.LazyListState()
         upNextList.value = androidx.compose.foundation.lazy.LazyListState()
+        engagement.value = Engagement()
+        engagementNotice.value = null
         descriptionExpanded.value = false
         val tag = QuestLog.tag("Watch")
         watchJob = scope.launch {
@@ -539,6 +621,9 @@ class QuestTubeActivity : AppSystemActivity() {
                 val related = FeedPager(scope, "related", { c -> if (c == null) page.related else watchApi.moreRelated(c) },
                     keep = { it is VideoItem }, log = { line -> Log.i(tag, line) }, onError = ::onBrowseError).also { it.start() }
                 watchInfo.value = WatchInfo(videoId, page, comments = comments, related = related)
+                // Saved is known only when Watch later has been loaded and holds the video.
+                val saved = pagers[WATCH_LATER_KEY]?.state?.value?.items?.any { it.id == videoId }?.takeIf { it }
+                engagement.value = Engagement(rating = page.details.rating, subscribed = page.details.subscribed, saved = saved)
                 Log.i(tag, "details loaded: comments ${if (comments != null) "on" else "off"}, related ${page.related.items.size}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -658,6 +743,14 @@ class QuestTubeActivity : AppSystemActivity() {
                                 descriptionExpanded = descriptionExpanded,
                                 onChannel = { store.dispatch(Intent.SelectChannel(it)) },
                                 onRetry = { loadWatchInfo(st.videoId) },
+                                actions = DetailsActions(
+                                    engagement = engagement.value,
+                                    notice = engagementNotice.value,
+                                    onLike = { press(engagement.value.pressLike()) },
+                                    onDislike = { press(engagement.value.pressDislike()) },
+                                    onSubscribe = { press(engagement.value.pressSubscribe()) },
+                                    onSave = { press(engagement.value.pressSave()) },
+                                ),
                             )
                             is AppState.Browsing -> LeftNav(st.page) { store.dispatch(Intent.Navigate(it)) }
                             is AppState.SignedOut -> PanelPlaceholder("")
@@ -800,6 +893,13 @@ class QuestTubeActivity : AppSystemActivity() {
                 "(expanded ${descriptionExpanded.value}), comments ${c?.comments?.size ?: "off"} in ${c?.pages ?: 0} pages" +
                 (if (c?.endReached == true) ", end" else "") + ", list at item ${detailsList.value.firstVisibleItemIndex}"
         } ?: "not watching"
+        "engagement" -> engagement.value.let { e -> "rating ${e.rating ?: "?"}, subscribed ${e.subscribed ?: "?"}, saved ${e.saved ?: "?"}, " +
+            "pending ${e.pending.ifEmpty { null } ?: "-"}, notice ${engagementNotice.value ?: "-"}" }
+        "like" -> { press(engagement.value.pressLike()); "pressed Like" }
+        "dislike" -> { press(engagement.value.pressDislike()); "pressed Dislike" }
+        "subscribe" -> { press(engagement.value.pressSubscribe()); "pressed Subscribe" }
+        "save" -> { press(engagement.value.pressSave()); "pressed Save" }
+        "fail-next-write" -> { failNextWrite = true; "the next write will be refused before sending" }
         "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
         "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
             ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
@@ -1048,6 +1148,8 @@ class QuestTubeActivity : AppSystemActivity() {
         const val VIDEO_Z_INDEX = -1
         /** How long a seek made with the menus hidden shows the transport bar. */
         const val SEEK_READOUT_MS = 1500L
+        /** The Watch later page's pager key, `library(Feed.WATCH_LATER, …)`. */
+        const val WATCH_LATER_KEY = "watch_later"
 
         /** Public Media3 test media, from the Media3 demo app's sample list. */
         const val TEST_STREAM = "https://storage.googleapis.com/exoplayer-test-media-1/mp4/frame-counter-one-hour.mp4"

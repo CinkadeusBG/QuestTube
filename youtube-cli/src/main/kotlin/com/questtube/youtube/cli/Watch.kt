@@ -16,6 +16,7 @@ internal fun watchCommand(args: List<String>): Int = runBlocking {
     val d = page.details
     println("title:       ${d.title}")
     println("channel:     ${d.channel} (${d.channelId}), ${d.subscribers}, subscribed=${d.subscribed}")
+    println("rating:      ${d.rating ?: "not given"}")
     println("views:       ${d.views}")
     println("published:   ${d.published}")
     println("likes:       ${d.likes}")
