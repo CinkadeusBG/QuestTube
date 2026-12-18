@@ -70,7 +70,7 @@ metavr adb shell am broadcast -a com.questtube.DEBUG_COMMAND -n com.questtube/.i
 metavr log --tag QuestTube/Debug --level I
 ```
 
-The same broadcast with `--es command stats` logs the current playback session line under `QuestTube/Debug`.
+The same broadcast with `--es command stats` logs the current playback session line under `QuestTube/Debug`. Other commands: `"'play VIDEO_ID [height]'"`, `"'seek +10'"` (any multiple of 10, minus goes back), `pause` (toggles), `pos`, `stop`, `run-tests`. Words after the first need the inner quotes, as shown.
 
 The log line is `ping ok`, under the tag `QuestTube/Debug`. Release builds have no receiver. The receiver never writes the command text, so a bad argument cannot land in the log.
 

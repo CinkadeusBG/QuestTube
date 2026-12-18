@@ -24,7 +24,9 @@ import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.createPanelEntity
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
+import com.questtube.input.ControllerInputSystem
 import com.questtube.input.DebugCommands
+import com.questtube.input.PlayerIntent
 import com.questtube.playback.CodecProbe
 import com.questtube.playback.PlaybackController
 import com.questtube.playback.PlaybackTestRunner
@@ -110,6 +112,8 @@ class QuestTubeActivity : AppSystemActivity() {
             systemManager.unregisterSystem<LocomotionSystem>()
         }
 
+        systemManager.registerSystem(ControllerInputSystem(::dispatch))
+
         CodecProbe.logDecoders()
         spawnFloor()
         // The screen is the video panel for now. The placeholder UI panel returns in Phase 3,
@@ -143,12 +147,28 @@ class QuestTubeActivity : AppSystemActivity() {
         )
     }
 
+    /** One place where controller and debug input act on the player. Becomes the store's reducer in Phase 3. */
+    private fun dispatch(intent: PlayerIntent) {
+        when (intent) {
+            is PlayerIntent.Seek -> playback.seekSteps(intent.steps)
+            PlayerIntent.TogglePause -> playback.togglePause()
+        }
+        Log.i(QuestLog.tag("Input"), "$intent -> position ${playback.positionMs} ms, playing ${playback.playWhenReady}")
+    }
+
     private fun debugCommand(command: String): String? = when (command) {
         "stats" -> playback.sessionLine()
+        "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
+        "pos" -> "position ${playback.positionMs} ms"
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
         "stop" -> { testJob?.cancel(); playback.stop(); "stopped" }
-        else -> if (command.startsWith("play ")) {
+        else -> if (command.startsWith("seek ")) {
+            // `seek +10` or `seek -30`: whole 10 s steps, as the stick sends them.
+            val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
+            if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
+            else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("play ")) {
             val args = command.removePrefix("play ").trim().split(' ')
             val id = args[0]
             val maxHeight = args.getOrNull(1)?.toIntOrNull()

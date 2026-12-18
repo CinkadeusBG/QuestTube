@@ -6,8 +6,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 in progress on branch `phase-2` (P2-1 to P2-3 done). D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Next task:** P2-4, controller input and seeking.
+- **Phase:** 2 in progress on branch `phase-2` (P2-1 to P2-4 done). D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
+- **Next task:** P2-5, aspect-fit quad for non-16:9 video.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -18,6 +18,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P2-4 done: right-controller input, seek, debug `seek`/`pause`/`pos`
+- `input/StickInterpreter.kt` (pure) turns the four digital stick bits into a 10 s step per sideways flick (repeat every 250 ms after 500 ms) and a forward/back depth event with no job yet. The first axis owns the stick until it centres; a diagonal arriving in one frame goes to sideways.
+- `input/ControllerInputSystem.kt` reads the `right_controller` attachment's `Controller` each frame (the attachment name comes from the SDK's own `InputSystem` in 0.15.0). Stick steps and A (on press) become `PlayerIntent`s on the main thread. The debug commands go through the same `dispatch`.
+- ExoPlayer's seek increments are 10 s. `seekForward()` builds on a pending seek's target, so steps add up.
+- Unit test `StickInterpreterTest` (4 pass): flick = one step, **diagonal push gets one axis**, first axis owns until centre, hold repeats 4/s after 0.5 s.
+- Headset, over-3-hours video, paused: `seek +10` went 14 762 → 24 762 ms (exactly 10 s). Ten `seek +10` in one adb shell call went 24 762 → 124 762 ms (exactly 100 s). While playing, `seek +10` reported its target straight away, and playback went on (VP9 1080p, 0 dropped).
+- Not checked by the agent: the real thumbstick and A. The controllers sleep with the headset on the desk, so `right controller active` was never logged. On your list.
 
 ### 2026-12-17 — P2-3 done: NewPipe first, run 13/14, then 14/14 after a solo rerun
 - You chose NewPipe first and Android VR as the fallback (D1). `QuestTubeActivity` builds the chain in that order.

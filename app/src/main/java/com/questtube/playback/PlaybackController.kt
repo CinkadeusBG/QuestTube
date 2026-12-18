@@ -34,7 +34,12 @@ import com.questtube.youtube.streams.Selection
 @OptIn(UnstableApi::class)
 class PlaybackController(context: Context) {
     private val tag = QuestLog.tag("Playback")
-    private val player: ExoPlayer = ExoPlayer.Builder(context).build()
+    // Seek steps are 10 s both ways. ExoPlayer reports a pending seek's target as the position, so
+    // quick steps add up: three flicks move 30 s.
+    private val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setSeekBackIncrementMs(SEEK_STEP_MS)
+        .setSeekForwardIncrementMs(SEEK_STEP_MS)
+        .build()
     private var label: String? = null
     private var decoderName: String? = null
     private var videoSize: VideoSize = VideoSize.UNKNOWN
@@ -128,6 +133,17 @@ class PlaybackController(context: Context) {
 
     fun resume() { player.playWhenReady = true }
 
+    fun togglePause() { player.playWhenReady = !player.playWhenReady }
+
+    /** Moves [steps] times 10 s. Each step is its own seek, so steps arriving mid-seek accumulate. */
+    fun seekSteps(steps: Int) {
+        repeat(kotlin.math.abs(steps)) { if (steps > 0) player.seekForward() else player.seekBack() }
+    }
+
+    val positionMs: Long get() = player.currentPosition
+    /** True when playback is wanted (not paused), even while buffering. */
+    val playWhenReady: Boolean get() = player.playWhenReady
+
     /** The session line, without ending the session. */
     fun sessionLine(): String {
         val counters = player.videoDecoderCounters
@@ -173,5 +189,9 @@ class PlaybackController(context: Context) {
         val info = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.firstOrNull { it.name == decoderName }
             ?: return "unknown"
         return if (info.isHardwareAccelerated) "hardware" else "software"
+    }
+
+    companion object {
+        const val SEEK_STEP_MS = 10_000L
     }
 }
