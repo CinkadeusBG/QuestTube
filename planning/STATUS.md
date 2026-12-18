@@ -8,8 +8,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 and P4-2 done.
-- **Next task:** P4-3, the Playlists page, a playlist's videos, and the channel page.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-3 done.
+- **Next task:** P4-4, search: the system keyboard, suggestions, results.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,23 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P4-3 done: Playlists, a playlist, and the channel page
+- `ui/FeedGrid.kt` replaces the video-only grid. It has tiles for videos, playlists (badge with the video count) and channels (round avatar), plus an optional full-width header. Selecting a video plays it, a playlist opens it, a channel opens its page.
+- The activity routes every grid page through one `sourceFor(page)`. Each page has its own pager and grid position.
+  - Playlists keeps only playlists.
+  - A playlist page pages its videos and takes the playlist's own name as its title.
+  - The channel page's first request is `channel(id)`. Its header is kept for the page, and its uploads continue through `channelShelf`.
+- `ui/ChannelHeader.kt`: avatar, name, handle and subscribers, then the channel's playlists in a sideways row, then "Videos".
+- Debug commands:
+  - `goto playlist <id>`.
+  - `open <n>` selects the nth tile on the showing grid, as a click would.
+- Headset:
+  - Playlists: 4.
+  - `open 1` opened Watch Later: 8 videos, titled from the response.
+  - `back` returned to Playlists.
+  - The test channel showed its header, a playlists row and 24 uploads. Scrolling with the stick loaded page 2: "24 new of 24, 48 shown".
+  - Screenshots `captures/screens/P4-3-*.jpg` (kept out of git).
 
 ### 2026-12-17 — P4-2 done: left navigation marks the current page; every library feed on the grid
 - `QtButton(selected = true)` marks the current page with an accent bar on the left and a lighter background. Pressing it does nothing. A playlist page counts as Playlists.

@@ -28,7 +28,13 @@ import com.questtube.input.BButton
 import com.questtube.input.ControllerInputSystem
 import com.questtube.input.ListFocus
 import com.questtube.ui.PlaceholderList
-import com.questtube.ui.VideoGrid
+import com.questtube.ui.FeedGrid
+import com.questtube.ui.ChannelHeader
+import com.questtube.youtube.feeds.ChannelItem
+import com.questtube.youtube.feeds.ChannelPage
+import com.questtube.youtube.feeds.FeedItem
+import com.questtube.youtube.feeds.FeedPage
+import com.questtube.youtube.feeds.PlaylistItem
 import com.questtube.browse.FeedPager
 import com.questtube.youtube.feeds.Feed
 import com.questtube.youtube.feeds.TvYouTubeFeeds
@@ -102,19 +108,50 @@ class QuestTubeActivity : AppSystemActivity() {
     /** Each page's grid position, kept with its pager. */
     private val grids = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
 
-    /** The library feeds shown as a video grid, with their page titles. */
-    private fun libraryFeed(page: Page): Pair<Feed, String>? = when (page) {
-        Page.Home -> Feed.HOME to "Home"
-        Page.Subscriptions -> Feed.SUBSCRIPTIONS to "Subscriptions"
-        Page.WatchLater -> Feed.WATCH_LATER to "Watch later"
-        Page.History -> Feed.HISTORY to "History"
-        Page.Liked -> Feed.LIKED to "Liked videos"
+    /** Channel headers, by channel id, filled in by the channel page's first request. */
+    private val channelPages = androidx.compose.runtime.mutableStateMapOf<String, ChannelPage>()
+
+    /** What a page shows on the grid: its key (for its pager and grid position), its title, and its pager. */
+    private class PageSource(val key: String, val title: String?, val pager: FeedPager)
+
+    private fun pager(key: String, keep: (FeedItem) -> Boolean, load: suspend (String?) -> FeedPage): FeedPager =
+        pagers.getOrPut(key) { FeedPager(scope, key, load, keep) { Log.i(QuestLog.tag("Browse"), it) } }
+
+    private fun library(feed: Feed, title: String, keep: (FeedItem) -> Boolean = { it is VideoItem }) =
+        PageSource(feed.name.lowercase(), title, pager(feed.name.lowercase(), keep) { c -> feeds.feed(feed, c) })
+
+    /** The grid page for [page], or null for pages that are not grids (settings, search until P4-4). */
+    private fun sourceFor(page: Page): PageSource? = when (page) {
+        Page.Home -> library(Feed.HOME, "Home")
+        Page.Subscriptions -> library(Feed.SUBSCRIPTIONS, "Subscriptions")
+        Page.WatchLater -> library(Feed.WATCH_LATER, "Watch later")
+        Page.History -> library(Feed.HISTORY, "History")
+        Page.Liked -> library(Feed.LIKED, "Liked videos")
+        Page.Playlists -> library(Feed.PLAYLISTS, "Playlists") { it is PlaylistItem }
+        is Page.Playlist -> "playlist:${page.id}".let { key ->
+            // The playlist's own name comes with its first page.
+            PageSource(key, null, pager(key, { it is VideoItem }) { c -> feeds.playlist(page.id, c) })
+        }
+        is Page.Channel -> "channel:${page.id}".let { key ->
+            PageSource(key, null, pager(key, { it is VideoItem }) { c ->
+                if (c != null) feeds.channelShelf(c)
+                else feeds.channel(page.id).let { ch ->
+                    // The header is kept for the page; its uploads are the grid, continuing through the shelf.
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { channelPages[page.id] = ch }
+                    FeedPage(ch.uploads?.items.orEmpty(), ch.uploads?.continuation)
+                }
+            })
+        }
         else -> null
     }
 
-    private fun pagerFor(feed: Feed): FeedPager = pagers.getOrPut(feed.name) {
-        FeedPager(scope, feed.name.lowercase(), { c -> feeds.feed(feed, c) }, keep = { it is VideoItem }) { Log.i(QuestLog.tag("Browse"), it) }
-    }
+    private fun select(item: FeedItem) = store.dispatch(
+        when (item) {
+            is VideoItem -> Intent.SelectVideo(item.id)
+            is PlaylistItem -> Intent.Navigate(Page.Playlist(item.id))
+            is ChannelItem -> Intent.SelectChannel(item.id)
+        },
+    )
 
     private fun gridFor(key: String) = grids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
     private var testJob: kotlinx.coroutines.Job? = null
@@ -247,6 +284,7 @@ class QuestTubeActivity : AppSystemActivity() {
             // Another account may sign in next: drop what this one saw.
             pagers.clear()
             grids.clear()
+            channelPages.clear()
             feeds.invalidate()
         }
         val wasVideo = (from as? AppState.Watching)?.videoId
@@ -407,12 +445,12 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
-        "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::libraryFeed)?.let { (which, title) ->
-            pagerFor(which).state.value.let { f ->
-                "$title: ${f.items.size} videos, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
-                    "${f.error?.let { ", error" } ?: ""}; grid at item ${gridFor(which.name).firstVisibleItemIndex}"
+        "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
+            src.pager.state.value.let { f ->
+                "${src.key}: ${f.items.size} items, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
+                    "${f.error?.let { ", error" } ?: ""}${f.title?.let { ", titled" } ?: ""}; grid at item ${gridFor(src.key).firstVisibleItemIndex}"
             }
-        } ?: "not on a feed page"
+        } ?: "not on a grid page"
         "ctrl" -> controllerInput?.lastPose?.let { p ->
             val f = p.forward()
             val aim = com.questtube.screen.Aim.of(f.x, f.y, f.z)
@@ -433,6 +471,12 @@ class QuestTubeActivity : AppSystemActivity() {
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("open ")) {
+            // `open <n>`: select the nth tile (from 1) on the grid showing, as a click would.
+            val n = command.removePrefix("open ").trim().toIntOrNull()
+            val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+            val item = if (n != null && items != null) items.getOrNull(n - 1) else null
+            if (item == null) "no tile $n here" else { select(item); describe(store.state.value) }
         } else if (command.startsWith("drag ")) {
             // `drag <yaw> <pitch>` in degrees: one whole grab, through the same logic as grip.
             val parts = command.removePrefix("drag ").trim().split(" ").mapNotNull { it.toFloatOrNull() }
@@ -489,6 +533,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "playlists" -> Page.Playlists
         "settings" -> Page.Settings
         "search" -> Page.Search(name.substringAfter(' ', ""))
+        "playlist" -> name.substringAfter(' ', "").takeIf { it.isNotBlank() }?.let { Page.Playlist(it) }
         else -> null
     }
 
@@ -551,13 +596,22 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
-                            } else libraryFeed(st.page)?.let { (which, title) ->
-                                val pager = pagerFor(which)
+                            } else sourceFor(st.page)?.let { src ->
+                                val pager = src.pager
                                 val feed by pager.state.collectAsState()
                                 LaunchedEffect(pager) { pager.start() }
+                                val channel = (st.page as? Page.Channel)?.let { channelPages[it.id] }
                                 // key: each page gets its own grid, so one page's scroll never leaks into another.
-                                androidx.compose.runtime.key(which) {
-                                    VideoGrid(title, feed, gridFor(which.name), pager::loadMore, pager::retry) { v -> store.dispatch(Intent.SelectVideo(v.id)) }
+                                androidx.compose.runtime.key(src.key) {
+                                    FeedGrid(
+                                        title = if (st.page is Page.Channel) null else src.title ?: feed.title ?: "Playlist",
+                                        feed = feed,
+                                        state = gridFor(src.key),
+                                        onLoadMore = pager::loadMore,
+                                        onRetry = pager::retry,
+                                        onSelect = ::select,
+                                        header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
+                                    )
                                 }
                             } ?: PlaceholderList(st.page.toString(), screenList)
                             is AppState.Watching -> PlaceholderScreen()
