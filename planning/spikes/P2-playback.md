@@ -2,6 +2,15 @@
 
 The Phase 2 spike report. Each task adds its section when it runs.
 
+## Summary (17 Dec 2026)
+
+- **Source:** NewPipe first, Android VR as fallback (D1). Android VR URLs are refused past about a minute of media, signed in or not.
+- **D3 answer:** 2160p60 is the highest that plays, and it plays cleanly: 0 dropped frames in every run, AV1 and VP9 alike. Codec preference at any height: AV1, then VP9, then AVC. 8K never reaches the player: NewPipe offers no 4320p, and 4K60 is the target.
+- **Results table:** "P2-3 part two" below. 14 of 14 test-list runs pass (one stereo 360 needed a solo rerun).
+- **Controls:** a sideways flick of the right stick is 10 s, a hold repeats, A is play/pause. Debug `seek` landed exactly on target (P2-4).
+- **Shape:** the quad takes each video's aspect through `Scale` (P2-5).
+- **Log:** one `QuestTube/Playback` line per session (decoder, size, frames rendered and dropped, stalls, position, why it ended), P2-6.
+
 ## P2-1 Direct-to-surface video panel
 
 Run on 17 Dec 2026 on the Quest 3 (Horizon OS, Android 14), debug build.
@@ -47,7 +56,7 @@ YouTube offers no VP9 above 2160p on these videos, so VP9's 35 fps limit at 8K d
 
 So the app must keep the visitor ID across launches. The resolver chain must also not count a refusal of a request sent without a visitor ID as "this resolver is blocked" (R23). P2-3 does both.
 
-## P2-3 Resolver to DASH source (in progress, stopped for D1)
+## P2-3 Resolver to DASH source (part one, stopped for D1)
 
 Built: `ResolverChain` (Android VR, then NewPipe), `FormatSelector` and `DashManifest` in `:youtube`, with unit tests. In `:app`: `YouTubePlayback`, a DASH source from the generated manifest, an HLS source for live, a stall counter, the visitor ID kept in the app's files, and debug commands `play ID [height] [vr|np]` and `run-tests`. The test runner writes its results to `files/playback-tests.txt` on the headset, because the headset's log buffer turns over in minutes.
 
@@ -102,3 +111,26 @@ What NewPipe first leaves out (neither is required; 4K60 is the target):
 
 - 8K. NewPipe's top for 2y2Z06hVmWE is 2160p60. Android VR lists 4320p60 AV1 but cuts off after a minute.
 - Projection metadata, which matters only for the optional Phase 8 (360/VR180).
+
+## P2-4 Controller input and seek
+
+- `StickInterpreter` (pure): the first axis owns the stick until it centres; a diagonal arriving in one frame goes to sideways. One step per flick, repeating every 250 ms after 500 ms. 4 unit tests.
+- `ControllerInputSystem` reads the `right_controller` attachment's `Controller` each frame. Stick steps and A go to the same `dispatch` that the debug `seek` and `pause` commands use.
+- Headset, paused: `seek +10` went 14 762 → 24 762 ms. Ten in one adb call went 24 762 → 124 762 ms. Exact both times.
+- Not measured: the physical stick (controllers asleep on the desk). On the owner's list.
+
+## P2-5 Aspect fit
+
+- A non-uniform `Scale` on the video panel entity reshapes the compositor layer, so no rebuild is needed. `VideoFit` keeps the whole picture inside the 16:9 box. 4 unit tests.
+- Not-16:9 video (3552x2160): scale 0.925 x 1; screenshot aspect 1.64 against 1.644. Screenshots in `img/`.
+
+## P2-6 Session log line
+
+One line per session, logged on whichever comes first: end, error, replace, stop or release. Checked on the headset:
+
+```
+session DVvpPhY-a5Y auto chain: decoder c2.qti.av1.decoder (hardware), video 1920x1080, rendered 3120, dropped 0 (0.00%), stalls 0, position 52 s, ended: ended
+session 9bZkp7q19f0 auto chain: decoder c2.qti.vp9.decoder (hardware), video 1920x1080, rendered 376, dropped 0 (0.00%), stalls 0, position 15 s, ended: stopped
+```
+
+The `stop` sent after the first video ended added no second line.

@@ -44,6 +44,7 @@ class PlaybackController(context: Context) {
     private var decoderName: String? = null
     private var videoSize: VideoSize = VideoSize.UNKNOWN
     private var wasReady = false
+    private var sessionLogged = false
 
     /** Times the player ran out of data after it had started. */
     var stalls = 0
@@ -75,6 +76,7 @@ class PlaybackController(context: Context) {
                         "media time ${player.currentPosition / 1000} s"
                 } ?: error.cause?.javaClass?.simpleName
                 Log.w(tag, "player error ${error.errorCodeName}: $detail")
+                logSessionLine("error ${error.errorCodeName}")
             }
         })
         player.addListener(object : Player.Listener {
@@ -82,6 +84,7 @@ class PlaybackController(context: Context) {
                 when (state) {
                     Player.STATE_READY -> wasReady = true
                     Player.STATE_BUFFERING -> if (wasReady) stalls++
+                    Player.STATE_ENDED -> logSessionLine("ended")
                 }
             }
         })
@@ -125,6 +128,7 @@ class PlaybackController(context: Context) {
     private fun start(label: String, setMedia: () -> Unit) {
         endSession("replaced")
         this.label = label
+        sessionLogged = false
         stalls = 0
         wasReady = false
         setMedia()
@@ -178,9 +182,20 @@ class PlaybackController(context: Context) {
         player.release()
     }
 
+    /**
+     * The one line per session (AGENTS.md). Logged when the video ends or fails, or when the session is
+     * replaced, stopped or released, whichever comes first. Ending or failing keeps the counters
+     * readable until the session is cleared.
+     */
+    private fun logSessionLine(reason: String) {
+        if (label == null || sessionLogged) return
+        sessionLogged = true
+        Log.i(tag, sessionLine() + ", ended: $reason")
+    }
+
     private fun endSession(reason: String) {
         if (label == null) return
-        Log.i(tag, sessionLine() + ", ended: $reason")
+        logSessionLine(reason)
         label = null
         decoderName = null
         videoSize = VideoSize.UNKNOWN
