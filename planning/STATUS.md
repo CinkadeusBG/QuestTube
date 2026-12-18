@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-9, failure handling: a video that cannot play shows why and offers the next; a dropped connection retries.
+- **Next task:** Phase 5 agent checks (scripted walkthrough), then your headset checks.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,27 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-9 done: failures say why and offer a way on
+- **A video that cannot play** (private, removed, age-restricted, region-locked, or the bot check): the screen shows YouTube's reason, e.g. "This video is unavailable.", with Try again and Play next. Resolvers wrap that reason in their own text; only the quoted reason is shown (`playback/Failures.kt`).
+- **No format the headset decodes:** "This headset can't decode any of this video's formats."
+- **Other player errors** (decoder and so on): "This video can't play here." with Play next. An HTTP refusal other than R29's first 403 reads "Couldn't continue this video." with Try again.
+- **A dropped connection** (Media3's network errors, after its own load retries):
+  - "Connection lost. Trying again…", then the same media is prepared again from where it stopped, after 2, 5 and then 10 s.
+  - After the third try fails: "Couldn't continue this video." with Try again.
+  - After a minute of playing, the tries start over. A 4xx is never retried; that is R29's path.
+- **Play next** follows the playlist, else related videos. When the failed video has no related list of its own, the previous video's is used. The button hides when there is nothing to play.
+- The screen UI replaces the video whenever a problem shows, so no frozen frame stays up.
+- Debug (DEBUG builds only):
+  - `drop-connection <s>`: every new media request fails as a lost connection would, with nothing sent. It is a wrapper on the HTTP source, so the headset's Wi-Fi is never touched.
+  - `problem`, `play-next`; `retry` now presses the problem page's Try again.
+- Tests: `FailuresTest` (2). 99 `:app` tests pass.
+- Headset:
+  - `select aaaaaaaaaaa` (no such video): "This video is unavailable." with Try again and Play next (`planning/spikes/img/P5-9-unavailable.jpg`).
+    - First, the related list was empty, so Play next did nothing. Fixed with the previous video's list.
+    - After the fix, from xeXV1KoX034 then `select aaaaaaaaaaa`, `play-next` → UZ9uyQI3pF0.
+  - `drop-connection 15` and a jump to 10:00 (not yet loaded) showed "Connection lost. Trying again…". It recovered by itself after 2 tries and played on past 11:20; the count went back to 0 a minute later.
+  - `drop-connection 60` and a jump to 25:00: 3 tries, then "Couldn't continue this video." Once the drop ended, `retry` resumed at 25:00 and played on.
 
 ### 2026-12-17 — P5-8 done: playback goes into your History
 - Once a video's first frame shows, the app reports the playback through the Phase 1 `TvHistoryReporter`: one TV `player` call for the tracking URLs, then the start ping.

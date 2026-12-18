@@ -119,7 +119,9 @@ class PlaybackController(context: Context) {
                     Log.w(tag, "refusal body: " + String(body.copyOf(minOf(body.size, 400))).replace(Regex("\\s+"), " "))
                 }
                 trace.add("PLAYER ERROR $detail")
-                http?.let { onHttpError?.invoke(it.responseCode, player.currentPosition) }
+                val network = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                onError?.invoke(Failure(http?.responseCode, network, error.errorCodeName, player.currentPosition))
                 trace.write("session $label, error at ${player.currentPosition} ms")
                 logSessionLine("error ${error.errorCodeName}")
             }
@@ -145,10 +147,20 @@ class PlaybackController(context: Context) {
     val hasError: Boolean get() = player.playerError != null
 
     /**
-     * Told when the player stops on an HTTP error, with the code and where it stopped, on the main thread.
-     * R29: YouTube refuses a used URL with 403 after an early forward seek; the caller may resolve again.
+     * Why the player stopped: an HTTP status ([httpCode], e.g. R29's 403), a lost connection ([network]), or
+     * something else such as the decoder ([codeName]). [positionMs] is where it stopped.
      */
-    var onHttpError: ((code: Int, positionMs: Long) -> Unit)? = null
+    data class Failure(val httpCode: Int?, val network: Boolean, val codeName: String, val positionMs: Long)
+
+    /** Told on the main thread when the player stops on an error (R29, P5-9). */
+    var onError: ((Failure) -> Unit)? = null
+
+    /** After an error: prepares the same media again, from where it stopped (a dropped connection, P5-9). */
+    fun retry() {
+        Log.i(tag, "retrying at ${player.currentPosition / 1000} s")
+        firstFrameShown = false
+        player.prepare()
+    }
 
     /** Told on the main thread when a video plays to its end (P5-4: autoplay). */
     var onEnded: (() -> Unit)? = null
@@ -170,9 +182,12 @@ class PlaybackController(context: Context) {
      * manifest. Live: YouTube's own HLS manifest.
      */
     fun play(streams: ResolvedStreams, selection: Selection?, label: String, startMs: Long = 0) {
-        val http = DefaultHttpDataSource.Factory()
+        val upstream = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgentFor(streams.resolver))
             .setAllowCrossProtocolRedirects(false)
+        val http: androidx.media3.datasource.DataSource.Factory =
+            if (com.questtube.BuildConfig.DEBUG) androidx.media3.datasource.DataSource.Factory { DroppableDataSource(upstream.createDataSource()) }
+            else upstream
         val source: MediaSource = if (streams.isLive) {
             HlsMediaSource.Factory(http).setLoadErrorHandlingPolicy(NoRetryOn4xx).createMediaSource(MediaItem.fromUri(streams.hlsManifestUrl!!))
         } else {

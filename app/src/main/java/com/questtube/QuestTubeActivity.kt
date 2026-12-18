@@ -46,6 +46,7 @@ import com.questtube.playback.CodecProbe
 import com.questtube.playback.PlaybackController
 import com.questtube.playback.Recovery
 import com.questtube.playback.WatchSpans
+import com.questtube.playback.Failures
 import com.questtube.playback.PlaybackTestRunner
 import com.questtube.playback.TestVideos
 import com.questtube.playback.YouTubePlayback
@@ -304,6 +305,11 @@ class QuestTubeActivity : AppSystemActivity() {
     /** Shown on the screen in place of the video when it stopped and won't go on by itself. */
     private val playbackProblem = androidx.compose.runtime.mutableStateOf<String?>(null)
     private var stoppedAtMs = 0L
+    /** What Try again does on the problem page, and whether it offers Play next (P5-9). */
+    private var problemRetry: () -> Unit = {}
+    private var problemOffersNext = false
+    private var networkAttempts = 0
+    private var networkJob: kotlinx.coroutines.Job? = null
     private var videoStartedAt = 0L
 
     override fun registerFeatures(): List<SpatialFeature> {
@@ -387,10 +393,10 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }, { showTransportAlone() }))
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }))
         store.onTransition = ::onTransition
         account.start()
-        playback.onHttpError = ::onPlaybackHttpError
+        playback.onError = ::onPlaybackError
         playback.onEnded = ::onVideoEnded
         playback.onVideoSize = { size ->
             val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
@@ -438,6 +444,8 @@ class QuestTubeActivity : AppSystemActivity() {
             directPlayback = false
             reResolved = null
             playbackProblem.value = null
+            networkAttempts = 0
+            networkJob?.cancel()
             videoStartedAt = SystemClock.elapsedRealtime()
             flushHistory()
             startVideo(nowVideo, 0, "$nowVideo watch")
@@ -619,13 +627,28 @@ class QuestTubeActivity : AppSystemActivity() {
         val w = store.state.value as? AppState.Watching ?: return null
         val q = playQueue.value
         val queueIds = q?.let { queueVideos(it).map { v -> v.id } }
-        val related = watchInfo.value?.takeIf { it.videoId == w.videoId }?.related?.state?.value?.items.orEmpty().map { it.id }
-        val next = UpNext.next(queueIds, w.videoId, related) ?: run {
+        val next = UpNext.next(queueIds, w.videoId, relatedIds(w.videoId)) ?: run {
             Log.i(QuestLog.tag("Watch"), "$reason: nothing up next"); return null
         }
         Log.i(QuestLog.tag("Watch"), "$reason: playing $next (${if (queueIds?.contains(next) == true) "playlist" else "related"})")
         if (queueIds?.contains(next) == true) playQueued(next) else playRelated(next)
         return next
+    }
+
+    /**
+     * The related videos to follow [videoId]: its own, or, when it has none (it couldn't load, P5-9), those
+     * of the video before it.
+     */
+    private fun relatedIds(videoId: String): List<String> =
+        watchInfo.value?.takeIf { it.videoId == videoId }?.related?.state?.value?.items.orEmpty().map { it.id }
+            .ifEmpty { previousRelated }
+
+    /** The related list of the last video whose details loaded, kept for [relatedIds]. */
+    private var previousRelated: List<String> = emptyList()
+
+    private fun hasNext(): Boolean {
+        val w = store.state.value as? AppState.Watching ?: return false
+        return UpNext.next(playQueue.value?.let { queueVideos(it).map { v -> v.id } }, w.videoId, relatedIds(w.videoId)) != null
     }
 
     /** Previous: the playlist's previous video, else back to the start of this one. */
@@ -685,6 +708,7 @@ class QuestTubeActivity : AppSystemActivity() {
     /** One `next` request for the video's details; comments wait until the left panel shows (P5-3). */
     private fun loadWatchInfo(videoId: String) {
         watchJob?.cancel()
+        watchInfo.value?.related?.state?.value?.items?.map { it.id }?.takeIf { it.isNotEmpty() }?.let { previousRelated = it }
         watchInfo.value = WatchInfo(videoId)
         detailsList.value = androidx.compose.foundation.lazy.LazyListState()
         upNextList.value = androidx.compose.foundation.lazy.LazyListState()
@@ -721,8 +745,18 @@ class QuestTubeActivity : AppSystemActivity() {
         started.value = null
         testJob = scope.launch {
             if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
-            started.value = youTubePlayback.play(videoId, null, label, startMs)
+            started.value = youTubePlayback.play(videoId, null, label, startMs) { reason ->
+                showProblem(reason, offerNext = true, retry = ::retryVideo)
+            }
         }
+    }
+
+    /** P5-9: the screen shows [reason] in place of the video, with Try again and, if [offerNext], Play next. */
+    private fun showProblem(reason: String, offerNext: Boolean, retry: () -> Unit) {
+        Log.w(QuestLog.tag("Playback"), "showing: $reason")
+        problemRetry = retry
+        problemOffersNext = offerNext
+        playbackProblem.value = reason
     }
 
     /**
@@ -730,9 +764,33 @@ class QuestTubeActivity : AppSystemActivity() {
      * later fresh resolve serves the same bytes. So a 403 mid-video resolves once more, no sooner than
      * [Recovery.delayMs] allows, and resumes where it stopped, once per video. A second refusal stops with a message and Try again; nothing else asks again by itself.
      */
-    private fun onPlaybackHttpError(code: Int, positionMs: Long) {
+    private fun onPlaybackError(f: PlaybackController.Failure) {
         val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        val positionMs = f.positionMs
         stoppedAtMs = positionMs
+        val tag = QuestLog.tag("Playback")
+        if (f.httpCode == null) {
+            if (f.network) {
+                // P5-9: a dropped connection. The same media is prepared again after a wait, a few times.
+                val wait = Failures.networkRetryDelay(networkAttempts)
+                if (wait == null) {
+                    Log.w(tag, "connection still lost after ${networkAttempts} tries: Try again offered")
+                    showProblem(Failures.COULDNT_CONTINUE, offerNext = false) { networkAttempts = 0; retryConnection(videoId) }
+                } else {
+                    networkAttempts++
+                    Log.i(tag, "connection lost at ${positionMs / 1000} s: try $networkAttempts in ${wait / 1000} s")
+                    showProblem(Failures.CONNECTION_LOST, offerNext = false) { retryConnection(videoId) }
+                    networkJob?.cancel()
+                    networkJob = scope.launch { kotlinx.coroutines.delay(wait); retryConnection(videoId) }
+                }
+            } else {
+                Log.w(tag, "player error ${f.codeName} at ${positionMs / 1000} s")
+                playback.stop()
+                showProblem(Failures.CANT_PLAY, offerNext = true, retry = ::retryVideo)
+            }
+            return
+        }
+        val code = f.httpCode
         if (code == 403 && reResolved != videoId) {
             reResolved = videoId
             val wait = Recovery.delayMs(videoStartedAt, SystemClock.elapsedRealtime())
@@ -743,8 +801,26 @@ class QuestTubeActivity : AppSystemActivity() {
         } else {
             Log.w(QuestLog.tag("Playback"), "HTTP $code at ${positionMs / 1000} s: stopped, Try again offered")
             playback.stop()
-            playbackProblem.value = "Couldn't continue this video."
+            showProblem(Failures.COULDNT_CONTINUE, offerNext = true, retry = ::retryVideo)
         }
+    }
+
+    /** The same media again, from where it stopped. After a minute of playing, the tries start over. */
+    private fun retryConnection(videoId: String) {
+        networkJob?.cancel()
+        if ((store.state.value as? AppState.Watching)?.videoId != videoId) return
+        playbackProblem.value = null
+        playback.retry()
+        networkJob = scope.launch {
+            kotlinx.coroutines.delay(60_000)
+            if (playbackProblem.value == null && playback.firstFrameShown) networkAttempts = 0
+        }
+    }
+
+    /** Play next from the problem page: the playlist's next, else the first related video. */
+    private fun playNextAfterProblem() {
+        playbackProblem.value = null
+        playNext("can't play")
     }
 
     /** Try again on the problem page: your own action, so it may resolve again. */
@@ -984,6 +1060,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "fail-next-write" -> { failNextWrite = true; "the next write will be refused before sending" }
         "golive" -> { playback.goLive(); "jumped to live" }
         "history" -> "history reporting: $historyStatus"
+        "problem" -> "problem: ${playbackProblem.value ?: "-"}, offers next $problemOffersNext, network tries $networkAttempts"
+        "play-next" -> if (playbackProblem.value != null && problemOffersNext) { playNextAfterProblem(); "playing next" } else "no problem offering next"
         "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
         "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
             ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
@@ -1018,7 +1096,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "doctor" -> runDoctor()
         "fail-next" -> { failNext = true; "the next page request will fail" }
         "refresh" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
-        "retry" -> if (playbackProblem.value != null) { retryVideo(); "retrying the video at ${stoppedAtMs / 1000} s" }
+        "retry" -> if (playbackProblem.value != null) { playbackProblem.value = null; problemRetry(); "retrying the video at ${stoppedAtMs / 1000} s" }
             else (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
         "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
             // As if enter were pressed in the search bar.
@@ -1068,6 +1146,11 @@ class QuestTubeActivity : AppSystemActivity() {
             val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
             val item = if (n != null && items != null) items.getOrNull(n - 1) else null
             if (item == null) "no tile $n here" else { select(item); describe(store.state.value) }
+        } else if (command.startsWith("drop-connection ")) {
+            // Debug: every new media request fails as a lost connection would, for this many seconds.
+            val s = command.removePrefix("drop-connection ").trim().toLongOrNull()
+            if (s == null) "drop-connection takes seconds"
+            else { com.questtube.playback.DroppableDataSource.droppedUntil = System.currentTimeMillis() + s * 1000; "media requests fail for $s s" }
         } else if (command.startsWith("quality ")) {
             val h = command.removePrefix("quality ").trim().removeSuffix("p").toIntOrNull()
             if (h == null || qualityOptions(started.value).none { it.height == h }) "no quality $h here"
@@ -1213,7 +1296,11 @@ class QuestTubeActivity : AppSystemActivity() {
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
                                 ?: PlaceholderList(st.page.toString(), screenList)
-                            is AppState.Watching -> PlaceholderScreen(playbackProblem.value, ::retryVideo)
+                            is AppState.Watching -> PlaceholderScreen(
+                                playbackProblem.value,
+                                onRetry = { playbackProblem.value = null; problemRetry() },
+                                onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
+                            )
                         }
                     }
                 }

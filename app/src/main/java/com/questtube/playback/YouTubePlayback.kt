@@ -24,14 +24,22 @@ class YouTubePlayback(
     /**
      * Resolves and starts [videoId] at [startMs]. [maxHeight] is the quality menu's cap, null for the highest.
      */
-    suspend fun play(videoId: String, maxHeight: Int?, label: String, startMs: Long = 0): Started? {
+    suspend fun play(
+        videoId: String,
+        maxHeight: Int?,
+        label: String,
+        startMs: Long = 0,
+        /** Told why, in words for the screen, when nothing playable comes back (P5-9). */
+        onCannotPlay: (String) -> Unit = {},
+    ): Started? {
         val streams = try {
             withContext(Dispatchers.IO) { resolver.resolve(videoId) }
         } catch (e: StreamException) {
             Log.w(tag, "$label: can't play this video here (${e.failure})")
+            onCannotPlay(Failures.reason(e.failure, e.message))
             return null
         }
-        return start(streams, maxHeight, label, startMs)
+        return start(streams, maxHeight, label, startMs) ?: null.also { onCannotPlay(Failures.NO_FORMAT) }
     }
 
     /**
