@@ -19,7 +19,7 @@ It is built in Kotlin on the Meta Spatial SDK 0.15.0, with Media3 ExoPlayer for 
 | 4. Browsing | Home, Subscriptions, Watch Later, History, Liked, Playlists, channels, search | Closed 17 Dec |
 | 5. Watching | Full-screen playback, controls, details and comments, Up next, likes, live | Closed 17 Dec |
 | 6. Floor glow | The floor lit and reflecting from the screen | Closed 18 Dec |
-| 7. Hardening | Accounts, refresh rate, diagnostics, performance, headset off, release build | P7-0 to P7-4 done. P7-5 built and installed, walk-through paused. P7-6 and P7-7 not started |
+| 7. Hardening | Accounts, refresh rate, diagnostics, performance, headset off, release build | P7-0 to P7-4 and P7-6 done. P7-5 built and installed, walk-through waiting on R29. P7-7 is yours |
 | 8. VR180 and 360 | Optional | Not started |
 
 All of Phases 0 to 6 were closed after your headset checks.
@@ -116,33 +116,5 @@ The main design points:
 3. **The Android VR stream source is weak.** yt-dlp reports that YouTube has refused these streams since August 2026, which matches the 403s we saw at about a minute. NewPipe carries almost all playback.
 4. **R8 shrinking is off.** The Spatial SDK crashed under it, and none of Meta's own samples use it. The release APK is 92 MB, mostly the SDK's native libraries.
 5. **Not done in Phase 7:**
-   - The release walk-through (P7-5's check).
-   - The README section "When YouTube breaks playback" (P7-6). The README still describes Phase 0.
-   - Signing in the Premium account with writes allowed (P7-7).
-   - The 30-minute soak test.
-6. **Polish list:**
-   - The search box's height.
-   - History tiles show no age.
-7. **Phase 8** (VR180 and 360) is not started.
-
----
-
-## Using it
-
-- **Two apps on the headset:**
-  - **QuestTube** is the release build, for everyday use.
-  - **QuestTube debug** is for testing on the test account; it takes debug commands.
-- **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update means uninstalling the app and signing in again.
-- **Build and install:** `gradlew.bat :app:assembleRelease`, then install `app\build\outputs\apk\release\app-release.apk`. `SETUP.md` covers both builds.
-- **If playback breaks:**
-  - Open Diagnostics on the headset, or run `gradlew :youtube-cli:run --args="doctor"` on the PC.
-  - The stream lookup depends on NewPipeExtractor, pinned at v0.27.1. When YouTube changes, a newer release is usually the fix.
-
-## Where things are
-
-| What | Where |
-| --- | --- |
-| The plan, decisions and risks | `planning/` |
-| Each task's evidence, and what is waiting on you | `planning/STATUS.md` |
-| Rules for anyone changing the code | `AGENTS.md` |
-| First-run setup, build and install | `SETUP.md` |
+   - The release walk-through (P7-5's check), which stopped on R29.
+   - P7-7: your own account signed in, and the test-account write guard lifted.

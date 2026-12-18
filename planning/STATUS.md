@@ -12,7 +12,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
 - **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **Paused at your word (18 Dec 2026, "we're good where we are"):** P7-5's release walk-through, then P7-6 and P7-7. Summary of the product: `REPORT.md`.
+- **Resumed 18 Dec 2026 at your word ("finish up all the tasks left"):** P7-6 done (README). Polish list cleared. P7-5's 30-minute soak in progress. Left: your release walk-through (P7-5, blocked on R29) and P7-7. Summary of the product: `REPORT.md`.
 - **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
   - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
   - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
@@ -29,10 +29,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - The old `com.questtube` (debug-signed) was uninstalled to make room for the release build. That removed its sign-ins: the test account and the saved @Cinkadeus.
   - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
-- **Polish list** (for the end, from your notes and the agent's):
-  - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
-  - History tiles show no age (P4 checks).
-  - Any tweaks you name after trying a phase. R29 stays open with the media trace on.
+- **Polish list:** cleared on 18 Dec 2026 (log entry of that date). Add any tweaks you name after trying a phase. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -45,6 +42,21 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — Polish list cleared: the search bar's frame; History tiles' age
+- **Search bar (P4-4 note):** the frame was too short for its text, and the search icon was tiny. The cause: the bar was enlarged by giving it a 3× `LocalDensity`. That scales its text, but the UI Set reads the bar's height (46 dp) and icon size (24 dp) through `dimensionResource`, which divides by the density, so those stayed small. The bar is now laid out at its own size and drawn 3× larger through a graphics layer (`Modifier.scaledUp` in `ui/SearchPage.kt`). Frame, icons and text grow together, and Compose maps pointer input through the layer.
+  - Headset, debug build, `goto search`, then `type rick ast`: the text sits inside a full-height rounded frame, with a normal search icon and the microphone at the right, and suggestions below (`captures/screens/p7-polish-search-bar.jpg`).
+  - Yours: point at the bar and check the system keyboard still comes up, and the mic still works.
+- **History tiles show no age:** nothing to fix. The TV client's History response (`captures/history-FEhistory-p1.json`) carries title, channel, view count and duration for each tile, and no age or watched date anywhere. The other feeds carry "… ago" text, and those tiles show it.
+- `:youtube` and `:app` unit tests pass.
+
+### 2026-12-18 — P7-6 done: README, "When YouTube breaks playback"
+- `README.md` rewritten: it still described Phase 0. It now covers the modules, both builds (`com.questtube` and `com.questtube.debug`), and the new section **When YouTube breaks playback**:
+  1. Find out what is broken: Settings → Help → Diagnostics on the headset, `doctor` and `resolve --resolver …` on the PC, the `QuestTube/Playback` log line.
+  2. What each failure message on the screen means, with the exact texts from `playback/Failures.kt` and the R29 countdown.
+  3. Fixes, cheapest first, as architecture §4.8: update NewPipeExtractor, refresh `ClientProfiles.kt` from yt-dlp and YouTube.js, fix the named parser against a fresh capture in `captures/`, then read what yt-dlp did.
+  4. What not to do: request loops, bursts, retrying a 4xx, writes on the main account, bumping the Spatial SDK alongside.
+- Check: the section exists, and every command, menu label and screen text in it was checked against the code (`Main.kt`, `Resolve.kt`, `SettingsScreen.kt`, `Failures.kt`, `QuestTubeActivity.kt`).
 
 ### 2026-12-18 — P7-4 done: headset off pauses, headset on resumes
 - **How:** `AppSystemActivity` in Spatial SDK 0.15.0 has `onHMDUnmounted()` and `onHMDMounted()` (listed in the 0.15.0 reference without descriptions). The activity overrides them:

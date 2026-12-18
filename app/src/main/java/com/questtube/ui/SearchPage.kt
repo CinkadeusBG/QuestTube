@@ -14,9 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -64,20 +64,19 @@ fun SearchPage(
         Surface(Modifier.fillMaxSize(), color = Qt.Background) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 32.dp)) {
-                    // The UI Set is sized for small panels. A larger local density scales the bar's layout, text and
-                    // hit area together, so it matches the rest of this 3 m screen and pointing still lines up.
-                    val d = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(d.density * SEARCH_BAR_SCALE, d.fontScale)) {
-                        SpatialTheme(colorScheme = darkSpatialColorScheme()) {
-                            SpatialSearchBar(
-                                modifier = Modifier.fillMaxWidth(),
-                                query = typed,
-                                placeholder = "Search YouTube",
-                                enableAudio = true,
-                                onQueryChange = { text.value = it },
-                                onQuerySubmit = ::submit,
-                            )
-                        }
+                    // The UI Set is sized for small panels. The bar is laid out at its own size and drawn three times
+                    // larger, so its frame, icons and text grow together. (A larger LocalDensity scaled the text but not
+                    // the frame or icons: the UI Set reads those from dimension resources, which divide by the density.)
+                    // Pointer input goes through the same layer, so pointing still lines up.
+                    SpatialTheme(colorScheme = darkSpatialColorScheme()) {
+                        SpatialSearchBar(
+                            modifier = Modifier.scaledUp(SEARCH_BAR_SCALE),
+                            query = typed,
+                            placeholder = "Search YouTube",
+                            enableAudio = true,
+                            onQueryChange = { text.value = it },
+                            onQuerySubmit = ::submit,
+                        )
                     }
                 }
                 if (suggestions.isNotEmpty()) {
@@ -113,3 +112,20 @@ private fun SuggestionRow(label: String, onClick: () -> Unit) {
 
 const val SUGGEST_DELAY_MS = 300L
 private const val SEARCH_BAR_SCALE = 3f
+
+/**
+ * Fills the available width, measuring the content at 1/[scale] of it, and draws it [scale] times larger
+ * from its top-left corner. The layout takes the scaled size, so what follows sits below the scaled content.
+ */
+private fun Modifier.scaledUp(scale: Float): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val inner = Constraints.fixedWidth((width / scale).toInt())
+    val placeable = measurable.measure(inner)
+    layout(width, (placeable.height * scale).toInt()) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
+}
