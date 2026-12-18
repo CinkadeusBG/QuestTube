@@ -260,7 +260,7 @@ Six panel entities, plus one small hidden one if the glow takes option G1 (secti
 | Left | Compose | Browsing; watching with menus | Navigation when browsing. Video details, actions and comments when watching. |
 | Right | Compose | Watching with menus | Suggested videos, autoplay toggle |
 | Top | Compose | Browsing; watching with menus | Clock and battery (STA-1). Back, search, home, account. |
-| Transport | Compose | Watching with menus | Title, seek bar, previous, back 10, play/pause, forward 10, next, settings. Also shows a two-second seek readout when menus are hidden. |
+| Transport | Compose | Watching with menus; alone while paused and for 1.5 s after a seek | Seek bar, elapsed and total time, and a Settings button. No transport buttons: the owner dropped them on 17 Dec 2026 as redundant with the controller. The panel is transparent and 1.24 m tall. The bar is its bottom 0.36 m, and the settings menu (quality, speed, screen) opens in the space above, inside the same panel. |
 
 Screen UI and Screen video occupy the same place and are never visible together.
 

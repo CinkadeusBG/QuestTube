@@ -36,6 +36,16 @@ class PlaybackPrepTest {
         assertNull(FormatSelector.select(streams(v(1, "av01", 1080)), decodable = any))
     }
 
+    @Test fun qualitiesAreThePlayableHeightsHighestFirst() {
+        val s = streams(v(1, "av01", 4320, 60), v(2, "vp9", 2160, 60), v(3, "av01", 2160, 30), v(4, "av01", 1440, 60, ranges = false),
+            v(5, "avc1", 1080, 30), v(6, "vp9", 720, 30, hdr = true), a(7, "opus", 120))
+        val decodable: (String, Int, Int, Double) -> Boolean = { _, _, h, _ -> h < 4320 }
+        val q = FormatSelector.qualities(s, decodable)
+        assertEquals(listOf(2160, 1080), q)
+        // Each one selects a format of exactly that height.
+        for (h in q) assertEquals(h, FormatSelector.select(s, h, decodable)!!.video.height)
+    }
+
     @Test fun prefersTheOriginalAudioTrack() {
         val s = streams(v(1, "avc1", 1080), a(2, "opus", 160, "French"), a(3, "opus", 120, "English (original)"))
         assertEquals(3, FormatSelector.select(s, decodable = any)!!.audio.itag)

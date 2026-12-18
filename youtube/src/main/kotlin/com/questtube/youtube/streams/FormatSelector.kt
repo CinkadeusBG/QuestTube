@@ -14,15 +14,26 @@ object FormatSelector {
     private val CODEC_RANK = mapOf("av01" to 3, "vp9" to 2, "avc1" to 1)
     private val AUDIO_RANK = mapOf("opus" to 2, "mp4a" to 1)
 
+    /**
+     * The heights the quality menu offers (P5-5): every height [select] could pick, highest first. Each
+     * entry, given as `maxHeight`, selects a format of exactly that height.
+     */
+    fun qualities(
+        streams: ResolvedStreams,
+        decodable: (codec: String, width: Int, height: Int, fps: Double) -> Boolean,
+    ): List<Int> = playableVideo(streams, decodable).mapNotNull { it.height }.distinct().sortedDescending()
+
+    private fun playableVideo(streams: ResolvedStreams, decodable: (String, Int, Int, Double) -> Boolean) = streams.video
+        .filter { usable(it) && !it.isHdr && (it.codec in CODEC_RANK) }
+        .filter { decodable(it.codec!!, it.width!!, it.height!!, (it.fps ?: 30).toDouble()) }
+
     fun select(
         streams: ResolvedStreams,
         maxHeight: Int? = null,
         decodable: (codec: String, width: Int, height: Int, fps: Double) -> Boolean,
     ): Selection? {
-        val video = streams.video
-            .filter { usable(it) && !it.isHdr && (it.codec in CODEC_RANK) }
+        val video = playableVideo(streams, decodable)
             .filter { maxHeight == null || (it.height ?: 0) <= maxHeight }
-            .filter { decodable(it.codec!!, it.width!!, it.height!!, (it.fps ?: 30).toDouble()) }
             .maxWithOrNull(compareBy({ it.height ?: 0 }, { it.fps ?: 0 }, { CODEC_RANK[it.codec] ?: 0 }, { it.bitrate ?: 0 }))
             ?: return null
         val audioCandidates = streams.audio.filter { usable(it) && it.codec in AUDIO_RANK }

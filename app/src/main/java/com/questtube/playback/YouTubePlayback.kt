@@ -31,6 +31,14 @@ class YouTubePlayback(
             Log.w(tag, "$label: can't play this video here (${e.failure})")
             return null
         }
+        return start(streams, maxHeight, label, startMs)
+    }
+
+    /**
+     * Plays already-resolved [streams] again with another quality cap, from [startMs] (P5-5). No request
+     * to YouTube: the URLs from the lookup are reused.
+     */
+    fun start(streams: ResolvedStreams, maxHeight: Int?, label: String, startMs: Long): Started? {
         val selection = if (streams.isLive) null else FormatSelector.select(streams, maxHeight, CodecProbe::accepts)
         if (!streams.isLive && selection == null) {
             Log.w(tag, "$label: no decodable format")

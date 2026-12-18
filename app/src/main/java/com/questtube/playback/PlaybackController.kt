@@ -198,6 +198,14 @@ class PlaybackController(context: Context) {
         Log.i(tag, "session start: $label")
     }
 
+    /** Playback speed, 1 = normal. Kept across videos, as the player keeps it. */
+    val speed: Float get() = player.playbackParameters.speed
+
+    fun setSpeed(speed: Float) {
+        player.setPlaybackSpeed(speed)
+        Log.i(tag, "speed $speed")
+    }
+
     fun pause() { player.playWhenReady = false }
 
     fun resume() { player.playWhenReady = true }

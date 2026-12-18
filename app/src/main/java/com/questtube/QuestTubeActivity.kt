@@ -79,6 +79,8 @@ import com.questtube.ui.SignInScreen
 import com.questtube.ui.LeftNav
 import com.questtube.ui.TopBar
 import com.questtube.ui.TransportBar
+import com.questtube.ui.PlayerSettings
+import com.questtube.ui.QualityOption
 import com.questtube.ui.VideoDetailsPanel
 import com.questtube.ui.UpNextPanel
 import com.questtube.ui.QueueView
@@ -124,6 +126,10 @@ class QuestTubeActivity : AppSystemActivity() {
     /** The playlist being played through, if the video came from one (P5-4). */
     private val playQueue = androidx.compose.runtime.mutableStateOf<PlayQueue?>(null)
     private val upNextList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
+    /** What is playing: the lookup's streams and the formats chosen from them (P5-5 quality menu). */
+    private val started = androidx.compose.runtime.mutableStateOf<YouTubePlayback.Started?>(null)
+    private val transportMenu = androidx.compose.runtime.mutableStateOf(false)
+    private val speedSetting = androidx.compose.runtime.mutableStateOf(1f)
     private var watchJob: kotlinx.coroutines.Job? = null
     /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
     private val pagers = HashMap<String, FeedPager>()
@@ -387,6 +393,7 @@ class QuestTubeActivity : AppSystemActivity() {
             channelPages.clear()
             feeds.invalidate()
         }
+        if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
         if (nowVideo != null && nowVideo != wasVideo) {
@@ -403,7 +410,31 @@ class QuestTubeActivity : AppSystemActivity() {
             watchJob?.cancel()
             watchInfo.value = null
             playQueue.value = null
+            started.value = null
         }
+    }
+
+    /** The quality menu's entries: every height the selector can play here, highest first, as "2160p60". */
+    private fun qualityOptions(s: YouTubePlayback.Started?): List<QualityOption> {
+        val streams = s?.streams?.takeIf { !it.isLive } ?: return emptyList()
+        return com.questtube.youtube.streams.FormatSelector.qualities(streams, CodecProbe::accepts).map { h ->
+            val fps = com.questtube.youtube.streams.FormatSelector.select(streams, h, CodecProbe::accepts)?.video?.fps ?: 30
+            QualityOption(h, "${h}p" + if (fps > 30) "$fps" else "")
+        }
+    }
+
+    /** Quality change (P5-5): same streams, a new cap, from where it was. No new lookup. */
+    private fun setQuality(height: Int) {
+        val s = started.value ?: return
+        val w = store.state.value as? AppState.Watching ?: return
+        val at = playback.positionMs
+        Log.i(QuestLog.tag("Playback"), "quality ${height}p at ${at / 1000} s")
+        started.value = youTubePlayback.start(s.streams, height, "${w.videoId} watch (${height}p)", at)
+    }
+
+    private fun setSpeed(speed: Float) {
+        playback.setSpeed(speed)
+        speedSetting.value = speed
     }
 
     /** The queue's videos in order, as loaded so far. */
@@ -521,9 +552,10 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun startVideo(videoId: String, startMs: Long, label: String, delayMs: Long = 0) {
         testJob?.cancel()
+        started.value = null
         testJob = scope.launch {
             if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
-            youTubePlayback.play(videoId, null, label, startMs)
+            started.value = youTubePlayback.play(videoId, null, label, startMs)
         }
     }
 
@@ -705,6 +737,17 @@ class QuestTubeActivity : AppSystemActivity() {
                         TransportBar(
                             read = ::transportSnapshot,
                             onSeekTo = { dispatch(PlayerIntent.SeekTo(it)) },
+                            settings = PlayerSettings(
+                                qualities = qualityOptions(started.value),
+                                quality = started.value?.selection?.video?.height,
+                                speed = speedSetting.value,
+                                curved = curvedSetting.value,
+                                onQuality = ::setQuality,
+                                onSpeed = ::setSpeed,
+                                onCurved = ::setCurved,
+                            ),
+                            menuOpen = transportMenu.value,
+                            onMenu = { transportMenu.value = it },
                         )
                     }
                 }
@@ -757,6 +800,9 @@ class QuestTubeActivity : AppSystemActivity() {
                 "(expanded ${descriptionExpanded.value}), comments ${c?.comments?.size ?: "off"} in ${c?.pages ?: 0} pages" +
                 (if (c?.endReached == true) ", end" else "") + ", list at item ${detailsList.value.firstVisibleItemIndex}"
         } ?: "not watching"
+        "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
+        "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
+            ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
         "upnext" -> watchInfo.value?.let { w ->
             val q = playQueue.value
             val ids = q?.let { queueVideos(it).map { v -> v.id } }
@@ -837,6 +883,13 @@ class QuestTubeActivity : AppSystemActivity() {
             val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
             val item = if (n != null && items != null) items.getOrNull(n - 1) else null
             if (item == null) "no tile $n here" else { select(item); describe(store.state.value) }
+        } else if (command.startsWith("quality ")) {
+            val h = command.removePrefix("quality ").trim().removeSuffix("p").toIntOrNull()
+            if (h == null || qualityOptions(started.value).none { it.height == h }) "no quality $h here"
+            else { setQuality(h); "quality ${h}p from ${playback.positionMs} ms" }
+        } else if (command.startsWith("speed ")) {
+            val x = command.removePrefix("speed ").trim().removeSuffix("x").toFloatOrNull()
+            if (x == null || x !in com.questtube.ui.SPEEDS) "speed takes one of ${com.questtube.ui.SPEEDS}" else { setSpeed(x); "speed $x" }
         } else if (command.startsWith("drag ")) {
             // `drag <yaw> <pitch>` in degrees: one whole grab, through the same logic as grip.
             val parts = command.removePrefix("drag ").trim().split(" ").mapNotNull { it.toFloatOrNull() }

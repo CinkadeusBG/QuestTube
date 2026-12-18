@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-5, the settings menu inside the transport panel: quality, speed, curved screen.
+- **Next task:** P5-6, like / dislike / remove, subscribe / unsubscribe, save to Watch later, with instant UI and rollback.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,25 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-5 done: player settings inside the transport panel
+- A Settings button sits at the right of the transport bar. It opens a menu above the bar, inside the same panel (no `Popup` or `Dialog`). The menu has three columns:
+  - Quality: every height the video offers that the decoder plays here, highest first, as "2160p60". The one playing is marked.
+  - Speed: 0.5x to 2x, Normal marked.
+  - Screen: Curved / Flat, the same setting as in Settings.
+- The menu closes with Close, or when the menus hide.
+- Quality change: the same lookup's streams are played with the new cap from the current position. No new request to YouTube (`YouTubePlayback.start`).
+- `FormatSelector.qualities()` in `:youtube` lists exactly the heights `select()` can pick (1 new test, 63 `:youtube` tests pass).
+- The transport panel is now 1.24 m tall and transparent. The bar is its bottom 0.36 m, in the same place as before. `03-architecture.md` 6.3 is updated, and also records that the buttons were removed.
+- Debug commands: `menu`, `qualities`, `quality <height>`, `speed <x>`. 90 `:app` tests pass.
+- Headset (xeXV1KoX034):
+  - `qualities`: 2160p60, 1440p60, 1080p60, 720p60, 480p, 360p, 240p, 144p; playing 2160p60 VP9.
+  - `quality 1080` at 30 s → "chose vp9 1920x1080@60", **first frame 449 ms after the switch**, at the same position. The phase check asks for under 1 s.
+  - `speed 2`: 18.8 s of video in about 9 s. Back to Normal and 2160p after.
+  - Screenshots, kept in `captures/screens/` because they show commenters and the test account's suggestions:
+    - `P5-5-menu-upnext.jpg`: the menu open over the video, with Up next on the right.
+    - `P5-3-details.jpg`: the left panel with title, counts, channel, description and comments.
+  - To frame them, the screen was turned 90° and 115° and then put back (yaw -2.3, pitch 4.4).
 
 ### 2026-12-17 — P5-4 done: Up next, autoplay, playlists in order
 - `ui/UpNextPanel.kt` replaces the right panel's placeholder while watching:

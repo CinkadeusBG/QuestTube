@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,14 +37,39 @@ import kotlinx.coroutines.delay
 /** What the transport bar shows, read from the player a few times a second. */
 data class TransportSnapshot(val positionMs: Long, val durationMs: Long, val bufferedMs: Long, val playing: Boolean)
 
+/** One entry in the quality menu: the height it caps at, and how it reads ("2160p60"). */
+data class QualityOption(val height: Int, val label: String)
+
 /**
- * The transport panel (P5-2): a seek bar you point at and drag, with elapsed and total time below it.
- * No buttons: you found them redundant with the controller (17 Dec 2026). [read] is polled on the main thread.
+ * The player settings menu (P5-5): quality from the video's real formats, speed, and the curved screen.
+ * [quality] is the height playing now. An empty [qualities] list means the stream picks (live).
+ */
+data class PlayerSettings(
+    val qualities: List<QualityOption>,
+    val quality: Int?,
+    val speed: Float,
+    val curved: Boolean,
+    val onQuality: (Int) -> Unit,
+    val onSpeed: (Float) -> Unit,
+    val onCurved: (Boolean) -> Unit,
+)
+
+val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+/**
+ * The transport panel (P5-2): a seek bar you point at and drag, with elapsed and total time below it and a
+ * Settings button that opens the player settings above the bar, inside this panel (P5-5: no Compose
+ * `Popup` or `Dialog`, which a panel cannot show). The panel is transparent; only the bar, the button and
+ * the open menu draw. No transport buttons: you found them redundant with the controller (17 Dec 2026).
+ * [read] is polled on the main thread.
  */
 @Composable
 fun TransportBar(
     read: () -> TransportSnapshot,
     onSeekTo: (Long) -> Unit,
+    settings: PlayerSettings,
+    menuOpen: Boolean,
+    onMenu: (Boolean) -> Unit,
 ) {
     var snap by remember { mutableStateOf(read()) }
     // Where the pointer holds the bar, as a fraction; null when not dragging. Shown instead of the position.
@@ -63,38 +89,86 @@ fun TransportBar(
     QtTheme {
         // No container fill (your request, 17 Dec 2026): the bar floats over the video.
         Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
-            Column(Modifier.padding(horizontal = 32.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeekBar(
-                    fraction = TransportTime.fraction(shownMs, duration),
-                    buffered = TransportTime.fraction(snap.bufferedMs, duration),
-                    hover = hoverFraction,
-                    enabled = duration > 0,
-                    onHover = { hoverFraction = it },
-                    onDrag = { dragFraction = it },
-                    onRelease = { f ->
-                        dragFraction = null
-                        act { onSeekTo((f * duration).toLong()) }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(SEEK_BAR_HEIGHT),
-                )
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val hoverLabel = hoverFraction?.takeIf { dragFraction == null && duration > 0 }
-                        ?.let { " → " + TransportTime.label((it * duration).toLong(), duration) } ?: ""
-                    Text(
-                        TransportTime.label(shownMs, duration) + hoverLabel,
-                        Modifier.width(TIME_WIDTH),
-                        style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
-                        color = if (dragFraction != null) Qt.Accent else Qt.Text,
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+                if (menuOpen) SettingsMenu(settings, Modifier.align(Alignment.End).padding(horizontal = 32.dp))
+                Column(
+                    Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 32.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SeekBar(
+                        fraction = TransportTime.fraction(shownMs, duration),
+                        buffered = TransportTime.fraction(snap.bufferedMs, duration),
+                        hover = hoverFraction,
+                        enabled = duration > 0,
+                        onHover = { hoverFraction = it },
+                        onDrag = { dragFraction = it },
+                        onRelease = { f ->
+                            dragFraction = null
+                            act { onSeekTo((f * duration).toLong()) }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(SEEK_BAR_HEIGHT),
                     )
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    Text(
-                        TransportTime.label(duration, duration),
-                        Modifier.width(TIME_WIDTH),
-                        style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
-                        color = Qt.Text,
-                        textAlign = TextAlign.End,
-                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val hoverLabel = hoverFraction?.takeIf { dragFraction == null && duration > 0 }
+                            ?.let { " → " + TransportTime.label((it * duration).toLong(), duration) } ?: ""
+                        Text(
+                            TransportTime.label(shownMs, duration) + hoverLabel,
+                            Modifier.width(TIME_WIDTH),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
+                            color = if (dragFraction != null) Qt.Accent else Qt.Text,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            TransportTime.label(duration, duration),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
+                            color = Qt.Text,
+                            textAlign = TextAlign.End,
+                        )
+                        Spacer(Modifier.width(24.dp))
+                        QtButton("Settings", selected = menuOpen) { onMenu(!menuOpen) }
+                        if (menuOpen) { Spacer(Modifier.width(12.dp)); QtButton("Close") { onMenu(false) } }
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** Quality, speed and screen side by side, each a column of choices, the current one marked. */
+@Composable
+private fun SettingsMenu(s: PlayerSettings, modifier: Modifier) {
+    Row(
+        modifier.background(Qt.Panel.copy(alpha = 0.95f), Qt.Corner).padding(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(32.dp),
+    ) {
+        MenuColumn("Quality") {
+            if (s.qualities.isEmpty()) Text("Set by the stream", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
+            Choices(s.qualities, { it.label }, { it.height == s.quality }) { s.onQuality(it.height) }
+        }
+        MenuColumn("Speed") {
+            Choices(SPEEDS, { if (it == 1f) "Normal" else "${it}x".replace(".0x", "x") }, { it == s.speed }) { s.onSpeed(it) }
+        }
+        MenuColumn("Screen") {
+            QtButton(if (s.curved) "Curved" else "Flat", Modifier.width(CHOICE_WIDTH)) { s.onCurved(!s.curved) }
+        }
+    }
+}
+
+@Composable
+private fun MenuColumn(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Qt.Dim)
+        content()
+    }
+}
+
+/** Choices two to a row, so long lists stay short enough to fit above the bar. */
+@Composable
+private fun <T> Choices(options: List<T>, label: (T) -> String, chosen: (T) -> Boolean, onPick: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in options.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (o in row) QtButton(label(o), Modifier.width(CHOICE_WIDTH), selected = chosen(o)) { onPick(o) }
             }
         }
     }
@@ -161,3 +235,6 @@ private const val POLL_MS = 250L
 private val TimeShadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color.Black, Offset(0f, 2f), blurRadius = 8f)
 private val SEEK_BAR_HEIGHT = 56.dp
 private val TIME_WIDTH = 300.dp
+/** The bar's own height at the bottom of the panel; the rest of the panel is room for the menu. */
+private val BAR_HEIGHT = 180.dp
+private val CHOICE_WIDTH = 200.dp

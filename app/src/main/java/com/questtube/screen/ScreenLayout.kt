@@ -27,7 +27,11 @@ object ScreenLayout {
     val SCREEN = PanelSize(ScreenPlacement.WIDTH_METERS, ScreenPlacement.HEIGHT_METERS)
     val SIDE = PanelSize(0.9f, 1.8f)
     val TOP = PanelSize(2.6f, 0.22f)
-    val TRANSPORT = PanelSize(2.8f, 0.36f)
+    /**
+     * The bar is the bottom 0.36 m (180 dp). The panel reaches 1.24 m up so the player settings menu (P5-5)
+     * opens above the bar inside it; the panel is transparent, so the extra height is invisible.
+     */
+    val TRANSPORT = PanelSize(2.8f, 1.24f)
 
     const val SIDE_ANGLE_DEGREES = 25f
     const val GAP = 0.05f
