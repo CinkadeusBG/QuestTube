@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 private const val DOWNLOAD_BYTES = 20L * 1024 * 1024
 
 /**
- * `resolve VIDEO_ID... [--resolver android_vr|newpipe|both] [--download] [--formats]`
+ * `resolve VIDEO_ID... [--resolver android_vr|newpipe|both] [--download] [--formats] [--range ITAG:START+LENGTH]`
  *
  * The P1-6 spike. Per video and resolver: highest resolution, codecs, projection, whether URLs need
  * solving, live manifests, and with `--download` a timed 20 MB ranged download of the top video format
@@ -44,6 +44,7 @@ internal fun resolveCommand(args: List<String>): Int = runBlocking {
                 if ("--formats" in args) s.formats.forEach { println("    ${describe(it)}") }
                 if (download) line.append(" | ").append(downloadTest(s, r.name))
                 if ("--late" in args) line.append(" | ").append(lateRangeTest(s, r.name))
+                args.indexOf("--range").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }?.let { line.append(" | ").append(rangeTest(s, it)) }
             } catch (e: StreamException) {
                 line.append("${e.failure}: ${e.message?.take(160)}")
                 if (e.failure == com.questtube.youtube.streams.StreamFailure.BOT_CHECK) botChecked += r.name
@@ -99,6 +100,29 @@ internal fun lateRangeTest(s: ResolvedStreams, resolver: String): String {
         dlClient.newCall(req).execute().use { r -> "late range ${target.height}p at ${from / 1_000_000} MB: HTTP ${r.code}" }
     } catch (e: java.io.IOException) {
         "late range failed: ${e.javaClass.simpleName}"
+    }
+}
+
+/**
+ * R29 (P7-5): `--range ITAG:START+LENGTH` asks once for that byte range of that format, as the app now
+ * does for `VISIONOS` URLs (POST with `78 00`, `rn=0`, `TE: trailers`, the agent from
+ * [ClientProfiles.streamUserAgent]), with the range in a `Range` header. To tell a range refused to
+ * everyone from one refused only to the headset. One request, no retry.
+ */
+internal fun rangeTest(s: ResolvedStreams, spec: String): String {
+    val m = Regex("""(\d+):(\d+)\+(\d+)""").matchEntire(spec) ?: return "range: expected ITAG:START+LENGTH"
+    val (itag, start, length) = m.destructured
+    val f = s.formats.firstOrNull { it.itag == itag.toInt() && it.url != null } ?: return "range: no itag $itag"
+    val url = f.url!!
+    val ua = ClientProfiles.streamUserAgent(url) ?: ClientProfiles.WEB.userAgent
+    val body = okhttp3.RequestBody.create(null, byteArrayOf(0x78, 0))
+    val req = Request.Builder().url("$url&rn=0").post(body)
+        .header("User-Agent", ua).header("TE", "trailers")
+        .header("Range", "bytes=$start-${start.toLong() + length.toLong() - 1}").build()
+    return try {
+        dlClient.newCall(req).execute().use { r -> "range itag $itag $start+$length (${if (ClientProfiles.streamUserAgent(url) != null) "VISIONOS" else "other"} URL): HTTP ${r.code}" }
+    } catch (e: java.io.IOException) {
+        "range failed: ${e.javaClass.simpleName}"
     }
 }
 

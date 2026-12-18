@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicLong
 class StreamRequests {
     private val requestNumber = AtomicLong(0)
 
+    /** Requests rewritten so far in this session. */
+    val count: Long get() = requestNumber.get()
+
     fun transform(spec: DataSpec): DataSpec {
         val url = spec.uri.toString()
         if (spec.uri.path?.startsWith("/videoplayback") != true) return spec

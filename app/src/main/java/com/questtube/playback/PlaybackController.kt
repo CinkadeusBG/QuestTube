@@ -183,6 +183,9 @@ class PlaybackController(context: Context) {
      * A resolved YouTube video. On demand: the chosen video and audio streams joined by a generated DASH
      * manifest. Live: YouTube's own HLS manifest.
      */
+    /** The current session's rewritten stream requests (R29), counted for the session line. */
+    private var streamRequests: StreamRequests? = null
+
     fun play(streams: ResolvedStreams, selection: Selection?, label: String, startMs: Long = 0) {
         // The agent is a default header, so StreamRequests can set the visionOS one per request (R29).
         val plain = DefaultHttpDataSource.Factory()
@@ -190,8 +193,9 @@ class PlaybackController(context: Context) {
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgentFor(streams.resolver)))
             .setKeepPostFor302Redirects(true)
             .setAllowCrossProtocolRedirects(false)
-        val requests = StreamRequests()
-        val upstream = androidx.media3.datasource.ResolvingDataSource.Factory(plain) { requests.transform(it) }
+        val requests = StreamRequests().also { streamRequests = it }
+        // Bounded pieces outside, so each piece is its own request with its own rn (R29).
+        val upstream = ChunkedDataSource.Factory(androidx.media3.datasource.ResolvingDataSource.Factory(plain) { requests.transform(it) })
         val http: androidx.media3.datasource.DataSource.Factory =
             if (com.questtube.BuildConfig.DEBUG) androidx.media3.datasource.DataSource.Factory { DroppableDataSource(upstream.createDataSource()) }
             else upstream
@@ -306,7 +310,7 @@ class PlaybackController(context: Context) {
         if (label == null || sessionLogged) return
         sessionLogged = true
         if (!reason.startsWith("error")) trace.write("session $label, ended: $reason")
-        Log.i(tag, sessionLine() + ", ended: $reason")
+        Log.i(tag, sessionLine() + ", ${streamRequests?.count ?: 0} stream requests, ended: $reason")
     }
 
     private fun endSession(reason: String) {
