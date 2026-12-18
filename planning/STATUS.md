@@ -10,7 +10,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** P6-3, the floor shader (D4 closed 18 Dec 2026: G2 feeding a floor shader from Meta's Premium Media sample). Blocked on the NDK install.
+- **Phase 6:** P6-1, P6-2 and P6-3 done, on branch `phase-6`.
+- **Next task:** P6-4, glow from the page while browsing, if the shader can read the Screen UI panel's texture.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -20,13 +21,30 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Android NDK:** the floor shader is compiled with `glslc` from the Android NDK, which is not installed. Meta's sample uses NDK 27.0.12077973 (about 1 GB, via `sdkmanager`). The agent needs your OK to install it.
-- **Floor darkness:** the floor is set live to grey 0.06 (it was 0.16). Say whether it should be darker or lighter.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P6-3 done: the floor shader
+- You saw it on the headset (18 Dec 2026): "PERFECT in its position and clarity". You then had the light pool turned down (0.05) and the reflection 15% down (0.85), and asked for sliders in the player menu. Seeing them there: "That is PERFECT."
+- **What it is:**
+  - The floor is a 60 m quad drawn with `questtube_floor`, built from Meta's hero lighting shader (MIT, notice in `app/src/shaders/heroLighting.glsl`).
+  - It is fed by the main picture on the readable path (12 mips) and by `GlowFloorSystem`: the screen's pose and size, the viewer's head, and the picture's texture.
+  - The floor fades to black 6 to 16 m from the viewer, so it has no visible edge (you asked, 18 Dec 2026).
+- **Placement:** three things were wrong before the glow landed under the screen. `03-architecture.md` section 9 has the details.
+  - The curved panel's entity sits at the curve's centre. The rig's pose is the screen's face.
+  - The floor mesh's coordinates run opposite to the app's along Z.
+  - The screen-relative space is now built in the mesh's own coordinates.
+  - The debug view `floor-debug on` was what showed it: it paints the shader's screen foot (red), the viewer (green), metre lines and the front side (blue).
+- **Settings:**
+  - The player menu has a Floor row with Glow (light pool 0 to 0.2) and Reflection (0 to 1.5). They are saved in `settings` prefs.
+  - Defaults: 0.05 and 0.85. 0 on both is the plain dark floor. This replaces the roadmap's off/low/normal.
+- **NDK:** 27.0.12077973 installed with your OK (via the `android` CLI, `cmdline-tools/latest/bin/android.exe sdk install ndk/27.0.12077973`).
+- **Floor base:** linear grey 0.008. It was grey 0.16 on the old floor, and you asked for it darker.
+- **Removed:** the P6-2 spike code (`Glow.kt`, `GlowCopy.kt`, the `glow-mode` command) and the old `DarkRoom.kt` floor and test light.
+- **Debug commands** (DEBUG builds only): `floor`, `floor <grey>`, `floor-glow <strength> [gain]`, `floor-light <x>`, `floor-reflect <x>`, `floor-debug on|off`.
 
 ### 2026-12-18 — D4 closed: a floor shader, not a point light
 - You compared G2 and G1H on the headset: both worked, but the point light puts a single spot on the floor. You want a soft glow, like a television in a dark room.

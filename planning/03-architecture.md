@@ -368,7 +368,15 @@ The decision was a soft glow, like a television in a dark room: the floor in fro
 - A faint reflection of the picture, blurred and fading with distance from the screen and toward its edges.
 - Under it all, the floor's own dark base colour.
 
-A small system feeds the shader the screen's world position, rotation and size every time the screen moves, and the picture's texture once it exists. The shader is compiled at build time by the Spatial Gradle plugin, which uses `glslc` from the Android NDK.
+A small system (`GlowFloorSystem`) feeds the shader the screen's position, right and up vectors and size every time the screen moves, the viewer's head position every frame, and the picture's texture once it exists. The shader is compiled at build time by the Spatial Gradle plugin, which uses `glslc` from the Android NDK.
+
+Things that were found the hard way (P6-3, 18 Dec 2026):
+
+- The screen's position is the rig's pose. A curved panel's own entity sits at the curve's centre, about 3.5 m nearer the viewer.
+- The shader builds its screen-relative space in the floor mesh's own coordinates. Those run opposite to the app's world along Z, so the app flips Z before it sends positions and directions.
+- The viewer's position comes from the app (`Scene.getViewerPose`). The renderer adds only each eye's small offset.
+
+The floor is 60 m across and fades to black between 6 and 16 m from the viewer, so its edges never show. The light pool and the reflection have separate levels, set with two sliders in the player settings menu so the change shows as you drag. 0 on both leaves the plain dark floor.
 
 **The picture source is G2:** the main picture on the readable path (`ReadableVideoSurfacePanelRegistration` with mips), so the shader can sample it. P6-2 measured no dropped frames up to 2160p60 and you saw no artefacts. G1 cannot run on Horizon OS, which has no software video decoders for YouTube's codecs (`spikes/P6-glow.md`).
 
