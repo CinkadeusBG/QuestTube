@@ -40,7 +40,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - Scrolling Home loads a second page. Log: "home page 2 loaded: 25 new of 25, 39 shown" (P4-1).
 - A fixed query returns results: "rick astley" gave 19 (P4-4). "pipe organ bach toccata" gave the same top video in the app and on the bench (P4-5).
 - Frame rate while scrolling: 6 s of stick scrolling on Home, from item 0 to item 49, while pages 3 and 4 loaded. The runtime's `VrApi` lines read FPS 90–91/90 with Stale=0 every second, App ≈ 1.0 ms. The USB cable was connected, which raises the clock limits, so this shows the app holds frame rate, not how much headroom it has.
-- The test account's History tiles show views but no age; the TV history response carries none.
+- The test account's History tiles show views but no age. Not yet checked whether the TV history response has one that the parser misses.
 
 ### 2026-12-17 — P4-7 done: account menu and Settings
 - The top bar's Account button opens Settings. It has three sections:
