@@ -1,0 +1,50 @@
+package com.questtube.state
+
+import com.questtube.state.AppState.Browsing
+import com.questtube.state.AppState.SignedOut
+import com.questtube.state.AppState.Watching
+
+/**
+ * The pure reducer: state plus intent gives the next state. Intents that mean nothing in the current
+ * state return it unchanged. No I/O, no Android, so every transition is tested on the PC.
+ */
+object Reducer {
+    fun reduce(state: AppState, intent: Intent): AppState {
+        // Losing the account ends everything, whatever is on screen.
+        if (intent is Intent.TokenRejected) return SignedOut()
+        return when (state) {
+            is SignedOut -> signedOut(state, intent)
+            is Browsing -> browsing(state, intent)
+            is Watching -> watching(state, intent)
+        }
+    }
+
+    private fun signedOut(state: SignedOut, intent: Intent): AppState = when (intent) {
+        is Intent.CodeIssued -> state.copy(code = intent.code)
+        Intent.CodeApproved -> Browsing(AppState.HOME)
+        else -> state
+    }
+
+    private fun browsing(state: Browsing, intent: Intent): AppState = when (intent) {
+        is Intent.Navigate -> if (intent.page == state.page) state else Browsing(state.stack + PageEntry(intent.page))
+        Intent.GoHome -> Browsing(AppState.HOME)
+        // On the first page B and Back do nothing (section 7).
+        Intent.PressB, Intent.Back -> if (state.stack.size > 1) Browsing(state.stack.dropLast(1)) else state
+        is Intent.Scrolled -> Browsing(state.stack.dropLast(1) + state.stack.last().copy(scroll = intent.offset))
+        is Intent.SelectVideo -> Watching(videoId = intent.videoId, stack = state.stack)
+        is Intent.SelectChannel -> browsing(state, Intent.Navigate(Page.Channel(intent.channelId)))
+        Intent.SignOut -> SignedOut()
+        else -> state
+    }
+
+    private fun watching(state: Watching, intent: Intent): AppState = when (intent) {
+        Intent.PressB -> state.copy(menusVisible = !state.menusVisible)
+        // Leaving keeps the browsing stack, so Back lands on the page and scroll position left behind.
+        Intent.HoldB, Intent.Back -> Browsing(state.stack)
+        is Intent.SelectVideo -> if (intent.videoId == state.videoId) state
+            else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive, stack = state.stack)
+        is Intent.SelectChannel -> browsing(Browsing(state.stack), Intent.Navigate(Page.Channel(intent.channelId)))
+        is Intent.PositionChanged -> state.copy(positionMs = intent.positionMs)
+        else -> state
+    }
+}

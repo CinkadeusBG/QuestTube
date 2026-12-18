@@ -7,7 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Next task:** Phase 3 (P3-1). R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 done.
+- **Next task:** P3-2, the screen rig and the six panels shown by state. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -19,6 +20,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-1 done: app state, intents, reducer, store
+- `state/AppState.kt`: `SignedOut(code)`, `Browsing(stack of PageEntry(page, scroll))`, `Watching(videoId, position, menusVisible, immersive, stack)`, the pages and the intents. Buttons are intents by meaning: `PressB` (short press, on release), `HoldB` (D7 default), `Back` (top bar).
+- `state/Reducer.kt` is pure. `TokenRejected` signs out from any state, including while watching; the diagram shows it from Browsing only, and ending the video too is the safe reading. `SignOut` is accepted only while browsing (it lives in settings). Back and B do nothing on the first page.
+- `state/AppStore.kt`: one `StateFlow`, `dispatch` on the main thread, and `onTransition` for side effects. Only real changes are reported.
+- Tests: `ReducerTest` (27) covers every arrow in the diagram plus the rules around them. `AppStoreTest` (1). All 40 `:app` unit tests pass.
+- Not wired into the activity yet. P3-2 does that, when the panels render the state.
 
 ### 2026-12-17 — Phase 2 closed: you passed the headset checks
 - 4K is crisp and clearly sharper than 1080p. Sync is flawless. The stick seeks 10 s each way and A pauses and resumes. The controller (drawn as a hand) is in front of the video. 8K explained. D3 closed.
