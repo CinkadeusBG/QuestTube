@@ -7,12 +7,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Next task:** Phase 3 (P3-1), after the R29 recovery question.
+- **Next task:** Phase 3 (P3-1). R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- **R29, freezes after a burst of seeks (Phase 2 finding):** see the Phase 2 closed entry. How to recover is asked in chat.
+- **R29, freezes after a burst of seeks:** you chose to investigate first. If a video freezes, tell the agent straight away so it can read `media-trace.txt` before the next video overwrites it.
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
@@ -22,7 +22,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ### 2026-12-17 — Phase 2 closed: you passed the headset checks
 - 4K is crisp and clearly sharper than 1080p. Sync is flawless. The stick seeks 10 s each way and A pauses and resumes. The controller (drawn as a hand) is in front of the video. 8K explained. D3 closed.
-- Finding, R29: twice the video froze at about a minute in after a run of quick seeks, both times on 2y2Z06hVmWE. Both were `HTTP 403` from YouTube on NewPipe's `VISIONOS`-signed URLs: once on the video track (itag 399, 59 s), once on audio (itag 251, 69 s, after 14 seeks in 20 s). Not reproduced untouched (97 s), with one 60 s jump (to 188 s), or with ten debug seeks in a row on the 3-hour video. The cause is on YouTube's side and not yet pinned down. The URL's client now appears in the chose and error log lines.
+- Finding, R29: twice the video froze at about a minute in after a run of quick seeks, both times on 2y2Z06hVmWE. Both were `HTTP 403` from YouTube on NewPipe's `VISIONOS`-signed URLs: once on the video track (itag 399, 59 s), once on audio (itag 251, 69 s, after 14 seeks in 20 s). Not reproduced untouched (97 s), with one 60 s jump (to 188 s), or with ten debug seeks in a row on the 3-hour video. The cause is on YouTube's side and not yet pinned down. The URL's client now appears in the chose and error log lines. Investigation, same day: replaying your seek pattern with debug commands did not freeze (to 92 s). The app now keeps a trace of each session's media requests (`files/media-trace.txt` on the headset: time, itag, byte range, media time, result; never the URL) and logs YouTube's refusal body. Your next session, with 20+ seeks, played to 663 s with no refusal. The trace build changes no playback behaviour, so the freeze is intermittent rather than fixed. The trace stays in until it happens again.
 
 ### 2026-12-17 — P2-6 done: one session line, spike report
 - The session line is now also logged when a video ends or fails, once per session. The counters stay readable afterwards, so the test runner still sees them. Headset: an ended video logged `ended: ended` and the following `stop` added nothing; a stopped one logged `ended: stopped`.

@@ -1,6 +1,10 @@
 package com.questtube.playback
 
 import android.content.Context
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import java.io.File
+import java.io.IOException
 import android.media.MediaCodecList
 import android.net.Uri
 import android.util.Log
@@ -45,6 +49,7 @@ class PlaybackController(context: Context) {
     private var videoSize: VideoSize = VideoSize.UNKNOWN
     private var wasReady = false
     private var sessionLogged = false
+    private val trace = MediaTrace(context.getExternalFilesDir(null)?.let { File(it, "media-trace.txt") })
 
     /** Times the player ran out of data after it had started. */
     var stalls = 0
@@ -67,6 +72,18 @@ class PlaybackController(context: Context) {
                 if (videoSize.width > 0 && videoSize.height > 0) onVideoSize?.invoke(videoSize)
             }
 
+            override fun onLoadStarted(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, retryCount: Int) =
+                trace.add("start  " + describe(info, data) + if (retryCount > 0) " retry $retryCount" else "")
+
+            override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) =
+                trace.add("done   " + describe(info, data) + " got ${info.bytesLoaded} in ${info.loadDurationMs} ms")
+
+            override fun onLoadCanceled(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) =
+                trace.add("cancel " + describe(info, data) + " got ${info.bytesLoaded} in ${info.loadDurationMs} ms")
+
+            override fun onLoadError(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, error: IOException, wasCanceled: Boolean) =
+                trace.add("ERROR  " + describe(info, data) + " ${error.javaClass.simpleName}")
+
             override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: androidx.media3.common.PlaybackException) {
                 val http = generateSequence(error as Throwable) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
@@ -76,6 +93,12 @@ class PlaybackController(context: Context) {
                         "media time ${player.currentPosition / 1000} s"
                 } ?: error.cause?.javaClass?.simpleName
                 Log.w(tag, "player error ${error.errorCodeName}: $detail")
+                // YouTube sometimes says why in the body. Collapsed to one line and cut short.
+                http?.responseBody?.takeIf { it.isNotEmpty() }?.let { body ->
+                    Log.w(tag, "refusal body: " + String(body.copyOf(minOf(body.size, 400))).replace(Regex("\\s+"), " "))
+                }
+                trace.add("PLAYER ERROR $detail")
+                trace.write("session $label, error at ${player.currentPosition} ms")
                 logSessionLine("error ${error.errorCodeName}")
             }
         })
@@ -129,6 +152,7 @@ class PlaybackController(context: Context) {
         endSession("replaced")
         this.label = label
         sessionLogged = false
+        trace.reset()
         stalls = 0
         wasReady = false
         setMedia()
@@ -190,6 +214,7 @@ class PlaybackController(context: Context) {
     private fun logSessionLine(reason: String) {
         if (label == null || sessionLogged) return
         sessionLogged = true
+        if (!reason.startsWith("error")) trace.write("session $label, ended: $reason")
         Log.i(tag, sessionLine() + ", ended: $reason")
     }
 
@@ -199,6 +224,13 @@ class PlaybackController(context: Context) {
         label = null
         decoderName = null
         videoSize = VideoSize.UNKNOWN
+    }
+
+    private fun describe(info: LoadEventInfo, data: MediaLoadData): String {
+        val itag = info.dataSpec.uri.getQueryParameter("itag") ?: info.dataSpec.uri.lastPathSegment ?: "?"
+        val type = when (data.trackType) { androidx.media3.common.C.TRACK_TYPE_VIDEO -> "v"; androidx.media3.common.C.TRACK_TYPE_AUDIO -> "a"; else -> "-" }
+        val media = if (data.mediaStartTimeMs == androidx.media3.common.C.TIME_UNSET) "" else " media ${data.mediaStartTimeMs / 1000.0}s"
+        return "$type itag $itag bytes ${info.dataSpec.position}+${info.dataSpec.length}$media"
     }
 
     private fun userAgentFor(resolver: String) =
