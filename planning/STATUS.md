@@ -27,6 +27,25 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Log
 
+### 2026-12-17 — R29 investigated (you chose "investigate more first")
+- Six more runs on xeXV1KoX034 (4K VP9, NewPipe, url client VISIONOS). Each opened the video fresh, so each had a new resolve and a new URL. One run at a time, no retries:
+
+  | Run | What happened | Result |
+  |---|---|---|
+  | Untouched, twice | nothing | plays past 1:22 and 1:27 |
+  | `seek 30`, `seek 10` just after start, twice (P5-2) | forward seeks in the first seconds | 403 at media 61 s |
+  | E1: one `seek 10` at 4 s | one small forward seek | 403 at media 61 s |
+  | E2: `seek 30` at 1:14 | a forward seek after the first minute | plays on to 2:20 |
+  | E3: `seek 10` at 4 s, then pause 20 s | as E1, but real time catches up | plays on to 1:29 |
+  | E4: `seekto 600` at 5 s | a far jump early on | plays on to 11:22 |
+
+- What the traces show:
+  - In E1 the seek fell inside data already loading, so the requests matched the clean run's, only sent about 10 s sooner. The 403 is on the first request past the one-minute mark.
+  - That request is refused when sent 51 s after the start and served when sent 60.7 s after.
+  - Reading: YouTube refuses a URL that reaches past its first minute of video in less than about a minute of real time. Once past that point, seeking is free (E2).
+  - E4 does not fit a plain "media ahead of the clock" rule. The exact rule is not pinned down.
+- What this means in use: only a forward seek in roughly the first minute of a video can trigger it, and at most once per video. A fresh resolve recovers (bench: HTTP 200 on the same range).
+
 ### 2026-12-17 — P5-2 done: transport panel; R29 reproduced; no more 4xx retries
 - The transport panel (`ui/TransportBar.kt`) replaces the placeholder:
   - A seek bar you point at and drag. The knob follows while you hold, the time turns red, and the seek happens once on release. Hovering shows the time you would jump to. Loaded-ahead video is shaded.
