@@ -10,8 +10,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Phase 6:** P6-1, P6-2 and P6-3 done, on branch `phase-6`.
-- **Next task:** P6-4, glow from the page while browsing, if the shader can read the Screen UI panel's texture.
+- **Phase 6:** all tasks (P6-1 to P6-4) done and the agent checks pass, on branch `phase-6`. Waiting on your headset checks.
+- **Next task:** Phase 7, after your Phase 6 checks.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -21,11 +21,37 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Phase 6 headset checks** (the glow plays and browses on the floor now):
+  - It reads as a television in a dark room.
+  - It does not flicker on fast cuts and does not pull your eye off the picture.
+  - The default intensity: set Glow and Reflection with the sliders in the player menu, and those become yours. They are saved. The defaults are 25% and 57%; yours are now 33% and about 19%.
+  - New in P6-4: the page glows on the floor while browsing. Say if you would rather have the plain dark floor there.
+- **Which account is the headset on?** On 18 Dec 2026 the app's Settings showed **@Cinkadeus**, your main account. The handover said the test account (@eriklensherr51). Nothing in Phase 6 writes to an account. Until Phase 7 the app writes only on the test account, so say whether to sign it back in to the test account.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P6-4 done, and the Phase 6 agent checks pass
+- **P6-4, glow while browsing:** the page on the screen lights the floor and reflects in it, as the picture does while playing. So the "plain dark floor" fallback in the roadmap is not needed.
+  - The Screen UI panel is registered with 12 mips: `UIPanelSettings` is wrapped so its `PanelConfigOptions.mips` can be set.
+  - `GlowFloorSystem` switches the floor's picture: the video while it plays, the page otherwise.
+  - Screenshot at 15:31: the Home grid lit the floor and showed in it, mirrored (`captures/screens/p6-4-home.png`, not committed: it shows the feed).
+- **Check: solid colours tint the floor.** Test video `DVvpPhY-a5Y`, headset screenshots 15:33. Mean RGB of the picture and of the floor in front of it:
+
+  | Picture | Screen | Floor |
+  | --- | --- | --- |
+  | Red | 255, 0, 0 | 76, 17, 15 |
+  | Green | 0, 219, 0 | 24, 56, 9 |
+  | Blue | 45, 26, 219 | 29, 22, 54 |
+  | Black | 0, 0, 0 | 27, 21, 16 |
+
+  Images (left eye): `planning/spikes/img/P6-check-red.jpg`, `-green.jpg`, `-blue.jpg`.
+- **Check: dropped frames no worse than the baseline.** The same videos as P6-2, glow on, counters read at about 46 s (before R29's 60 s):
+  - 1080p (`9bZkp7q19f0`): `c2.qti.vp9.decoder` (hardware), 1920×1080, 1102 rendered, 0 dropped, 0 stalls.
+  - 2160p60 (`xeXV1KoX034`): `c2.qti.vp9.decoder` (hardware), 3840×2160, 2769 rendered, 0 dropped, 0 stalls.
+  - The Phase 2 and P6-2 baselines were 0 dropped too. The headset was on AC power, as in the baseline.
 
 ### 2026-12-18 — P6-3 done: the floor shader
 - You saw it on the headset (18 Dec 2026): "PERFECT in its position and clarity". You then had the light pool turned down (0.05) and the reflection 15% down (0.85), and asked for sliders in the player menu. Seeing them there: "That is PERFECT."
