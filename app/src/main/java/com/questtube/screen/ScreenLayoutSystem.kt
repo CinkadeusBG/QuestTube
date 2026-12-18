@@ -16,6 +16,8 @@ class ScreenLayoutSystem(
     private val directPlayback: () -> Boolean = { false },
     /** False until the video's first frame is drawn; the screen UI stands in, so no old frame shows. */
     private val videoReady: () -> Boolean = { true },
+    /** True for a moment after a seek with the menus hidden: the transport bar shows as a seek readout. */
+    private val transportPeek: () -> Boolean = { false },
 ) : SystemBase() {
     private var shown: Set<PanelId>? = null
     private var layoutDirty = true
@@ -28,7 +30,7 @@ class ScreenLayoutSystem(
             rig.applyLayout()
         }
         val s = state.value
-        var visible = PanelVisibility.visible(s, videoReady())
+        var visible = PanelVisibility.visible(s, videoReady(), transportPeek())
         if (directPlayback() && s !is AppState.Watching) visible = visible - PanelId.SCREEN_UI + PanelId.SCREEN_VIDEO
         if (visible != shown) {
             shown = visible

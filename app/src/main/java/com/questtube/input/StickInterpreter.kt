@@ -4,6 +4,8 @@ package com.questtube.input
 sealed interface PlayerIntent {
     /** [steps] of 10 seconds; negative goes back. */
     data class Seek(val steps: Int) : PlayerIntent
+    /** Jump to a point, from the seek bar or previous. */
+    data class SeekTo(val positionMs: Long) : PlayerIntent
     data object TogglePause : PlayerIntent
 }
 

@@ -10,7 +10,11 @@ import android.net.Uri
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -152,11 +156,11 @@ class PlaybackController(context: Context) {
             .setUserAgent(userAgentFor(streams.resolver))
             .setAllowCrossProtocolRedirects(false)
         val source: MediaSource = if (streams.isLive) {
-            HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(streams.hlsManifestUrl!!))
+            HlsMediaSource.Factory(http).setLoadErrorHandlingPolicy(NoRetryOn4xx).createMediaSource(MediaItem.fromUri(streams.hlsManifestUrl!!))
         } else {
             val mpd = DashManifest.build(selection!!, streams.durationSeconds ?: 0)
             val manifest = DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), mpd.byteInputStream())
-            DashMediaSource.Factory(http).createMediaSource(manifest, MediaItem.Builder().setMediaId(streams.videoId).build())
+            DashMediaSource.Factory(http).setLoadErrorHandlingPolicy(NoRetryOn4xx).createMediaSource(manifest, MediaItem.Builder().setMediaId(streams.videoId).build())
         }
         start(label) { player.setMediaSource(source) }
     }
@@ -187,7 +191,17 @@ class PlaybackController(context: Context) {
         repeat(kotlin.math.abs(steps)) { if (steps > 0) player.seekForward() else player.seekBack() }
     }
 
+    /** Jumps to [ms], clamped to the video. Used by the seek bar and previous. */
+    fun seekTo(ms: Long) {
+        val d = durationMs
+        player.seekTo(if (d > 0) ms.coerceIn(0, d) else ms.coerceAtLeast(0))
+    }
+
     val positionMs: Long get() = player.currentPosition
+    /** The video's length, or -1 while unknown (and for live streams without a fixed end). */
+    val durationMs: Long get() = player.duration.let { if (it == androidx.media3.common.C.TIME_UNSET) -1 else it }
+    /** How far the player has loaded ahead, for the seek bar's buffered shading. */
+    val bufferedMs: Long get() = player.bufferedPosition
     /** True when playback is wanted (not paused), even while buffering. */
     val playWhenReady: Boolean get() = player.playWhenReady
 
@@ -256,6 +270,17 @@ class PlaybackController(context: Context) {
         val info = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.firstOrNull { it.name == decoderName }
             ?: return "unknown"
         return if (info.isHardwareAccelerated) "hardware" else "software"
+    }
+
+    /**
+     * AGENTS.md: never retry a 4xx. Media3's default policy retries any HTTP error a few times (R29's trace
+     * showed a 403 asked for five times). A 4xx now fails the load at once; other errors keep the default.
+     */
+    private object NoRetryOn4xx : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            return if (code != null && code in 400..499) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+        }
     }
 
     companion object {

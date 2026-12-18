@@ -97,4 +97,14 @@ class ScreenLayoutTest {
         val browsing = AppState.Browsing(AppState.HOME)
         assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = false))
     }
+
+    @Test fun aSeekWithMenusHiddenShowsTheTransportBarAlone() {
+        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME)
+        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.TRANSPORT), PanelVisibility.visible(watching, videoReady = true, transportPeek = true))
+        // With the menus open nothing changes; browsing never shows it.
+        val menus = watching.copy(menusVisible = true)
+        assertEquals(PanelVisibility.visible(menus), PanelVisibility.visible(menus, videoReady = true, transportPeek = true))
+        val browsing = AppState.Browsing(AppState.HOME)
+        assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = true, transportPeek = true))
+    }
 }

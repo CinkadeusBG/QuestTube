@@ -1,0 +1,27 @@
+package com.questtube.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TransportTimeTest {
+    @Test fun shortVideosReadMinutesAndSeconds() {
+        assertEquals("0:00", TransportTime.label(0, 213_000))
+        assertEquals("3:33", TransportTime.label(213_400, 213_400))
+        assertEquals("12:05", TransportTime.label(725_000))
+    }
+
+    @Test fun longVideosShowHoursSoElapsedAndTotalLineUp() {
+        assertEquals("0:00:09", TransportTime.label(9_000, 3_600_000))
+        assertEquals("1:02:03", TransportTime.label(3_723_000, 3_723_000))
+    }
+
+    @Test fun unknownTimeReadsDashes() {
+        assertEquals("--:--", TransportTime.label(-1))
+    }
+
+    @Test fun theBarFillsWithThePositionClampedToTheVideo() {
+        assertEquals(1f, TransportTime.fraction(120_000, 100_000), 0f)
+        assertEquals(0.25f, TransportTime.fraction(25_000, 100_000), 1e-6f)
+        assertEquals(0f, TransportTime.fraction(5_000, -1), 0f)
+    }
+}

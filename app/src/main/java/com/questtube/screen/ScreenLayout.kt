@@ -101,8 +101,10 @@ object PanelVisibility {
      * [videoReady] is false until the current video's first frame is drawn. Until then the screen UI (a loading
      * page) stands in for the video panel, whose surface still holds the previous video's last frame.
      */
-    fun visible(state: AppState, videoReady: Boolean): Set<PanelId> {
-        val v = visible(state)
+    fun visible(state: AppState, videoReady: Boolean, transportPeek: Boolean = false): Set<PanelId> {
+        var v = visible(state)
+        // A seek with the menus hidden shows the transport bar alone for a moment, as a seek readout (P5-2).
+        if (state is AppState.Watching && transportPeek) v = v + PanelId.TRANSPORT
         return if (state is AppState.Watching && !videoReady && PanelId.SCREEN_VIDEO in v) v - PanelId.SCREEN_VIDEO + PanelId.SCREEN_UI else v
     }
 

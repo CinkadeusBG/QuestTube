@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-2, the transport panel: seek bar, previous, back 10, play/pause, forward 10, next, times, and a brief seek readout.
+- **Next task:** P5-3, the left panel (details and comments). **Paused on your R29 answer** under "Waiting on you".
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -20,12 +20,31 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **R29, freezes after a burst of seeks:** you chose to investigate first. If a video freezes, tell the agent straight away so it can read `media-trace.txt` before the next video overwrites it.
+- **R29, decide the recovery.** It now reproduces every time; see the P5-2 entry. Seeking soon after a video starts makes YouTube refuse NewPipe's URL (HTTP 403) at about a minute of video. A fresh resolve of the same video serves the same bytes (HTTP 200). The agent proposes: on a 403 mid-video, resolve once more (about 6 requests) and resume at the same position, at most once per video per few minutes, and show "Couldn't continue this video" with Try again if that fails too. It is a second request after a 4xx, so it needs your yes.
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-2 done: transport panel; R29 reproduced; no more 4xx retries
+- The transport panel (`ui/TransportBar.kt`) replaces the placeholder:
+  - A seek bar you point at and drag. The knob follows while you hold, the time turns red, and the seek happens once on release. Hovering shows the time you would jump to. Loaded-ahead video is shaded.
+  - Previous (back to the start until playlists exist in P5-4), −10, Play/Pause, +10, and Next (greyed out until P5-4).
+  - Elapsed time on the left and the total on the right, `h:mm:ss` once a video reaches an hour. Read from the player 4 times a second.
+- Seek readout: a seek made with the menus hidden (stick or command) shows the transport bar alone for 1.5 s (`PanelVisibility.visible(…, transportPeek)`).
+- New `PlayerIntent.SeekTo`, `PlaybackController.seekTo`, `durationMs`, `bufferedMs`. Debug commands: `transport`, `seekto <s>`, `previous`.
+- Tests: `TransportTimeTest` (4) and one visibility test. 82 `:app` tests pass.
+- Headset (xeXV1KoX034, 4K VP9):
+  - `transport` read `0:06 / 30:18`.
+  - After `seek 10` with the menus hidden: readout true 0.4 s later, false 2 s later.
+  - `seekto 900` → 15:00; `previous` → 0:00; `pause` → playing false, and back.
+  - No screenshot: the headset is facing more than 30° down, beyond where the screen can be moved. The panel's look is on your list.
+- **R29 reproduced.** Opening xeXV1KoX034, `seek 30`, then `seek 10` gave HTTP 403 on video itag 315 (url client VISIONOS) at media time 61 s, twice in a row. It froze with no message.
+  - The same video played untouched went past 1:22.
+  - Bench: a fresh NewPipe resolve of the same video served a late range with HTTP 200.
+  - So the refusal belongs to the used URL after seeking, not to the video or the account.
+- Rule fix: Media3's default policy had asked for that 403 five times, against AGENTS.md. `PlaybackController.NoRetryOn4xx` now fails a 4xx load at once. Headset: the trace shows one request, then the player error.
 
 ### 2026-12-17 — P5-1 done: selecting a video enters Watching; Back returns
 - No code was needed. Phases 2 to 4 already built this; the check was run on the headset.

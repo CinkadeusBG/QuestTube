@@ -77,6 +77,10 @@ import com.questtube.state.AppState
 import com.questtube.ui.SignInScreen
 import com.questtube.ui.LeftNav
 import com.questtube.ui.TopBar
+import com.questtube.ui.TransportBar
+import com.questtube.ui.TransportSnapshot
+import com.questtube.ui.TransportTime
+import android.os.SystemClock
 import com.questtube.youtube.auth.YouTubeAuth
 import com.questtube.state.AppStore
 import com.questtube.state.Intent
@@ -222,6 +226,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
     /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
     @Volatile private var directPlayback = false
+    /** Until this time (elapsed realtime), a seek made with the menus hidden shows the transport bar (P5-2). */
+    @Volatile private var transportPeekUntil = 0L
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
@@ -240,7 +246,7 @@ class QuestTubeActivity : AppSystemActivity() {
             leftRegistration(),
             placeholderRegistration(PanelId.RIGHT) { listOf("Up next") },
             topRegistration(),
-            placeholderRegistration(PanelId.TRANSPORT) { emptyList() },
+            transportRegistration(),
         )
     }
 
@@ -304,7 +310,7 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }))
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }, { SystemClock.elapsedRealtime() < transportPeekUntil }))
         store.onTransition = ::onTransition
         account.start()
         playback.onVideoSize = { size ->
@@ -489,11 +495,49 @@ class QuestTubeActivity : AppSystemActivity() {
         )
     }
 
-    /** One place where controller and debug input act on the player. Becomes the store's reducer in Phase 3. */
+    /** The transport panel (P5-2). Its buttons act through [dispatch], like the controller. */
+    private fun transportRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.TRANSPORT)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.TRANSPORT),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        TransportBar(
+                            read = ::transportSnapshot,
+                            onSeekTo = { dispatch(PlayerIntent.SeekTo(it)) },
+                            onStep = { dispatch(PlayerIntent.Seek(it)) },
+                            onTogglePause = { dispatch(PlayerIntent.TogglePause) },
+                            onPrevious = { dispatch(PlayerIntent.SeekTo(0)) },
+                            onNext = null,
+                        )
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
+    }
+
+    private fun transportSnapshot() =
+        TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady)
+
+    /** One place where controller, transport panel and debug input act on the player. */
     private fun dispatch(intent: PlayerIntent) {
         when (intent) {
             is PlayerIntent.Seek -> playback.seekSteps(intent.steps)
+            is PlayerIntent.SeekTo -> playback.seekTo(intent.positionMs)
             PlayerIntent.TogglePause -> playback.togglePause()
+        }
+        // A seek with the menus hidden shows the transport bar for a moment, so you see where you landed.
+        val s = store.state.value
+        if (intent !is PlayerIntent.TogglePause && s is AppState.Watching && !s.menusVisible) {
+            transportPeekUntil = SystemClock.elapsedRealtime() + SEEK_READOUT_MS
         }
         Log.i(QuestLog.tag("Input"), "$intent -> position ${playback.positionMs} ms, playing ${playback.playWhenReady}")
     }
@@ -502,6 +546,12 @@ class QuestTubeActivity : AppSystemActivity() {
         "stats" -> playback.sessionLine()
         "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
         "pos" -> "position ${playback.positionMs} ms"
+        "transport" -> transportSnapshot().let {
+            "${TransportTime.label(it.positionMs, it.durationMs)} / ${TransportTime.label(it.durationMs)}, " +
+                "buffered ${TransportTime.label(it.bufferedMs, it.durationMs)}, playing ${it.playing}, " +
+                "readout ${SystemClock.elapsedRealtime() < transportPeekUntil}"
+        }
+        "previous" -> { dispatch(PlayerIntent.SeekTo(0)); "position ${playback.positionMs} ms" }
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
         "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
@@ -542,7 +592,11 @@ class QuestTubeActivity : AppSystemActivity() {
         "back" -> intent(Intent.Back)
         "home" -> intent(Intent.GoHome)
         "signout" -> intent(Intent.SignOut)
-        else -> if (command.startsWith("seek ")) {
+        else -> if (command.startsWith("seekto ")) {
+            val seconds = command.removePrefix("seekto ").trim().toLongOrNull()
+            if (seconds == null) "seekto takes seconds"
+            else { dispatch(PlayerIntent.SeekTo(seconds * 1000)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("seek ")) {
             // `seek +10` or `seek -30`: whole 10 s steps, as the stick sends them.
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
@@ -713,6 +767,8 @@ class QuestTubeActivity : AppSystemActivity() {
     companion object {
         /** UI panels use a higher layer zIndex so they draw in front of the video. */
         const val VIDEO_Z_INDEX = -1
+        /** How long a seek made with the menus hidden shows the transport bar. */
+        const val SEEK_READOUT_MS = 1500L
 
         /** Public Media3 test media, from the Media3 demo app's sample list. */
         const val TEST_STREAM = "https://storage.googleapis.com/exoplayer-test-media-1/mp4/frame-counter-one-hour.mp4"
