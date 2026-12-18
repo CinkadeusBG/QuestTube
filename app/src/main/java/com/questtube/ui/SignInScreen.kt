@@ -27,7 +27,14 @@ import com.questtube.state.AppState
  * failure it shows why and offers to try again.
  */
 @Composable
-fun SignInScreen(state: AppState.SignedOut, onOpenBrowser: (String) -> Unit, onRetry: () -> Unit) {
+fun SignInScreen(
+    state: AppState.SignedOut,
+    onOpenBrowser: (String) -> Unit,
+    onRetry: () -> Unit,
+    /** Saved accounts (id, handle) to go back to instead of signing in (P7-0). */
+    savedAccounts: List<Pair<String, String?>> = emptyList(),
+    onUseSaved: (String) -> Unit = {},
+) {
     QtTheme {
         Surface(Modifier.fillMaxSize(), color = Qt.Background) {
             Column(
@@ -50,6 +57,9 @@ fun SignInScreen(state: AppState.SignedOut, onOpenBrowser: (String) -> Unit, onR
                         Text(code.userCode, color = Qt.Text, style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace)
                         QtButton("Open in the Quest browser instead", onClick = { onOpenBrowser(code.verificationUrl) })
                     }
+                }
+                for ((id, handle) in savedAccounts) {
+                    QtButton("Use ${handle ?: "a saved account"} instead", onClick = { onUseSaved(id) })
                 }
             }
         }

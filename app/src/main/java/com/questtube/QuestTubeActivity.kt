@@ -116,11 +116,38 @@ class QuestTubeActivity : AppSystemActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     // The visitor ID outlives the process: a fresh install's first request is refused without one (P2-2).
     // Tokens encrypted under a Keystore key (P3-3). Signed-in profiles (TV) get a fresh access token.
-    private val auth by lazy { YouTubeAuth(KeystoreTokenStore(java.io.File(filesDir, "tokens.bin"))) }
+    private val activeTokens by lazy { KeystoreTokenStore(java.io.File(filesDir, "tokens.bin")) }
+    private val auth by lazy { YouTubeAuth(activeTokens) }
+    /** The other signed-in accounts (P7-0), one encrypted file each. */
+    private val shelf by lazy { com.questtube.auth.AccountShelf(java.io.File(filesDir, "accounts"), activeTokens) { KeystoreTokenStore(it) } }
+    /** The saved accounts not in use, as Settings and the sign-in screen list them. */
+    private val savedAccounts = androidx.compose.runtime.mutableStateOf<List<com.questtube.auth.AccountShelf.Saved>>(emptyList())
+    /** Counts account changes; the screen's pages are rebuilt on each (P7-0). */
+    private val accountEpoch = androidx.compose.runtime.mutableIntStateOf(0)
+    /** The handle of the account in use, as Settings shows it. */
+    private val activeHandle = androidx.compose.runtime.mutableStateOf<String?>(null)
     private val innerTube by lazy {
         InnerTube(accessToken = { auth.accessToken() }, visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json")))
     }
-    private val account by lazy { AccountSession(auth, innerTube, store, scope) }
+    private val account by lazy { AccountSession(auth, innerTube, store, scope, shelf, ::refreshAccounts, ::forgetAccountData) }
+
+    /** The account in use changes: drop its pages and feed cache, and rebuild the screen's pages (P7-0). */
+    private fun forgetAccountData() {
+        pagers.clear()
+        grids.clear()
+        channelPages.clear()
+        feeds.invalidate()
+        accountEpoch.value++
+    }
+
+    /** Reads the saved accounts and the one in use again, for the screens that list them. */
+    private fun refreshAccounts() {
+        scope.launch {
+            val (saved, handle) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { account.savedAccounts() to auth.storedHandle() }
+            savedAccounts.value = saved
+            activeHandle.value = handle
+        }
+    }
     // D1, 17 Dec 2026: NewPipe first. Android VR URLs are refused past about a minute of media (P2-3).
     private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
@@ -462,14 +489,11 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun onTransition(from: AppState, intent: Intent, to: AppState) {
         Log.i(QuestLog.tag("State"), "${describe(from)} --${intent}--> ${describe(to)}")
         if (to is AppState.SignedOut && from !is AppState.SignedOut) {
-            // Sign-out revokes; a refused token was already deleted by the account session.
-            account.afterSignOut(revoke = intent == Intent.SignOut)
-            // Another account may sign in next: drop what this one saw.
-            pagers.clear()
-            grids.clear()
-            channelPages.clear()
-            feeds.invalidate()
+            // Sign-out revokes; a refused token was already deleted; adding an account keeps this one (P7-0).
+            account.afterSignOut(intent)
         }
+        // Another account is next: drop what this one saw.
+        if (to is AppState.SignedOut && from !is AppState.SignedOut) forgetAccountData()
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
         transportPinned = false
         val wasVideo = (from as? AppState.Watching)?.videoId
@@ -1179,7 +1203,7 @@ class QuestTubeActivity : AppSystemActivity() {
         } ?: "not on search"
         "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
             src.pager.state.value.let { f ->
-                "${src.key}: ${f.items.size} items, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
+                "${src.key}: ${f.items.size} items (fingerprint ${"%08x".format(f.items.map { it.id }.hashCode())}), ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
                     "${f.error?.let { ", error" } ?: ""}${f.title?.let { ", titled" } ?: ""}; grid at item ${gridFor(src.key).firstVisibleItemIndex}"
             }
         } ?: "not on a grid page"
@@ -1202,6 +1226,11 @@ class QuestTubeActivity : AppSystemActivity() {
         "back" -> intent(Intent.Back)
         "home" -> intent(Intent.GoHome)
         "signout" -> intent(Intent.SignOut)
+        // P7-0: saved accounts. `accounts` lists them (numbered from 1); `switch <n>` uses one; `add-account` asks for a code.
+        "accounts" -> account.savedAccounts().let { saved ->
+            "in use ${auth.storedHandle() ?: "none"}; saved " + saved.mapIndexed { i, a -> "${i + 1} ${a.handle ?: "?"}" }.ifEmpty { listOf("none") }.joinToString(", ")
+        }
+        "add-account" -> intent(Intent.AddAccount)
         else -> if (command.startsWith("seekto ")) {
             val seconds = command.removePrefix("seekto ").trim().toLongOrNull()
             if (seconds == null) "seekto takes seconds"
@@ -1217,6 +1246,12 @@ class QuestTubeActivity : AppSystemActivity() {
             "search bar: ${searchText.value}"
         } else if (command == "floor-debug on" || command == "floor-debug off") {
             floor?.let { it.debugView = command.endsWith("on"); it.describe() + ", debug view ${it.debugView}" } ?: "no floor yet"
+        } else if (command.startsWith("switch ")) {
+            val n = command.removePrefix("switch ").trim().toIntOrNull()
+            val saved = account.savedAccounts()
+            val target = n?.let { saved.getOrNull(it - 1) } ?: return "switch takes a number from `accounts`"
+            account.switchTo(target.id)
+            "switching to ${target.handle ?: "saved account $n"}"
         } else if (command.startsWith("floor-reflect")) {
             // `floor-reflect <scale>`: the reflection's brightness.
             val f = floor ?: return "no floor yet"
@@ -1362,15 +1397,27 @@ class QuestTubeActivity : AppSystemActivity() {
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
                     setContent {
+                      // A new account in use rebuilds the pages, so none keeps the last account's feed (P7-0).
+                      androidx.compose.runtime.key(accountEpoch.value) {
                         // Placeholder until P3-3 (sign-in) and Phase 4 (pages).
                         val s by store.state.collectAsState()
                         when (val st = s) {
-                            is AppState.SignedOut -> SignInScreen(st, onOpenBrowser = ::openInBrowser, onRetry = { account.beginSignIn() })
+                            is AppState.SignedOut -> SignInScreen(
+                                st,
+                                onOpenBrowser = ::openInBrowser,
+                                onRetry = { account.beginSignIn() },
+                                savedAccounts = savedAccounts.value.map { it.id to it.handle },
+                                onUseSaved = { account.switchTo(it) },
+                            )
                             is AppState.Browsing -> if (st.page == Page.Settings) {
                                 // Coming to Settings never finds a half-finished sign-out.
                                 LaunchedEffect(Unit) { confirmingSignOut.value = false }
+                                LaunchedEffect(Unit) { refreshAccounts() }
                                 SettingsScreen(
-                                    accountHandle = auth.storedHandle(),
+                                    accountHandle = activeHandle.value,
+                                    otherAccounts = savedAccounts.value.map { it.id to it.handle },
+                                    onSwitchAccount = { account.switchTo(it) },
+                                    onAddAccount = { store.dispatch(Intent.AddAccount) },
                                     curved = curvedSetting.value,
                                     onCurved = ::setCurved,
                                     autoplay = autoplaySetting.value,
@@ -1399,6 +1446,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
                             )
                         }
+                      }
                     }
                 }
             },

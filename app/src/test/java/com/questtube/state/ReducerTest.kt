@@ -112,6 +112,19 @@ class ReducerTest {
     @Test fun tokenRejectedWhileWatchingEndsTheVideoToo() =
         assertEquals(SignedOut(), reduce(Watching(videoId = "v1", stack = home.stack), Intent.TokenRejected))
 
+    @Test fun addAccountFromBrowsingAsksForACode() = assertEquals(SignedOut(), reduce(subs, Intent.AddAccount))
+
+    @Test fun addAccountIsOnlyOfferedWhileBrowsing() {
+        val w = Watching(videoId = "v1", stack = home.stack)
+        assertSame(w, reduce(w, Intent.AddAccount))
+    }
+
+    @Test fun accountSwitchedStartsAtHomeFromAnyState() {
+        assertEquals(home, reduce(subs, Intent.AccountSwitched))
+        assertEquals(home, reduce(Watching(videoId = "v1", stack = subs.stack), Intent.AccountSwitched))
+        assertEquals(home, reduce(SignedOut(), Intent.AccountSwitched))
+    }
+
     @Test fun signOutIsOnlyOfferedWhileBrowsing() {
         val w = Watching(videoId = "v1", stack = home.stack)
         assertSame(w, reduce(w, Intent.SignOut))

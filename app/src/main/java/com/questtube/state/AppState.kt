@@ -57,6 +57,10 @@ sealed interface Intent {
     data object SignOut : Intent
     /** The token was refused for good (revoked or expired refresh). */
     data object TokenRejected : Intent
+    /** Settings' "Add another account" (P7-0): the account in use is kept, and the sign-in screen asks for a code. */
+    data object AddAccount : Intent
+    /** Another saved account is now the one in use (P7-0): start again from its Home page. */
+    data object AccountSwitched : Intent
 
     // Browsing
     data class Navigate(val page: Page) : Intent

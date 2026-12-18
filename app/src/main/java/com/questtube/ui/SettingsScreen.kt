@@ -19,11 +19,16 @@ import androidx.compose.ui.unit.dp
 /**
  * Settings and the account menu (P4-7): the account and signing out, the screen's shape and position,
  * and autoplay. Signing out asks once more, since it revokes the sign-in and a stray click is easy at 3 m.
+ * P7-0: a button for each other saved account switches to it at once; "Add another account" keeps this
+ * one and asks for a code.
  * [confirmingSignOut] is hoisted so the debug command can drive it.
  */
 @Composable
 fun SettingsScreen(
     accountHandle: String?,
+    otherAccounts: List<Pair<String, String?>>,
+    onSwitchAccount: (String) -> Unit,
+    onAddAccount: () -> Unit,
     curved: Boolean,
     onCurved: (Boolean) -> Unit,
     autoplay: Boolean,
@@ -46,7 +51,13 @@ fun SettingsScreen(
                         QtButton("Cancel", onClick = { confirmingSignOut.value = false })
                     }
                 } else {
-                    QtButton("Sign out…", onClick = { confirmingSignOut.value = true })
+                    for ((id, handle) in otherAccounts) {
+                        QtButton("Switch to ${handle ?: "a saved account"}", onClick = { onSwitchAccount(id) })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        QtButton("Add another account", onClick = onAddAccount)
+                        QtButton("Sign out…", onClick = { confirmingSignOut.value = true })
+                    }
                 }
 
                 Section("Screen")

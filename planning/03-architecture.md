@@ -116,8 +116,15 @@ Every profile asks YouTube for English (LNG-1). There is no language setting.
 1. The app asks Google's device endpoint for a code, using the YouTube TV app's client credentials as YouTube.js and SmartTube do.
 2. The screen shows the address and the code in large type. No QR code, since a phone cannot scan the inside of a headset. A second button opens the same address in the Quest browser for anyone without a phone to hand.
 3. The app polls until the code is approved, then stores the refresh token encrypted.
-4. Access tokens are refreshed on demand. A failed refresh returns the app to the sign-in screen.
-5. Sign-out revokes the token and deletes the file.
+4. Access tokens are refreshed on demand. A failed refresh returns the app to the sign-in screen, or to another saved account if there is one.
+5. Sign-out revokes the token and deletes the file. Another saved account then takes over; with none, the sign-in screen asks for a code.
+
+**Several accounts (ACC-2, P7-0, added 18 Dec 2026).**
+- The account in use stays in the one encrypted token file that `YouTubeAuth` reads, so sign-in and refresh are unchanged.
+- Every other signed-in account is shelved in its own encrypted file under `accounts/` (`AccountShelf`), under the same Keystore key.
+- **Switching** swaps the files and sends nothing to Google. The app drops the last account's pages and feed cache, then starts again from Home.
+- **Settings:** "Add another account" shelves the account in use and asks for a code. The sign-in screen also lists the saved accounts, to go back to one instead.
+- **Writes:** the write guard checks the account in use, so switching changes nothing about which account writes may go to.
 
 ### 4.4 Where each feature gets its data
 
@@ -396,7 +403,7 @@ Nice to have, last phase, and the architecture leaves room: `StreamResolver` alr
 
 ## 11. Storage, security, privacy
 
-- The refresh token is stored encrypted on the headset and never logged.
+- The refresh tokens (the account in use and any saved ones) are stored encrypted on the headset and never logged.
 - The PC test bench keeps its token outside the repo, in `.questtube/` under the user's home folder. The same folder holds the name of the test account.
 - Captured API responses contain account data: your feed, your history. They live in `captures/` at the repo root, which is git-ignored. Only hand-trimmed, anonymised fixtures are committed, and a unit test fails if a fixture holds anything shaped like a token or an email address. This matters because the repo has a GitHub remote.
 - To cut off the app's access at any time: Google Account, security, third-party connections, remove the YouTube TV entry.

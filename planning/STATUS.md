@@ -11,7 +11,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Next task:** account switching (your request, 18 Dec 2026; design waiting on your OK), then Phase 7.
+- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0, account switching, done.
+- **Next task:** P7-1, match the display refresh rate to the video's frame rate.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -21,12 +22,42 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Which account is the headset on?** On 18 Dec 2026 the app's Settings showed **@Cinkadeus**, your main account. The handover said the test account (@eriklensherr51). Nothing in Phase 6 writes to an account. Until Phase 7 the app writes only on the test account, so say whether to sign it back in to the test account.
+- **Add the test account back** (P7-0 check, 18 Dec 2026): the sign-out check revoked @eriklensherr51's sign-in, so only @Cinkadeus is signed in now. In Settings choose "Add another account", approve the code with @eriklensherr51, then try the Switch buttons yourself. Until Phase 7 ends, writes (likes, saves, history) only work while the test account is in use.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P7-0 done: account switching (ACC-2)
+- Your request of 18 Dec 2026, with the design you approved. New branch `phase-7` from `phase-6`.
+- **Requirement:** ACC-2 is new. Roadmap row P7-0 is new. Architecture 4.3 and 11 are updated.
+- **How it works:**
+  - The account in use stays in `tokens.bin`, the one `YouTubeAuth` reads.
+  - The other accounts are shelved, each in an encrypted file under `accounts/` (`auth/AccountShelf.kt`, same Keystore key).
+  - Switching swaps files and sends nothing to Google. The app drops its pages and feed cache, and rebuilds the screen.
+- **UI:**
+  - Settings, Account section: "Switch to @…" for each saved account, "Add another account", and "Sign out…".
+  - The sign-in screen offers "Use @… instead" for each saved account.
+- **Intents:** `AddAccount` (Browsing to SignedOut, keeping the account) and `AccountSwitched` (any state to Home).
+- **Debug commands** (DEBUG builds only):
+  - `accounts` lists the account in use and the saved ones;
+  - `switch <n>` switches to one of them;
+  - `add-account` starts adding one;
+  - `feed` now gives a fingerprint of the feed's video ids, to compare feeds without printing them.
+- **Tests:** `AccountShelfTest` (5) and new `ReducerTest` cases. All `:app` unit tests pass.
+- **Bug found and fixed on the headset:** switching from Home to Home is no change of state, so the store skipped the transition and Home kept the last account's feed. The switch now drops the pages itself, and the screen's pages are keyed on an account counter.
+- **Headset checks, 15:44 to 15:49:**
+  - You added @eriklensherr51 beside @Cinkadeus with a code.
+  - **Switching:** `switch` both ways changed the account in use and the Home feed:
+    - @Cinkadeus: 17 items, fingerprint 74b4a7b8.
+    - @eriklensherr51: 46 items, aae1f07b.
+    - @Cinkadeus again: 18 items, e17278a7. Its home feed reshuffles on each load.
+  - Settings showed "Signed in as @Cinkadeus" with "Switch to @eriklensherr51" (`captures/screens/p7-0-main-settings.png`, not committed).
+  - **Writes on @Cinkadeus are still refused before sending:**
+    - Like: `Rate(rating=LIKE) failed, rolled back: WriteRefusedException: writes go only to the test account until Phase 7`.
+    - History reporting: refused the same way.
+  - **Sign-out of the test account:** revoke HTTP 200, then "switched to @Cinkadeus" and its Home feed loaded. The main account was never signed out.
 
 ### 2026-12-18 — Phase 6 closed
 - Your headset checks, 18 Dec 2026, all yes:

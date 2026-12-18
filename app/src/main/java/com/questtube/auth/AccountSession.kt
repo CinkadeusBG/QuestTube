@@ -19,14 +19,19 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
- * Sign-in, the launch-time account check and sign-out (`03-architecture.md` 4.3). Talks to the store
- * only through intents. Never logs a token or the user code.
+ * Sign-in, the launch-time account check, sign-out and switching between saved accounts
+ * (`03-architecture.md` 4.3). Talks to the store only through intents. Never logs a token or the user code.
  */
 class AccountSession(
     private val auth: YouTubeAuth,
     private val innerTube: InnerTube,
     private val store: AppStore,
     private val scope: CoroutineScope,
+    private val shelf: AccountShelf,
+    /** Told whenever the saved accounts may have changed, so Settings and the sign-in screen can list them. */
+    private val onAccountsChanged: () -> Unit = {},
+    /** Told on the main thread when another saved account comes in use, before the app goes to its Home page. */
+    private val onSwitched: () -> Unit = {},
 ) {
     private val tag = QuestLog.tag("Account")
     private var signIn: Job? = null
@@ -73,7 +78,9 @@ class AccountSession(
                 val handle = withContext(Dispatchers.IO) {
                     runCatching { AccountInfoClient(innerTube).fetch().handle }.getOrNull()?.also { auth.rememberHandle(it) }
                 }
+                withContext(Dispatchers.IO) { shelf.dropCopiesOfActive() }
                 Log.i(tag, "signed in as ${handle ?: "(handle unknown)"}")
+                onAccountsChanged()
                 store.dispatch(Intent.CodeApproved)
             } catch (e: CodeExpiredException) {
                 Log.i(tag, "code expired unused, asking for a new one")
@@ -88,14 +95,52 @@ class AccountSession(
         }
     }
 
-    /** After the state went to SignedOut: revoke and delete on a real sign-out, then offer a new code. */
-    fun afterSignOut(revoke: Boolean) {
+    /** The saved accounts not in use, for Settings and the sign-in screen. Reads files: call off the main thread. */
+    fun savedAccounts(): List<AccountShelf.Saved> = shelf.saved()
+
+    /**
+     * After the state went to SignedOut. [why] is the intent that did it:
+     * - SignOut revokes and deletes the account in use; TokenRejected already deleted it. Either way a saved
+     *   account takes over if there is one, otherwise the sign-in screen asks for a code.
+     * - AddAccount keeps the account in use on the shelf and asks for a code.
+     */
+    fun afterSignOut(why: Intent) {
         scope.launch {
-            if (revoke) {
-                val code = withContext(Dispatchers.IO) { auth.signOut() }
-                Log.i(tag, "signed out: revoke ${code?.let { "HTTP $it" } ?: "not sent"}, tokens deleted")
+            when (why) {
+                Intent.AddAccount -> {
+                    val kept = withContext(Dispatchers.IO) { shelf.shelveActive() }
+                    Log.i(tag, "adding an account: the one in use is ${if (kept) "kept" else "not there"}")
+                    onAccountsChanged()
+                    beginSignIn()
+                    return@launch
+                }
+                Intent.SignOut -> {
+                    val code = withContext(Dispatchers.IO) { auth.signOut() }
+                    Log.i(tag, "signed out: revoke ${code?.let { "HTTP $it" } ?: "not sent"}, tokens deleted")
+                }
+                else -> {}
             }
-            beginSignIn()
+            val next = withContext(Dispatchers.IO) { shelf.saved().firstOrNull() }
+            if (next != null) switchTo(next.id) else { onAccountsChanged(); beginSignIn() }
+        }
+    }
+
+    /** Makes the saved account [id] the one in use and starts again from its Home page. Nothing is sent to Google. */
+    fun switchTo(id: String) {
+        signIn?.cancel()
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { shelf.activate(id) }
+            if (!ok) {
+                Log.w(tag, "switch failed: saved account $id could not be read")
+                onAccountsChanged()
+                return@launch
+            }
+            Log.i(tag, "switched to ${withContext(Dispatchers.IO) { auth.storedHandle() } ?: "(handle unknown)"}")
+            onAccountsChanged()
+            // From Home to Home is no change of state, so the pages are dropped here rather than on the transition.
+            onSwitched()
+            store.dispatch(Intent.AccountSwitched)
+            checkToken()
         }
     }
 

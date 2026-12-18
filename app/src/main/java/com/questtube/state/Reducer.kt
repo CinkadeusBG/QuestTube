@@ -12,6 +12,8 @@ object Reducer {
     fun reduce(state: AppState, intent: Intent): AppState {
         // Losing the account ends everything, whatever is on screen.
         if (intent is Intent.TokenRejected) return SignedOut()
+        // Another account comes in use: whatever was on screen belonged to the last one (P7-0).
+        if (intent is Intent.AccountSwitched) return Browsing(AppState.HOME)
         return when (state) {
             is SignedOut -> signedOut(state, intent)
             is Browsing -> browsing(state, intent)
@@ -34,6 +36,7 @@ object Reducer {
         is Intent.SelectVideo -> Watching(videoId = intent.videoId, stack = state.stack)
         is Intent.SelectChannel -> browsing(state, Intent.Navigate(Page.Channel(intent.channelId)))
         Intent.SignOut -> SignedOut()
+        Intent.AddAccount -> SignedOut()
         else -> state
     }
 
