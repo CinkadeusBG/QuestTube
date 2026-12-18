@@ -338,6 +338,15 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var pointerOnTransport = false
     /** The video already resolved a second time after a 403 (R29). Reset when another video starts. */
     private var reResolved: String? = null
+
+    /**
+     * R29: a resume waiting out YouTube's first-minute refusal. It starts at [atMs] (elapsed realtime) from
+     * [targetMs]; stick seeks and the seek bar move the target while it waits (P7-5, your report of 18 Dec 2026).
+     */
+    private class Resuming(val atMs: Long, val durationMs: Long, startMs: Long) {
+        val targetMs = androidx.compose.runtime.mutableLongStateOf(startMs)
+    }
+    private val resuming = androidx.compose.runtime.mutableStateOf<Resuming?>(null)
     /** Shown on the screen in place of the video when it stopped and won't go on by itself. */
     private val playbackProblem = androidx.compose.runtime.mutableStateOf<String?>(null)
     private var stoppedAtMs = 0L
@@ -530,6 +539,7 @@ class QuestTubeActivity : AppSystemActivity() {
         if (nowVideo != null && nowVideo != wasVideo) {
             directPlayback = false
             reResolved = null
+            resuming.value = null
             playbackProblem.value = null
             networkAttempts = 0
             networkJob?.cancel()
@@ -540,6 +550,7 @@ class QuestTubeActivity : AppSystemActivity() {
             trackHistory(nowVideo)
         } else if (nowVideo == null && wasVideo != null) {
             testJob?.cancel()
+            resuming.value = null
             playbackProblem.value = null
             playback.stop()
             watchJob?.cancel()
@@ -827,15 +838,29 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
-    private fun startVideo(videoId: String, startMs: Long, label: String, delayMs: Long = 0) {
+    private fun startVideo(videoId: String, startMs: Long, label: String, delayMs: Long = 0, startAt: () -> Long = { startMs }) {
         testJob?.cancel()
         started.value = null
         testJob = scope.launch {
             if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
-            started.value = youTubePlayback.play(videoId, null, label, startMs) { reason ->
+            val at = startAt()
+            if (resuming.value != null) Log.i(QuestLog.tag("Playback"), "resuming $videoId at ${at / 1000} s")
+            resuming.value = null
+            started.value = youTubePlayback.play(videoId, null, label, at) { reason ->
                 showProblem(reason, offerNext = true, retry = ::retryVideo)
             }
         }
+    }
+
+    /** The loading page's line while a resume waits (R29): where it resumes, and in how many seconds. */
+    @androidx.compose.runtime.Composable
+    private fun resumingNote(r: Resuming): String {
+        val now by androidx.compose.runtime.produceState(SystemClock.elapsedRealtime(), r) {
+            while (true) { value = SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(250) }
+        }
+        val left = ((r.atMs - now + 999) / 1000).coerceAtLeast(0)
+        val at = com.questtube.ui.TransportTime.label(r.targetMs.longValue, r.durationMs)
+        return if (left > 0) "YouTube needs a moment. Resuming at $at in $left s." else "Resuming at $at…"
     }
 
     /** P5-9: the screen shows [reason] in place of the video, with Try again and, if [offerNext], Play next. */
@@ -883,8 +908,11 @@ class QuestTubeActivity : AppSystemActivity() {
             val wait = Recovery.delayMs(videoStartedAt, SystemClock.elapsedRealtime())
             Log.i(QuestLog.tag("Playback"), "403 at ${positionMs / 1000} s: resolving once more in ${wait / 1000} s and resuming there")
             // Stopping shows the loading page instead of the frozen frame while it waits and looks up.
+            // Seeks during the wait move where it resumes (see [dispatch]).
+            val r = Resuming(SystemClock.elapsedRealtime() + wait, playback.durationMs, positionMs)
+            resuming.value = r
             playback.stop()
-            startVideo(videoId, positionMs, "$videoId watch (resumed)", wait)
+            startVideo(videoId, positionMs, "$videoId watch (resumed)", wait) { r.targetMs.longValue }
         } else {
             Log.w(QuestLog.tag("Playback"), "HTTP $code at ${positionMs / 1000} s: stopped, Try again offered")
             playback.stop()
@@ -1192,12 +1220,23 @@ class QuestTubeActivity : AppSystemActivity() {
         return "bar alone ${showTransportAlone()}"
     }
 
-    private fun transportSnapshot() =
-        TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady, playback.isLive, playback.behindLiveMs)
+    private fun transportSnapshot() = resuming.value?.let { r ->
+        // While a resume waits (R29) the player is stopped; the bar shows where it will resume.
+        TransportSnapshot(r.targetMs.longValue, r.durationMs, 0, playing = false)
+    } ?: TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady, playback.isLive, playback.behindLiveMs)
 
     /** One place where controller, transport panel and debug input act on the player. */
     private fun dispatch(intent: PlayerIntent) {
-        when (intent) {
+        val r = resuming.value
+        if (r != null) {
+            // R29: the player is stopped while the resume waits. A seek moves where it will resume.
+            fun clamp(ms: Long) = if (r.durationMs > 0) ms.coerceIn(0, r.durationMs) else ms.coerceAtLeast(0)
+            when (intent) {
+                is PlayerIntent.Seek -> r.targetMs.longValue = clamp(r.targetMs.longValue + intent.steps * PlaybackController.SEEK_STEP_MS)
+                is PlayerIntent.SeekTo -> r.targetMs.longValue = clamp(intent.positionMs)
+                PlayerIntent.TogglePause -> {}
+            }
+        } else when (intent) {
             is PlayerIntent.Seek -> playback.seekSteps(intent.steps)
             is PlayerIntent.SeekTo -> playback.seekTo(intent.positionMs)
             PlayerIntent.TogglePause -> playback.togglePause()
@@ -1207,7 +1246,8 @@ class QuestTubeActivity : AppSystemActivity() {
         if (intent !is PlayerIntent.TogglePause && s is AppState.Watching && !s.menusVisible) {
             transportPeekUntil = SystemClock.elapsedRealtime() + SEEK_READOUT_MS
         }
-        Log.i(QuestLog.tag("Input"), "$intent -> position ${playback.positionMs} ms, playing ${playback.playWhenReady}")
+        if (r != null) Log.i(QuestLog.tag("Input"), "$intent -> resumes at ${r.targetMs.longValue} ms")
+        else Log.i(QuestLog.tag("Input"), "$intent -> position ${playback.positionMs} ms, playing ${playback.playWhenReady}")
     }
 
     private fun debugCommand(command: String): String? = when (command) {
@@ -1231,6 +1271,9 @@ class QuestTubeActivity : AppSystemActivity() {
         "save" -> { press(engagement.value.pressSave()); "pressed Save" }
         "fail-next-write" -> { failNextWrite = true; "the next write will be refused before sending" }
         "golive" -> { playback.goLive(); "jumped to live" }
+        // As if YouTube refused the stream with 403 now (R29), without asking YouTube for anything.
+        "fake-403" -> { onPlaybackError(PlaybackController.Failure(403, false, "ERROR_CODE_IO_BAD_HTTP_STATUS", playback.positionMs)); "fake 403 at ${playback.positionMs} ms" }
+        "resuming" -> resuming.value?.let { "resumes at ${it.targetMs.longValue} ms in ${(it.atMs - SystemClock.elapsedRealtime()) / 1000} s" } ?: "not waiting"
         "history" -> "history reporting: $historyStatus"
         "problem" -> "problem: ${playbackProblem.value ?: "-"}, offers next $problemOffersNext, network tries $networkAttempts"
         "play-next" -> if (playbackProblem.value != null && problemOffersNext) { playNextAfterProblem(); "playing next" } else "no problem offering next"
@@ -1530,6 +1573,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                 ?: PlaceholderList(st.page.toString(), screenList)
                             is AppState.Watching -> PlaceholderScreen(
                                 playbackProblem.value,
+                                waiting = resuming.value?.let { r -> resumingNote(r) },
                                 onRetry = { playbackProblem.value = null; problemRetry() },
                                 onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
                             )

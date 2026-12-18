@@ -15,12 +15,12 @@ private val ScreenBlack = Color(0xFF16161A)
 
 /** Shown on the screen while a video is starting, until its first frame is drawn (then the video panel takes over). */
 @Composable
-fun PlaceholderScreen(problem: String? = null, onRetry: () -> Unit = {}, onNext: (() -> Unit)? = null) {
+fun PlaceholderScreen(problem: String? = null, waiting: String? = null, onRetry: () -> Unit = {}, onNext: (() -> Unit)? = null) {
     QtTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = ScreenBlack) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 if (problem == null) {
-                    Text("Loading video…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+                    Text(waiting ?: "Loading video…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
                 } else {
                     androidx.compose.foundation.layout.Column(
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
