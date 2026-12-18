@@ -45,7 +45,18 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.questtube.scene.spawnFloor
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.questtube.screen.PanelId
+import com.questtube.screen.ScreenLayout
+import com.questtube.screen.ScreenLayoutSystem
 import com.questtube.screen.ScreenPlacement
+import com.questtube.screen.ScreenRig
+import com.questtube.state.AppState
+import com.questtube.state.AppStore
+import com.questtube.state.Intent
+import com.questtube.state.Page
+import com.questtube.ui.PanelPlaceholder
 import com.questtube.screen.VideoFit
 import com.questtube.ui.PlaceholderScreen
 
@@ -63,6 +74,10 @@ class QuestTubeActivity : AppSystemActivity() {
     private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
     private var testJob: kotlinx.coroutines.Job? = null
+    private val store = AppStore()
+    private var rig: ScreenRig? = null
+    /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
+    @Volatile private var directPlayback = false
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
@@ -75,7 +90,16 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     override fun registerPanels(): List<PanelRegistration> {
-        return listOf(screenRegistration(), videoRegistration())
+        return listOf(
+            screenRegistration(),
+            videoRegistration(),
+            placeholderRegistration(PanelId.LEFT) { s ->
+                if (s is AppState.Watching) listOf("Video details", "Comments") else listOf("Home", "Subscriptions", "Watch later", "History", "Liked", "Playlists")
+            },
+            placeholderRegistration(PanelId.RIGHT) { listOf("Up next") },
+            placeholderRegistration(PanelId.TOP) { emptyList() },
+            placeholderRegistration(PanelId.TRANSPORT) { emptyList() },
+        )
     }
 
     override fun onResume() {
@@ -117,12 +141,13 @@ class QuestTubeActivity : AppSystemActivity() {
 
         CodecProbe.logDecoders()
         spawnFloor()
-        // The screen is the video panel for now. The placeholder UI panel returns in Phase 3,
-        // in front of the video by zIndex.
-        val screen = ScreenPlacement(Entity.createPanelEntity(R.id.video_panel, ScreenPlacement.facingUser()))
+        // The screen rig: six panels hanging from one parent, shown by state (P3-2).
+        val screen = ScreenRig.create().also { rig = it }
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state) { directPlayback })
+        store.onTransition = ::onTransition
         playback.onVideoSize = { size ->
             val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
-            screen.setFit(fit)
+            screen.fitVideo(fit)
             Log.i(QuestLog.tag("Screen"), "video ${size.width}x${size.height}: quad scale ${"%.3f".format(fit.x)} x ${"%.3f".format(fit.y)}")
         }
 
@@ -150,6 +175,49 @@ class QuestTubeActivity : AppSystemActivity() {
         )
     }
 
+    /** Side effects of a state change: start and stop playback. Logged under QuestTube/State. */
+    private fun onTransition(from: AppState, intent: Intent, to: AppState) {
+        Log.i(QuestLog.tag("State"), "${describe(from)} --${intent}--> ${describe(to)}")
+        val wasVideo = (from as? AppState.Watching)?.videoId
+        val nowVideo = (to as? AppState.Watching)?.videoId
+        if (nowVideo != null && nowVideo != wasVideo) {
+            directPlayback = false
+            testJob?.cancel()
+            testJob = scope.launch { youTubePlayback.play(nowVideo, null, "$nowVideo watch") }
+        } else if (nowVideo == null && wasVideo != null) {
+            testJob?.cancel()
+            playback.stop()
+        }
+    }
+
+    private fun describe(s: AppState): String = when (s) {
+        is AppState.SignedOut -> "SignedOut" + if (s.code != null) "(code shown)" else ""
+        is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
+        is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"})"
+    }
+
+    private fun placeholderRegistration(id: PanelId, lines: (AppState) -> List<String>): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(id)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(id),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        PanelPlaceholder(id.name.lowercase().replaceFirstChar { it.uppercase() }, lines(s))
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
+    }
+
     /** One place where controller and debug input act on the player. Becomes the store's reducer in Phase 3. */
     private fun dispatch(intent: PlayerIntent) {
         when (intent) {
@@ -165,12 +233,28 @@ class QuestTubeActivity : AppSystemActivity() {
         "pos" -> "position ${playback.positionMs} ms"
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
-        "stop" -> { testJob?.cancel(); playback.stop(); "stopped" }
+        "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
+        "state" -> describe(store.state.value)
+        // Store intents, the same ones real input sends (03-architecture.md section 7).
+        "menus" -> intent(Intent.PressB)
+        "hold-b" -> intent(Intent.HoldB)
+        "back" -> intent(Intent.Back)
+        "home" -> intent(Intent.GoHome)
+        "signout" -> intent(Intent.SignOut)
+        // Until P3-3 signs in for real: pretend the device code was approved. Debug builds only.
+        "approve" -> intent(Intent.CodeApproved)
         else -> if (command.startsWith("seek ")) {
             // `seek +10` or `seek -30`: whole 10 s steps, as the stick sends them.
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("goto ")) {
+            val page = pageFor(command.removePrefix("goto ").trim())
+            if (page == null) "unknown page" else intent(Intent.Navigate(page))
+        } else if (command.startsWith("select ")) {
+            intent(Intent.SelectVideo(command.removePrefix("select ").trim()))
+        } else if (command.startsWith("channel ")) {
+            intent(Intent.SelectChannel(command.removePrefix("channel ").trim()))
         } else if (command.startsWith("play ")) {
             val args = command.removePrefix("play ").trim().split(' ')
             val id = args[0]
@@ -182,6 +266,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 else -> youTubePlayback
             }
             testJob?.cancel()
+            directPlayback = store.state.value !is AppState.Watching
             testJob = scope.launch { target.play(id, maxHeight, "$id ${maxHeight ?: "auto"} ${args.getOrNull(2) ?: "chain"}") }
             "play requested"
         } else if (command.startsWith("probe ")) {
@@ -191,9 +276,27 @@ class QuestTubeActivity : AppSystemActivity() {
         } else null
     }
 
+    private fun intent(i: Intent): String {
+        store.dispatch(i)
+        return describe(store.state.value)
+    }
+
+    private fun pageFor(name: String): Page? = when (name.substringBefore(' ')) {
+        "home" -> Page.Home
+        "subscriptions" -> Page.Subscriptions
+        "watchlater" -> Page.WatchLater
+        "history" -> Page.History
+        "liked" -> Page.Liked
+        "playlists" -> Page.Playlists
+        "settings" -> Page.Settings
+        "search" -> Page.Search(name.substringAfter(' ', ""))
+        else -> null
+    }
+
     /** P2-3: the 8K video at each level, then every test video at its highest decodable level. */
     private fun runPlaybackTests() {
         testJob?.cancel()
+        directPlayback = true
         val eightK = TestVideos.ALL.first { it.second == "8K" }.first
         val runs = listOf(1080, 1440, 2160, 4320).map { Triple(eightK, "8K", it as Int?) } +
             TestVideos.ALL.map { (id, name) -> Triple(id, name, null as Int?) }
@@ -235,7 +338,17 @@ class QuestTubeActivity : AppSystemActivity() {
         return ComposeViewPanelRegistration(
             registrationId = R.id.screen_panel,
             composeViewCreator = { _, context ->
-                ComposeView(context).apply { setContent { PlaceholderScreen() } }
+                ComposeView(context).apply {
+                    setContent {
+                        // Placeholder until P3-3 (sign-in) and Phase 4 (pages).
+                        val s by store.state.collectAsState()
+                        when (val st = s) {
+                            is AppState.SignedOut -> PanelPlaceholder("Sign in", listOf("The code appears here (P3-3)"))
+                            is AppState.Browsing -> PanelPlaceholder(st.page.toString(), listOf("Back stack: " + st.stack.size))
+                            is AppState.Watching -> PlaceholderScreen()
+                        }
+                    }
+                }
             },
             settingsCreator = {
                 UIPanelSettings(

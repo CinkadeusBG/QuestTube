@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 done.
-- **Next task:** P3-2, the screen rig and the six panels shown by state. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 and P3-2 done.
+- **Next task:** P3-3, sign-in screen, encrypted token store, sign-out. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,15 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-2 done: screen rig, six panels shown by state
+- `screen/ScreenRig.kt`: one parent entity at the screen's centre; the six panels hang from it through `TransformParent`, each starting hidden (`Visible(false)`). `fitVideo` scales the video panel only.
+- `screen/ScreenLayout.kt` (pure): local poses. Side panels are 0.9 x 1.8 m, hinged 5 cm off the screen's edges and angled 25° with the outer edge toward you. Top bar 2.4 x 0.2 m above the screen; transport 2.8 x 0.36 m, 4 cm in front of the lower edge. `PanelVisibility` (pure) maps state to panels, as in the table in `03-architecture.md` 6.3.
+- `screen/ScreenLayoutSystem.kt` applies the layout and visibility when they change. The store is wired in: entering `Watching` starts playback, leaving it stops playback. Transitions are logged under `QuestTube/State`.
+- Debug commands added (all through the store): `state`, `approve` (stands in for an approved code until P3-3), `menus`, `hold-b`, `back`, `home`, `goto <page>`, `select <id>`, `channel <id>`, `signout`. The P2 bench commands `play` and `run-tests` still work while signed out; the debug build shows the picture for them.
+- Tests: `ScreenLayoutTest` (8): hinge on the edges, outer edges toward you, mirror, nothing over the picture's sides, top above, transport in front of the lower edge, the visibility table, and screen UI and video never shown together. All 48 `:app` unit tests pass.
+- Headset screenshots of each state (`spikes/img/P3-2-*.jpg`): signed out shows the screen UI alone; browsing shows screen UI, left and top; watching shows only the picture; watching with menus shows the picture with left, right, top and transport. The SDK's yaw sign matches the layout's (the outer edges are drawn larger). The transport bar draws in front of the video without a z-order setting, which answers part of R24; the controller in front was confirmed by you in Phase 2.
+- `hold-b` from watching went back to `Browsing(Home)` and stopped playback with one session line.
 
 ### 2026-12-17 — P3-1 done: app state, intents, reducer, store
 - `state/AppState.kt`: `SignedOut(code)`, `Browsing(stack of PageEntry(page, scroll))`, `Watching(videoId, position, menusVisible, immersive, stack)`, the pages and the intents. Buttons are intents by meaning: `PressB` (short press, on release), `HoldB` (D7 default), `Back` (top bar).
