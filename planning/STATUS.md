@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-8, history reporting during playback.
+- **Next task:** P5-9, failure handling: a video that cannot play shows why and offers the next; a dropped connection retries.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,17 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-8 done: playback goes into your History
+- Once a video's first frame shows, the app reports the playback through the Phase 1 `TvHistoryReporter`: one TV `player` call for the tracking URLs, then the start ping.
+- Then, every 10 s of wall time, it reports the span just watched. Leaving the video reports the last few seconds.
+- A span counts only when playing explains it (`playback/WatchSpans.kt`, pure, 2 tests): a jump forward or back is a seek, and a paused span has no progress. Neither is reported as watched. Speed is allowed for.
+- It goes through the same write guard as like and save, so it is test-account-only until Phase 7. A failure stops reporting for that video; nothing is retried.
+- Debug: `history` shows the reporting state. Logs under `QuestTube/History`. 97 `:app` tests pass.
+- **Phase 5 agent check, History top after 30 s:**
+  - Before, the top of the test account's History was xeXV1KoX034.
+  - Home, `open 3` (IHIu-4lTBfY): "playback reported", then 4 spans to 42 s over 38 s. `back` added the last one: "done, 5 spans".
+  - Bench `history`: the top is now IHIu-4lTBfY. This is the one test write that is not undone, as in P1-9.
 
 ### 2026-12-17 — P5-7 done: live streams
 - Live plays through YouTube's HLS manifest, as since Phase 2. What's new is in the transport bar:

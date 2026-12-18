@@ -45,6 +45,7 @@ import com.questtube.input.PlayerIntent
 import com.questtube.playback.CodecProbe
 import com.questtube.playback.PlaybackController
 import com.questtube.playback.Recovery
+import com.questtube.playback.WatchSpans
 import com.questtube.playback.PlaybackTestRunner
 import com.questtube.playback.TestVideos
 import com.questtube.playback.YouTubePlayback
@@ -142,6 +143,16 @@ class QuestTubeActivity : AppSystemActivity() {
             throw com.questtube.youtube.actions.WriteRefusedException("writes go only to the test account until Phase 7")
         }
     }
+
+    /** History reporting (P5-8), through the same write guard as the other writes. */
+    private val historyReporter by lazy {
+        com.questtube.youtube.history.TvHistoryReporter(innerTube, com.questtube.youtube.history.TvPlayerScript(innerTube), writeGuard)
+    }
+    private var historyJob: kotlinx.coroutines.Job? = null
+    /** The playback being reported: its reports, and where and when the last span ended. */
+    private class HistoryTrack(val videoId: String, val report: com.questtube.youtube.history.PlaybackReport, var fromMs: Long, var atMs: Long, var spans: Int = 0)
+    private var historyTrack: HistoryTrack? = null
+    private var historyStatus = "-"
 
     /** Your rating, subscription and Watch later state for the video playing, shown at once on a press. */
     private val engagement = androidx.compose.runtime.mutableStateOf(Engagement())
@@ -428,8 +439,10 @@ class QuestTubeActivity : AppSystemActivity() {
             reResolved = null
             playbackProblem.value = null
             videoStartedAt = SystemClock.elapsedRealtime()
+            flushHistory()
             startVideo(nowVideo, 0, "$nowVideo watch")
             loadWatchInfo(nowVideo)
+            trackHistory(nowVideo)
         } else if (nowVideo == null && wasVideo != null) {
             testJob?.cancel()
             playbackProblem.value = null
@@ -438,7 +451,75 @@ class QuestTubeActivity : AppSystemActivity() {
             watchInfo.value = null
             playQueue.value = null
             started.value = null
+            flushHistory()
         }
+    }
+
+    /**
+     * P5-8: once the first frame shows, report the playback (one `player` call and one ping), then every
+     * [WatchSpans.TICK_MS] report the span just watched. Seeks and pauses report nothing. Any failure stops
+     * reporting for this video; nothing is retried.
+     */
+    private fun trackHistory(videoId: String) {
+        historyJob?.cancel()
+        historyTrack = null
+        historyStatus = "waiting for the first frame"
+        val tag = QuestLog.tag("History")
+        historyJob = scope.launch {
+            while (!playback.firstFrameShown) kotlinx.coroutines.delay(500)
+            val report = try {
+                historyReporter.start(videoId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                historyStatus = "not reported: ${e.javaClass.simpleName}"
+                Log.w(tag, "$videoId: $historyStatus (${e.message})")
+                return@launch
+            }
+            if (report == null) {
+                historyStatus = "not reported: no tracking URLs"
+                Log.w(tag, "$videoId: $historyStatus")
+                return@launch
+            }
+            val track = HistoryTrack(videoId, report, playback.positionMs, SystemClock.elapsedRealtime()).also { historyTrack = it }
+            historyStatus = "playback reported"
+            Log.i(tag, "$videoId: playback reported at ${track.fromMs / 1000} s")
+            while (true) {
+                kotlinx.coroutines.delay(WatchSpans.TICK_MS)
+                if (!reportSpan(track)) return@launch
+            }
+        }
+    }
+
+    /** Reports the span since the last one, if playing explains it. False when reporting failed. */
+    private suspend fun reportSpan(track: HistoryTrack): Boolean {
+        val to = playback.positionMs
+        val now = SystemClock.elapsedRealtime()
+        val span = if (playback.paused) null else WatchSpans.span(track.fromMs, to, now - track.atMs, playback.speed)
+        track.fromMs = to
+        track.atMs = now
+        if (span == null) return true
+        return try {
+            track.report.watched(span.fromSeconds, span.toSeconds)
+            track.spans++
+            historyStatus = "${track.spans} spans reported, last to ${span.toSeconds.toInt()} s"
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            historyStatus = "stopped: ${e.javaClass.simpleName}"
+            Log.w(QuestLog.tag("History"), "${track.videoId}: $historyStatus")
+            false
+        }
+    }
+
+    /** Leaving a video: stop ticking and report the last few seconds watched, once. */
+    private fun flushHistory() {
+        historyJob?.cancel()
+        historyJob = null
+        val track = historyTrack ?: return
+        historyTrack = null
+        scope.launch { reportSpan(track); Log.i(QuestLog.tag("History"), "${track.videoId}: done, ${track.spans} spans") }
     }
 
     /**
@@ -902,6 +983,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "save" -> { press(engagement.value.pressSave()); "pressed Save" }
         "fail-next-write" -> { failNextWrite = true; "the next write will be refused before sending" }
         "golive" -> { playback.goLive(); "jumped to live" }
+        "history" -> "history reporting: $historyStatus"
         "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
         "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
             ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
