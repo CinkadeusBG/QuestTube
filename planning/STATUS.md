@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-3, the left panel (details and comments). **Paused on your R29 answer** under "Waiting on you".
+- **Next task:** P5-3, the left panel: title, counts, channel row, description, comments.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -20,12 +20,20 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **R29, decide the recovery.** It now reproduces every time; see the P5-2 entry. Seeking soon after a video starts makes YouTube refuse NewPipe's URL (HTTP 403) at about a minute of video. A fresh resolve of the same video serves the same bytes (HTTP 200). The agent proposes: on a 403 mid-video, resolve once more (about 6 requests) and resume at the same position, at most once per video per few minutes, and show "Couldn't continue this video" with Try again if that fails too. It is a second request after a 4xx, so it needs your yes.
+- **R29:** if a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked. The agent could not show the delayed recovery working, because the refusal stopped happening (see the R29 recovery entry).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — R29 recovery built (your choice: resolve once more)
+- On an HTTP 403 mid-video, the app stops the player, which puts up the loading page instead of a frozen frame. It looks the video up once more and resumes where it stopped. It does this once per video (`QuestTubeActivity.onPlaybackHttpError`).
+- If that fails too, or for any other HTTP error, the screen reads "Couldn't continue this video." with Try again. Try again is your own action and resumes at the same spot. Debug: `retry` presses it; `transport` now also reports `re-resolved` and the problem text.
+- First version, resolving at once: triggered on the headset (`seek 30`, `seek 10` at the start). The new lookup was refused at the same range (61.3 s) 4 s later, and the message showed. So YouTube remembers more than the URL. Earlier fresh starts made well past the first minute always played.
+- So the one new lookup now waits until 65 s after the video started (`playback/Recovery.kt`, 2 tests). An early refusal shows the loading page for the rest of that time. 84 `:app` tests pass.
+- Not shown working: the same trigger then played through without any 403, two runs in a row, before and after this change. In all, that trigger was refused 3 times out of 5. The delayed path is built, but no run has exercised it yet.
+- Plays of this video for R29 today: 13 in all, one at a time, about a minute or two each, on the test account.
 
 ### 2026-12-17 — R29 investigated (you chose "investigate more first")
 - Six more runs on xeXV1KoX034 (4K VP9, NewPipe, url client VISIONOS). Each opened the video fresh, so each had a new resolve and a new URL. One run at a time, no retries:

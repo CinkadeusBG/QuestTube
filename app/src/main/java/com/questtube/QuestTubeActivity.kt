@@ -44,6 +44,7 @@ import com.questtube.input.DebugCommands
 import com.questtube.input.PlayerIntent
 import com.questtube.playback.CodecProbe
 import com.questtube.playback.PlaybackController
+import com.questtube.playback.Recovery
 import com.questtube.playback.PlaybackTestRunner
 import com.questtube.playback.TestVideos
 import com.questtube.playback.YouTubePlayback
@@ -228,6 +229,12 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var directPlayback = false
     /** Until this time (elapsed realtime), a seek made with the menus hidden shows the transport bar (P5-2). */
     @Volatile private var transportPeekUntil = 0L
+    /** The video already resolved a second time after a 403 (R29). Reset when another video starts. */
+    private var reResolved: String? = null
+    /** Shown on the screen in place of the video when it stopped and won't go on by itself. */
+    private val playbackProblem = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var stoppedAtMs = 0L
+    private var videoStartedAt = 0L
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
@@ -313,6 +320,7 @@ class QuestTubeActivity : AppSystemActivity() {
         systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown }, { SystemClock.elapsedRealtime() < transportPeekUntil }))
         store.onTransition = ::onTransition
         account.start()
+        playback.onHttpError = ::onPlaybackHttpError
         playback.onVideoSize = { size ->
             val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
             screen.fitVideo(fit)
@@ -356,12 +364,52 @@ class QuestTubeActivity : AppSystemActivity() {
         val nowVideo = (to as? AppState.Watching)?.videoId
         if (nowVideo != null && nowVideo != wasVideo) {
             directPlayback = false
-            testJob?.cancel()
-            testJob = scope.launch { youTubePlayback.play(nowVideo, null, "$nowVideo watch") }
+            reResolved = null
+            playbackProblem.value = null
+            videoStartedAt = SystemClock.elapsedRealtime()
+            startVideo(nowVideo, 0, "$nowVideo watch")
         } else if (nowVideo == null && wasVideo != null) {
             testJob?.cancel()
+            playbackProblem.value = null
             playback.stop()
         }
+    }
+
+    private fun startVideo(videoId: String, startMs: Long, label: String, delayMs: Long = 0) {
+        testJob?.cancel()
+        testJob = scope.launch {
+            if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
+            youTubePlayback.play(videoId, null, label, startMs)
+        }
+    }
+
+    /**
+     * R29 (your choice, 17 Dec 2026): YouTube refuses a used URL with 403 after an early forward seek, and a
+     * later fresh resolve serves the same bytes. So a 403 mid-video resolves once more, no sooner than
+     * [Recovery.delayMs] allows, and resumes where it stopped, once per video. A second refusal stops with a message and Try again; nothing else asks again by itself.
+     */
+    private fun onPlaybackHttpError(code: Int, positionMs: Long) {
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        stoppedAtMs = positionMs
+        if (code == 403 && reResolved != videoId) {
+            reResolved = videoId
+            val wait = Recovery.delayMs(videoStartedAt, SystemClock.elapsedRealtime())
+            Log.i(QuestLog.tag("Playback"), "403 at ${positionMs / 1000} s: resolving once more in ${wait / 1000} s and resuming there")
+            // Stopping shows the loading page instead of the frozen frame while it waits and looks up.
+            playback.stop()
+            startVideo(videoId, positionMs, "$videoId watch (resumed)", wait)
+        } else {
+            Log.w(QuestLog.tag("Playback"), "HTTP $code at ${positionMs / 1000} s: stopped, Try again offered")
+            playback.stop()
+            playbackProblem.value = "Couldn't continue this video."
+        }
+    }
+
+    /** Try again on the problem page: your own action, so it may resolve again. */
+    private fun retryVideo() {
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        playbackProblem.value = null
+        startVideo(videoId, stoppedAtMs, "$videoId watch (try again)")
     }
 
     /** Quad, or the cylinder when the curved setting is on (`03-architecture.md` 6.5). */
@@ -549,7 +597,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "transport" -> transportSnapshot().let {
             "${TransportTime.label(it.positionMs, it.durationMs)} / ${TransportTime.label(it.durationMs)}, " +
                 "buffered ${TransportTime.label(it.bufferedMs, it.durationMs)}, playing ${it.playing}, " +
-                "readout ${SystemClock.elapsedRealtime() < transportPeekUntil}"
+                "readout ${SystemClock.elapsedRealtime() < transportPeekUntil}, " +
+                "re-resolved ${reResolved != null}, problem ${playbackProblem.value ?: "-"}"
         }
         "previous" -> { dispatch(PlayerIntent.SeekTo(0)); "position ${playback.positionMs} ms" }
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
@@ -562,7 +611,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "doctor" -> runDoctor()
         "fail-next" -> { failNext = true; "the next page request will fail" }
         "refresh" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
-        "retry" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
+        "retry" -> if (playbackProblem.value != null) { retryVideo(); "retrying the video at ${stoppedAtMs / 1000} s" }
+            else (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
         "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
             // As if enter were pressed in the search bar.
             searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q))) } ?: "search bar empty"
@@ -749,7 +799,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
                                 ?: PlaceholderList(st.page.toString(), screenList)
-                            is AppState.Watching -> PlaceholderScreen()
+                            is AppState.Watching -> PlaceholderScreen(playbackProblem.value, ::retryVideo)
                         }
                     }
                 }

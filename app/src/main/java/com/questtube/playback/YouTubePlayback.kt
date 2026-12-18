@@ -21,8 +21,10 @@ class YouTubePlayback(
 
     data class Started(val streams: ResolvedStreams, val selection: Selection?)
 
-    /** Resolves and starts [videoId]. [maxHeight] is the quality menu's cap, null for the highest. */
-    suspend fun play(videoId: String, maxHeight: Int?, label: String): Started? {
+    /**
+     * Resolves and starts [videoId] at [startMs]. [maxHeight] is the quality menu's cap, null for the highest.
+     */
+    suspend fun play(videoId: String, maxHeight: Int?, label: String, startMs: Long = 0): Started? {
         val streams = try {
             withContext(Dispatchers.IO) { resolver.resolve(videoId) }
         } catch (e: StreamException) {
@@ -40,7 +42,7 @@ class YouTubePlayback(
         // Which YouTube client signed the URL (`c=`), never the URL itself.
         val signer = selection?.video?.url?.let { android.net.Uri.parse(it).getQueryParameter("c") } ?: "-"
         Log.i(tag, "$label: ${streams.resolver}, chose $chosen, url client $signer")
-        controller.play(streams, selection, label)
+        controller.play(streams, selection, label, startMs)
         return Started(streams, selection)
     }
 }

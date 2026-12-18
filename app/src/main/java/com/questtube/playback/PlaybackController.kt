@@ -115,6 +115,7 @@ class PlaybackController(context: Context) {
                     Log.w(tag, "refusal body: " + String(body.copyOf(minOf(body.size, 400))).replace(Regex("\\s+"), " "))
                 }
                 trace.add("PLAYER ERROR $detail")
+                http?.let { onHttpError?.invoke(it.responseCode, player.currentPosition) }
                 trace.write("session $label, error at ${player.currentPosition} ms")
                 logSessionLine("error ${error.errorCodeName}")
             }
@@ -135,6 +136,12 @@ class PlaybackController(context: Context) {
     val decodedSize: VideoSize get() = videoSize
     val hasError: Boolean get() = player.playerError != null
 
+    /**
+     * Told when the player stops on an HTTP error, with the code and where it stopped, on the main thread.
+     * R29: YouTube refuses a used URL with 403 after an early forward seek; the caller may resolve again.
+     */
+    var onHttpError: ((code: Int, positionMs: Long) -> Unit)? = null
+
     /** Told each real video size, on the main thread, so the screen can take the video's shape. */
     var onVideoSize: ((VideoSize) -> Unit)? = null
 
@@ -151,7 +158,7 @@ class PlaybackController(context: Context) {
      * A resolved YouTube video. On demand: the chosen video and audio streams joined by a generated DASH
      * manifest. Live: YouTube's own HLS manifest.
      */
-    fun play(streams: ResolvedStreams, selection: Selection?, label: String) {
+    fun play(streams: ResolvedStreams, selection: Selection?, label: String, startMs: Long = 0) {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgentFor(streams.resolver))
             .setAllowCrossProtocolRedirects(false)
@@ -162,7 +169,7 @@ class PlaybackController(context: Context) {
             val manifest = DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), mpd.byteInputStream())
             DashMediaSource.Factory(http).setLoadErrorHandlingPolicy(NoRetryOn4xx).createMediaSource(manifest, MediaItem.Builder().setMediaId(streams.videoId).build())
         }
-        start(label) { player.setMediaSource(source) }
+        start(label) { player.setMediaSource(source, startMs) }
     }
 
     private fun start(label: String, setMedia: () -> Unit) {
