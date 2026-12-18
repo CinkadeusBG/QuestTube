@@ -10,22 +10,39 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** P6-2 (spike: glow colour source G1 against G2), on branch `phase-6`. P6-1 is done.
+- **Next task:** your D4 choice from P6-2 (see Waiting on you), then P6-3 builds it.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
-  - The search bar's frame is tight around its scaled-up text (P4-4).
+  - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
   - History tiles show no age (P4 checks).
   - Any tweaks you name after trying a phase. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- **Search keyboard:** on Search, point at the box and pull the trigger. The system keyboard should appear. Type a search and press enter. Try the microphone too.
-- **R29:** if a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked. The agent could not show the delayed recovery working, because the refusal stopped happening (see the R29 recovery entry).
+- **D4, the glow's colour source (P6-2, `planning/spikes/P6-glow.md`).** G1 as planned cannot run: Horizon OS has no software video decoders for YouTube's codecs. Options:
+  - **G2 (recommended):** the main picture on the readable path. One player. No dropped frames measured.
+  - **G1H:** the small copy on the hardware decoder. The picture stays direct-to-surface. No dropped frames measured.
+  - **G1 with our own decoder:** needs the NDK.
+  - **G3:** storyboard colours.
+  To judge G2's picture: the agent sets `glow-mode g2` and restarts the app. Then look at a 4K video (the owl, `xeXV1KoX034`) for shimmer, stair-stepping or blur compared with `off`.
+- **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P6-2 spike run: G1 cannot run as planned; G2 and G1H both clean
+- Report: `planning/spikes/P6-glow.md`.
+- **G1 as planned is impossible:** Horizon OS has no software AVC, VP9 or AV1 decoder (only VP8 and MPEG-4). This contradicts D4's default, so the choice is yours (see "Waiting on you").
+- **G2** (the main picture on the readable path) and **G1H** (the 144p copy on the hardware decoder):
+  - both kept 0 dropped frames at 1080p and 2160p60, as the baseline did;
+  - both lit the floor in the picture's colour.
+  - G1H's copy dropped no frames and stayed 60 to 75 ms behind.
+- 4320p was not tested: no resolver gives it (as in P2-3).
+- **R29 recovery seen working:** a 403 at 61 s on the 4K60 video was resolved again and resumed at 61 s.
+- Spike code (debug only): `glow-mode <off|g1|g1h|g2>` (from the next start), `glow`, `scene/Glow.kt`, `playback/GlowCopy.kt`. The headset is back on `off`.
+- The headset was on AC power during the runs.
 
 ### 2026-12-18 — P6-1 done: the floor catches light without mirroring
 - New branch `phase-6` from `phase-5`.
@@ -44,6 +61,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `:app` tests pass.
 
 ### 2026-12-18 — Search keyboard fixed
+- You confirmed on the headset that search works (18 Dec 2026).
 - **Cause:** the manifest lacked `<uses-feature android:name="oculus.software.overlay_keyboard" android:required="false" />`, which Meta's Spatial SDK template declares ("Add Spatial SDK to an existing Android app", docs updated 2026-12-18). Without it the Quest keyboard turned the app's request down.
 - The forum workaround (`FLAG_ALT_FOCUSABLE_IM`) could not have helped: the SDK's `AppSystemActivity.onCreate` already adds that flag (`0x20000`, seen in the 0.15.0 bytecode).
 - **Headset, 13:36:10:** a tap sent to the screen panel's virtual display (`adb shell input -d 518 tap 1440 180`, display id from `dumpsys window displays`, the 2880×1620 one) focused the search bar. `KeyboardInputMethodService` logged `onStartInputView` and `onWindowShown`, and `ImeTracker` logged `onShown`. Before the fix the same request ended in `onFailed at PHASE_IME_ON_SHOW_SOFT_INPUT_TRUE`. The screenshot shows the system keyboard below the search page (`captures/screens/kbd-1.png`, not committed).

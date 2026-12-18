@@ -65,6 +65,9 @@ import kotlinx.coroutines.launch
 import com.questtube.scene.Floor
 import com.questtube.scene.FloorLook
 import com.questtube.scene.TestLight
+import com.questtube.scene.GlowLight
+import com.questtube.scene.GlowMode
+import com.questtube.playback.GlowCopy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -113,6 +116,12 @@ import com.questtube.ui.PlaceholderScreen
 class QuestTubeActivity : AppSystemActivity() {
     private var sceneConfigured = false
     private val playback by lazy { PlaybackController(this) }
+    /** P6-2's glow source, read once at startup (debug builds only; release has no glow yet). */
+    private val glowMode by lazy { if (BuildConfig.DEBUG) GlowMode.load(getSharedPreferences("spike", MODE_PRIVATE)) else GlowMode.OFF }
+    /** G1's copy of the video; created only in that mode. */
+    private val glowCopy by lazy { GlowCopy(this, hardware = glowMode == GlowMode.G1H) }
+    /** The playback the copy was started for, so a new video or quality starts it again. */
+    private var glowCopyFor: YouTubePlayback.Started? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     // The visitor ID outlives the process: a fresh install's first request is refused without one (P2-2).
     // Tokens encrypted under a Keystore key (P3-3). Signed-in profiles (TV) get a fresh access token.
@@ -339,7 +348,7 @@ class QuestTubeActivity : AppSystemActivity() {
             rightRegistration(),
             topRegistration(),
             transportRegistration(),
-        )
+        ) + if (glowMode == GlowMode.G1 || glowMode == GlowMode.G1H) listOf(glowCopyRegistration()) else emptyList()
     }
 
     override fun onResume() {
@@ -356,6 +365,7 @@ class QuestTubeActivity : AppSystemActivity() {
         account.stop()
         scope.cancel()
         playback.release()
+        if (glowMode == GlowMode.G1 || glowMode == GlowMode.G1H) glowCopy.release()
         super.onDestroy()
     }
 
@@ -383,6 +393,7 @@ class QuestTubeActivity : AppSystemActivity() {
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
         val screen = ScreenRig.create().also { rig = it }
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
+        startGlow(screen)
         systemManager.registerSystem(motionSystem)
         systemManager.registerSystem(
             ControllerInputSystem(
@@ -416,7 +427,22 @@ class QuestTubeActivity : AppSystemActivity() {
      * Direct-to-surface video. Its pixel size follows the video, so the display option is only a
      * placeholder. It is a compositor layer at [VIDEO_Z_INDEX]; UI panels go above it.
      */
-    private fun videoRegistration(): VideoSurfacePanelRegistration {
+    private fun videoRegistration(): PanelRegistration {
+        if (glowMode == GlowMode.G2) {
+            // G2 (P6-2): the picture on the readable path, so the projection light can sample it. 4K panel
+            // pixels so 2160p is not scaled down; mips so the light can read an average.
+            return com.meta.spatial.toolkit.ReadableVideoSurfacePanelRegistration(
+                R.id.video_panel,
+                surfaceConsumer = { _, surface -> playback.setSurface(surface) },
+                settingsCreator = {
+                    com.meta.spatial.toolkit.ReadableMediaPanelSettings(
+                        shape = mediaScreenShape(),
+                        display = PixelDisplayOptions(width = 3840, height = 2160),
+                        rendering = com.meta.spatial.toolkit.ReadableMediaPanelRenderOptions(mips = GLOW_MIPS, zIndex = VIDEO_Z_INDEX),
+                    )
+                },
+            )
+        }
         return VideoSurfacePanelRegistration(
             R.id.video_panel,
             surfaceConsumer = { _, surface -> playback.setSurface(surface) },
@@ -428,6 +454,55 @@ class QuestTubeActivity : AppSystemActivity() {
                 )
             },
         )
+    }
+
+    /** G1 (P6-2): the small readable panel behind the screen that the copy draws into. */
+    private fun glowCopyRegistration(): PanelRegistration =
+        com.meta.spatial.toolkit.ReadableVideoSurfacePanelRegistration(
+            R.id.glow_panel,
+            surfaceConsumer = { _, surface -> glowCopy.setSurface(surface) },
+            settingsCreator = {
+                com.meta.spatial.toolkit.ReadableMediaPanelSettings(
+                    shape = QuadShapeOptions(width = 0.32f, height = 0.18f),
+                    display = PixelDisplayOptions(width = 256, height = 144),
+                    rendering = com.meta.spatial.toolkit.ReadableMediaPanelRenderOptions(mips = 8, zIndex = VIDEO_Z_INDEX - 1),
+                )
+            },
+        )
+
+    /** P6-2: the light, and for G1 the copy's panel and the loop that keeps the copy with the main player. */
+    private fun startGlow(screen: ScreenRig) {
+        val source = when (glowMode) {
+            GlowMode.OFF -> return
+            GlowMode.G2 -> screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_VIDEO)
+            GlowMode.G1, GlowMode.G1H -> Entity.createPanelEntity(
+                R.id.glow_panel,
+                // Rig space: +Z is away from the viewer, so this sits hidden behind the screen.
+                com.meta.spatial.toolkit.Transform(com.meta.spatial.core.Pose(Vector3(0f, 0f, 0.3f))),
+                com.meta.spatial.toolkit.TransformParent(screen.rig),
+            )
+        }
+        GlowLight.create(screen.rig, source)
+        Log.i(QuestLog.tag("Glow"), "glow mode $glowMode")
+        if (glowMode != GlowMode.G1 && glowMode != GlowMode.G1H) return
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(GLOW_FOLLOW_MS)
+                val s = started.value
+                val watching = store.state.value is AppState.Watching
+                if (!watching || s == null || s.streams.isLive) {
+                    if (glowCopyFor != null) { glowCopy.stop(); glowCopyFor = null }
+                    continue
+                }
+                if (s !== glowCopyFor) {
+                    if (!playback.isReady) continue
+                    glowCopyFor = s
+                    glowCopy.start(s.streams, playback.positionMs)
+                    continue
+                }
+                glowCopy.follow(playback.positionMs, playback.playWhenReady && playback.isReady, playback.speed)
+            }
+        }
     }
 
     /** Side effects of a state change: start and stop playback. Logged under QuestTube/State. */
@@ -1173,6 +1248,13 @@ class QuestTubeActivity : AppSystemActivity() {
             if (n.isEmpty()) f.look.describe()
             else if (n.any { it == null } || n.size !in 2..3) "floor takes metallic, roughness and an optional grey"
             else { f.setLook(FloorLook(grey = n.getOrNull(2) ?: f.look.grey, metallic = n[0]!!, roughness = n[1]!!)); f.look.describe() }
+        } else if (command.startsWith("glow-mode ")) {
+            // `glow-mode <off|g1|g2>` (P6-2): saved, and used from the next start of the app.
+            val m = GlowMode.entries.firstOrNull { it.name.equals(command.removePrefix("glow-mode ").trim(), ignoreCase = true) }
+            if (m == null) "glow-mode takes off, g1, g1h or g2"
+            else { GlowMode.save(getSharedPreferences("spike", MODE_PRIVATE), m); "glow mode $m from the next start (now $glowMode)" }
+        } else if (command == "glow") {
+            "glow mode $glowMode" + if (glowMode == GlowMode.G1 || glowMode == GlowMode.G1H) "; " + glowCopy.describe(playback.positionMs) else ""
         } else if (command.startsWith("sun ")) {
             val k = command.removePrefix("sun ").trim().toFloatOrNull()
             if (k == null) "sun takes a scale, 1 normal, 0 off" else { setSun(k); "sun at $k" }
@@ -1389,6 +1471,10 @@ class QuestTubeActivity : AppSystemActivity() {
         const val SEEK_READOUT_MS = 1500L
         /** How far in front of the screen the P6-1 test light hangs, in metres. */
         const val TEST_LIGHT_FORWARD = 0.3f
+        /** Mip levels on a readable panel the glow samples: enough to reach about one pixel from 4K. */
+        const val GLOW_MIPS = 12
+        /** How often G1's copy is checked against the main player. */
+        const val GLOW_FOLLOW_MS = 500L
         /** The Watch later page's pager key, `library(Feed.WATCH_LATER, …)`. */
         const val WATCH_LATER_KEY = "watch_later"
 
