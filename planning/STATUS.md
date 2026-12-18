@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** P6-1 (floor material), on a new branch `phase-6` from `phase-5`. You confirmed the top bar and trigger changes on 17 Dec 2026.
+- **Next task:** fix the search keyboard bug (see the log entry "Search keyboard does not appear"), then P6-1 (floor material) on a new branch `phase-6` from `phase-5`. You confirmed the top bar and trigger changes on 17 Dec 2026.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -25,6 +25,20 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Open bug: search keyboard does not appear
+- You found it after Phase 5: pointing at the search box and pulling the trigger brings up no system keyboard. The Phase 4 checklist asked for this, but it was never confirmed, so it has probably never worked.
+- **What the log shows** (headset, 23:30:59):
+  - The search bar takes focus.
+  - Compose asks for the keyboard (`showSoftInput`, reasons `SHOW_SOFT_INPUT_BY_INSETS_API` and `SHOW_SOFT_INPUT`) from the screen UI panel's `AndroidComposeView` (2880×1620).
+  - The system keyboard service (`com.oculus.vrshell/...keyboardv2.KeyboardInputMethodService`) receives `onShowInputRequested package: com.questtube` and turns it down: `ImeTracker onFailed at PHASE_IME_ON_SHOW_SOFT_INPUT_TRUE`.
+  - Just before that, the focused window moved between several QuestTube windows (one per panel), and the input method service logged "invalid token" errors.
+- **Tried:** `FLAG_ALT_FOCUSABLE_IM` on the activity window, a workaround from Meta's forum thread "Spatial SDK virtual keyboard is not shown". The keyboard still did not appear, so the change was reverted.
+- **Ruled out:** a hardware keyboard. The headset reports none with letter keys.
+- **Leads for next time:**
+  1. Clear the log, then have the owner tap once with and without the flag, and compare which window has focus when the keyboard is requested.
+  2. Check how Meta's Spatial SDK samples set up a panel that holds a `SpatialTextField`. Things to look for: panel settings, `clickButtons`, focus, and whether the keyboard needs the panel window focused.
+  3. As a stopgap, voice input on the search bar, or an in-app keyboard drawn in the panel.
 
 ### 2026-12-17 — Your Phase 5 notes: top bar without a card; trigger shows the bar
 - You passed the Phase 5 headset checks ("all working as designed"). D7 closes on the default.
