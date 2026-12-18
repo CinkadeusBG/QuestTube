@@ -359,23 +359,20 @@ stateDiagram-v2
 
 ## 9. Floor glow
 
-The decision was a soft glow: a pool of coloured light on the floor that follows the picture.
+The decision was a soft glow, like a television in a dark room: the floor in front of the screen catches the picture's light and a faint, blurred reflection of it. **Changed 18 Dec 2026 (D4, your call after P6-2):** the point light is replaced by a floor shader.
 
-**Mechanism.** A `ProjectionLight` placed at the screen's lower edge and aimed at the floor in front of it. The component takes its colour from the average colour of a panel's content and smooths it over time, which is the whole effect. The light hangs from the screen rig, so the glow follows when the screen is dragged.
+**Mechanism.** The floor is drawn with our own shader, adapted from the hero lighting shader in Meta's Premium Media sample (MIT licence, notice kept in the shader files):
 
-**The catch.** A projection light needs a panel whose texture the scene can read. The main picture is direct-to-surface and has no readable texture. That is the price of 4K quality.
+- The screen is treated as a rectangle of light. Each point of the floor is lit from the nearest point of that rectangle, falling off with distance, so the glow is broad and shaped like the screen, not a spot.
+- The colour comes from the picture blurred down to a few pixels (high mip levels), so the floor's tint varies from left to right with the picture.
+- A faint reflection of the picture, blurred and fading with distance from the screen and toward its edges.
+- Under it all, the floor's own dark base colour.
 
-**Options for the colour source, decision D4:**
+A small system feeds the shader the screen's world position, rotation and size every time the screen moves, and the picture's texture once it exists. The shader is compiled at build time by the Spatial Gradle plugin, which uses `glslc` from the Android NDK.
 
-| | Source | For | Against |
-| --- | --- | --- | --- |
-| G1, default | A second, tiny copy of the video: the lowest-resolution stream played by a second ExoPlayer into a small readable panel hidden behind the screen. The light's `sourcePanel` points at it. The copy is decoded in software, so it never competes with the main picture for the hardware decoder. | Main picture stays on the best path at every resolution. A 144p decode costs almost nothing. | Two players to keep in step. The glow tolerates a tenth of a second of drift, so this is forgiving. A second stream of the same video is fetched from YouTube, which no official client does. It is small, and the glow setting's "off" removes it. |
-| G2 | Render the main picture through the readable path, as Meta's sample does for flat video. | One player. Simplest. | Lower performance, and Meta warns of artefacts on 4K panels. |
-| G3, fallback | Average colours from YouTube's storyboard thumbnails. | No second decode. | Updates every few seconds at best. A slow ambient wash, not a live glow. |
+**The picture source is G2:** the main picture on the readable path (`ReadableVideoSurfacePanelRegistration` with mips), so the shader can sample it. P6-2 measured no dropped frames up to 2160p60 and you saw no artefacts. G1 cannot run on Horizon OS, which has no software video decoders for YouTube's codecs (`spikes/P6-glow.md`).
 
-When browsing, the light reads the Screen UI panel, so the floor glows faintly with the page. That works only if the light can read a panel that is drawn as a compositor layer. P6-4 checks, and if it cannot, the browsing glow is a fixed dim wash.
-
-If a point or spot light looks too crude, the upgrade path is the area-light shader from Meta's Premium Media sample, which shapes the pool to the screen's rectangle.
+While browsing, the glow reads the Screen UI panel if its texture is readable (P6-4); otherwise the floor shows only its base colour.
 
 The floor and glow are hidden in immersive 360 and VR180 playback.
 

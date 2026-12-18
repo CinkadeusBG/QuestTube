@@ -244,8 +244,8 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | --- | --- |
 | P6-1 | Tune the floor material so it catches light without mirroring. |
 | P6-2 | Spike: colour source G1 against G2 at 1080p, 2160p and 4320p. G1's copy is decoded in software. Compare dropped frames and artefacts with the Phase 2 baseline. Report in `planning/spikes/P6-glow.md`. |
-| P6-3 | Build the chosen source and the projection light. Smoothing. A setting for off, low and normal. Off stops the second stream as well as the light. |
-| P6-4 | Glow from the page while browsing, if the light can read the Screen UI panel. If it cannot, a fixed dim wash. |
+| P6-3 | The floor shader (section 9): the picture on the readable path (G2), the floor drawn with the hero lighting shader, the system that feeds it the screen's pose, size and texture. A setting for off, low and normal. Off draws the plain dark floor. Needs the Android NDK. |
+| P6-4 | Glow from the page while browsing, if the shader can read the Screen UI panel's texture. If it cannot, the plain dark floor. |
 
 **Agent checks**
 

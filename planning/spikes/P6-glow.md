@@ -47,3 +47,7 @@ The 4K60 run in G1 mode, 14:01:44: `HTTP 403 on itag 315 (url client VISIONOS) .
 | G3 | Storyboard colours. | No second decode. | Changes every few seconds at best. |
 
 **Recommendation:** G2, if you see no artefacts on a 4K video. It is the simplest, and the measurements show no cost. Otherwise G1H.
+
+## Outcome (18 Dec 2026)
+
+You compared G2 and G1H in the headset. Both worked, but a point light puts a single spot on the floor, not the soft glow of a television in a dark room. Decision (D4): G2 as the picture source, feeding a floor shader adapted from Meta's Premium Media sample (`03-architecture.md` section 9). That sample targets Spatial SDK 0.15.0, our version. Its shader needs the Android NDK's `glslc` at build time.
