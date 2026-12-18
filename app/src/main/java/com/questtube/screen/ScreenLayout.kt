@@ -25,7 +25,7 @@ data class LocalPose(val x: Float, val y: Float, val z: Float, val yawDegrees: F
 object ScreenLayout {
     val SCREEN = PanelSize(ScreenPlacement.WIDTH_METERS, ScreenPlacement.HEIGHT_METERS)
     val SIDE = PanelSize(0.9f, 1.8f)
-    val TOP = PanelSize(2.4f, 0.2f)
+    val TOP = PanelSize(2.6f, 0.22f)
     val TRANSPORT = PanelSize(2.8f, 0.36f)
 
     const val SIDE_ANGLE_DEGREES = 25f

@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-3 done. The headset app is signed in to the test account.
-- **Next task:** P3-4, the top panel: clock, battery, back, search, home, account. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-4 done. The headset app is signed in to the test account.
+- **Next task:** P3-5, the theme: dark, large type, large targets, a clear hover state. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-4 done: top bar with clock, battery and buttons
+- `ui/TopBar.kt`: the clock on the left (follows the device's 12/24 hour setting, updates as the minute turns), battery on the right (the sticky battery broadcast, as `dumpsys battery` reads it; "charging" shown; red at 15% or less), and Back, Search, Home, Account between them. Back is greyed on the first page. Account opens settings, where sign-out will live. No permission needed.
+- The top panel is now 2.6 x 0.22 m. The reducer lets Home and Search work while watching (they leave the video): 2 new tests, 51 `:app` tests pass.
+- Check: screenshot `spikes/img/P3-4-top-bar.jpg` shows "7:18 PM" and "81% charging". At the same moment the headset's `date` was 19:18:40 and `dumpsys battery` showed level 81, status 2 (charging), AC powered.
+- Clicking the buttons with the pointer is on your Phase 3 headset list.
 
 ### 2026-12-17 — P3-3 done: sign-in screen, encrypted tokens, sign-out
 - `ui/SignInScreen.kt`: the address and the code in large type, "Getting a code…" before one arrives, the reason and "Try again" after a failure, and a button that opens the address in the Quest browser. Screenshot `spikes/img/P3-3-sign-in.jpg` (the code in it is spent).

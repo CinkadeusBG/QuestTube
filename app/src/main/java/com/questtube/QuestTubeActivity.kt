@@ -56,6 +56,7 @@ import com.questtube.auth.AccountSession
 import com.questtube.auth.KeystoreTokenStore
 import com.questtube.state.AppState
 import com.questtube.ui.SignInScreen
+import com.questtube.ui.TopBar
 import com.questtube.youtube.auth.YouTubeAuth
 import com.questtube.state.AppStore
 import com.questtube.state.Intent
@@ -106,7 +107,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 if (s is AppState.Watching) listOf("Video details", "Comments") else listOf("Home", "Subscriptions", "Watch later", "History", "Liked", "Playlists")
             },
             placeholderRegistration(PanelId.RIGHT) { listOf("Up next") },
-            placeholderRegistration(PanelId.TOP) { emptyList() },
+            topRegistration(),
             placeholderRegistration(PanelId.TRANSPORT) { emptyList() },
         )
     }
@@ -214,6 +215,35 @@ class QuestTubeActivity : AppSystemActivity() {
         is AppState.SignedOut -> "SignedOut" + when { s.error != null -> "(error shown)"; s.code != null -> "(code shown)"; else -> "" }
         is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
         is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"})"
+    }
+
+    /** The top bar (P3-4). Account opens settings, which holds sign-out. */
+    private fun topRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.TOP)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.TOP),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        TopBar(
+                            canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
+                            onBack = { store.dispatch(Intent.Back) },
+                            onSearch = { store.dispatch(Intent.Navigate(Page.Search(""))) },
+                            onHome = { store.dispatch(Intent.GoHome) },
+                            onAccount = { store.dispatch(Intent.Navigate(Page.Settings)) },
+                        )
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
     }
 
     private fun placeholderRegistration(id: PanelId, lines: (AppState) -> List<String>): ComposeViewPanelRegistration {

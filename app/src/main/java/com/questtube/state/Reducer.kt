@@ -46,6 +46,9 @@ object Reducer {
             else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive, stack = state.stack)
         is Intent.SelectChannel -> browsing(Browsing(state.stack), Intent.Navigate(Page.Channel(intent.channelId)))
         is Intent.PositionChanged -> state.copy(positionMs = intent.positionMs)
+        // The top bar works while watching too: it leaves the video for the page asked for.
+        Intent.GoHome -> Browsing(AppState.HOME)
+        is Intent.Navigate -> browsing(Browsing(state.stack), intent)
         else -> state
     }
 }

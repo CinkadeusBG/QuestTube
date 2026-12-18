@@ -95,6 +95,12 @@ class ReducerTest {
         assertEquals(hidden, reduce(visible, Intent.PressB))
     }
 
+    @Test fun homeWhileWatchingLeavesToHome() =
+        assertEquals(home, reduce(Watching(videoId = "v1", stack = subsScrolled.stack), Intent.GoHome))
+
+    @Test fun searchWhileWatchingLeavesAndPushesIt() =
+        assertEquals(Page.Search(""), (reduce(Watching(videoId = "v1", stack = home.stack), Intent.Navigate(Page.Search(""))) as Browsing).page)
+
     @Test fun positionIsTracked() =
         assertEquals(42_000L, (reduce(Watching(videoId = "v1", stack = home.stack), Intent.PositionChanged(42_000)) as Watching).positionMs)
 
