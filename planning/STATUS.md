@@ -6,25 +6,23 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 in progress on branch `phase-2` (P2-1 to P2-6 done; waiting on your headset checks). D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Next task:** Phase 3, once you pass the Phase 2 headset checks below.
+- **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
+- **Next task:** Phase 3 (P3-1), after the R29 recovery question.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- **Phase 2 headset checks.** Put the headset on and wake the right controller. Videos start with debug commands from the PC for now (`SETUP.md`), or ask the agent to start them.
-  - 4K is visibly sharper than 1080p at the default distance (`play 2y2Z06hVmWE 1080`, then `play 2y2Z06hVmWE 2160`).
-  - Motion is smooth and sound is in sync.
-  - One sideways flick of the right stick moves exactly 10 s; holding repeats. A pauses and resumes.
-  - Hold the controller up between your eyes and the picture: the controller and its pointer are drawn in front of the video (R24).
-  - 8K: explained in `spikes/P2-playback.md` (NewPipe offers none; 4K60 is the target, as you said).
-
+- **R29, freezes after a burst of seeks (Phase 2 finding):** see the Phase 2 closed entry. How to recover is asked in chat.
 - D6: confirm how scrolling and moving the screen share the thumbstick's forward and back axis (`02-open-questions.md`).
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 2 closed: you passed the headset checks
+- 4K is crisp and clearly sharper than 1080p. Sync is flawless. The stick seeks 10 s each way and A pauses and resumes. The controller (drawn as a hand) is in front of the video. 8K explained. D3 closed.
+- Finding, R29: twice the video froze at about a minute in after a run of quick seeks, both times on 2y2Z06hVmWE. Both were `HTTP 403` from YouTube on NewPipe's `VISIONOS`-signed URLs: once on the video track (itag 399, 59 s), once on audio (itag 251, 69 s, after 14 seeks in 20 s). Not reproduced untouched (97 s), with one 60 s jump (to 188 s), or with ten debug seeks in a row on the 3-hour video. The cause is on YouTube's side and not yet pinned down. The URL's client now appears in the chose and error log lines.
 
 ### 2026-12-17 — P2-6 done: one session line, spike report
 - The session line is now also logged when a video ends or fails, once per session. The counters stay readable afterwards, so the test runner still sees them. Headset: an ended video logged `ended: ended` and the following `stop` added nothing; a stopped one logged `ended: stopped`.

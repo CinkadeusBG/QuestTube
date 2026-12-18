@@ -71,7 +71,7 @@ class PlaybackController(context: Context) {
                 val http = generateSequence(error as Throwable) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
                 val detail = http?.let {
-                    val track = it.dataSpec.uri.getQueryParameter("itag") ?: "?"
+                    val track = (it.dataSpec.uri.getQueryParameter("itag") ?: "?") + " (url client " + (it.dataSpec.uri.getQueryParameter("c") ?: "-") + ")"
                     "HTTP ${it.responseCode} on itag $track at byte ${it.dataSpec.position} (+${it.dataSpec.length}), " +
                         "media time ${player.currentPosition / 1000} s"
                 } ?: error.cause?.javaClass?.simpleName

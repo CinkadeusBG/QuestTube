@@ -37,7 +37,9 @@ class YouTubePlayback(
         val chosen = selection?.let {
             "${it.video.codec} ${it.video.width}x${it.video.height}@${it.video.fps} + ${it.audio.codec} ${(it.audio.bitrate ?: 0) / 1000} kbit/s"
         } ?: "live HLS"
-        Log.i(tag, "$label: ${streams.resolver}, chose $chosen")
+        // Which YouTube client signed the URL (`c=`), never the URL itself.
+        val signer = selection?.video?.url?.let { android.net.Uri.parse(it).getQueryParameter("c") } ?: "-"
+        Log.i(tag, "$label: ${streams.resolver}, chose $chosen, url client $signer")
         controller.play(streams, selection, label)
         return Started(streams, selection)
     }
