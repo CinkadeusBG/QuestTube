@@ -2,14 +2,11 @@ package com.questtube
 
 import android.util.Log
 import androidx.compose.ui.platform.ComposeView
-import com.meta.spatial.castinputforward.CastInputForwardFeature
 import com.meta.spatial.compose.ComposeFeature
 import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.Vector3
-import com.meta.spatial.datamodelinspector.DataModelInspectorFeature
-import com.meta.spatial.debugtools.HotReloadFeature
 import com.meta.spatial.runtime.ReferenceSpace
 import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.DpPerMeterDisplayOptions
@@ -353,11 +350,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     override fun registerFeatures(): List<SpatialFeature> {
         val features = mutableListOf<SpatialFeature>(VRFeature(this), ComposeFeature())
-        if (BuildConfig.DEBUG) {
-            features.add(CastInputForwardFeature(this))
-            features.add(HotReloadFeature(this))
-            features.add(DataModelInspectorFeature(spatial, componentManager))
-        }
+        features.addAll(DebugFeatures.create(this, spatial))
         return features
     }
 

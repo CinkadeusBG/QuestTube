@@ -47,8 +47,17 @@ gradlew.bat build
 
 ```bat
 metavr app install app\build\outputs\apk\debug\app-debug.apk
-metavr app launch com.questtube --cold-start --verify
+metavr app launch com.questtube.debug --cold-start --verify
 ```
+
+The release build, for everyday use:
+
+```bat
+gradlew.bat :app:assembleRelease
+metavr app install app\build\outputs\apk\release\app-release.apk
+```
+
+It is signed with the key in `.questtube` under your home folder: `release.jks`, with its passwords in `signing.properties` beside it. Neither is in the repo. Without `signing.properties` the build comes out unsigned (`app-release-unsigned.apk`) and will not install. **Back up both files.** An update signed with any other key will not install over the app; the only way back is to uninstall it, which signs it out.
 
 Put the headset on. You should be standing in a dark space with a floor, and a blank screen should sit in front of you at about eye height. Looking around should be smooth.
 
@@ -62,11 +71,11 @@ metavr capture screenshot -o screenshot.jpg
 
 ## 5. Ping the debug receiver
 
-Debug builds only. Clear the log, send `ping`, then read it back:
+Debug builds only. The debug build is its own app, `com.questtube.debug` ("QuestTube debug"), beside the release build `com.questtube`. Each keeps its own sign-in. Its activity is `com.questtube.debug/com.questtube.QuestTubeActivity`. Clear the log, send `ping`, then read it back:
 
 ```bat
 metavr log --clear --tag QuestTube/Debug
-metavr adb shell am broadcast -a com.questtube.DEBUG_COMMAND -n com.questtube/.input.DebugCommandReceiver --es command ping
+metavr adb shell am broadcast -a com.questtube.DEBUG_COMMAND -n com.questtube.debug/com.questtube.input.DebugCommandReceiver --es command ping
 metavr log --tag QuestTube/Debug --level I
 ```
 
@@ -87,4 +96,4 @@ Do not add a `scenes { exportItems }` block until `app/scenes/Main.metaspatial` 
 | `metavr device list` shows nothing or `unauthorized` | Data cable, Developer Mode, accept the in-headset prompt. |
 | App installs and immediately closes | `android:configChanges` must stay on `QuestTubeActivity`. |
 | Screenshot is black | The headset may be asleep. Put it on, or override the proximity sensor in Meta Quest Developer Hub, then capture again. |
-| `ping` has no log line | Confirm the installed build is debug, and that the broadcast names `com.questtube/.input.DebugCommandReceiver`. |
+| `ping` has no log line | Confirm the installed build is debug, and that the broadcast names `com.questtube.debug/com.questtube.input.DebugCommandReceiver`. |

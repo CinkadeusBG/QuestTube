@@ -12,7 +12,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
 - **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **Next task:** P7-5, the release build.
+- **In progress:** P7-5, the release build. Built, signed and installed; waiting for both apps to be signed in to the test account (Waiting on you).
+  - Your choices of 18 Dec 2026: a new key in `.questtube` under your home folder, and the debug build as its own app, `com.questtube.debug` ("QuestTube debug").
+  - The old `com.questtube` (debug-signed) was uninstalled to make room for the release build. That removed its sign-ins: the test account and the saved @Cinkadeus.
+  - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -22,6 +25,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **P7-5, sign-in:** both apps show a code. Approve each one at google.com/device while signed in to Google as the test account, @eriklensherr51, not your own. "QuestTube debug" is in front now. Then I bring up the release build, "QuestTube", for its code.
+- **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
 - **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
 - **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.

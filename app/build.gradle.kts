@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.jetbrains.kotlin.android)
@@ -43,8 +45,30 @@ android {
         checkReleaseBuilds = false
     }
 
+    // P7-5: the release key and its passwords live outside the repo, in .questtube under the home
+    // folder (signing.properties beside release.jks). Without that file the release build is unsigned.
+    val signingFile = File(System.getProperty("user.home"), ".questtube/signing.properties")
+    val releaseSigning = if (signingFile.isFile) {
+        val props = Properties().apply { signingFile.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = File(props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    } else null
+
     buildTypes {
+        // The debug build is its own app beside the release one: com.questtube.debug, "QuestTube debug".
+        // It keeps its own sign-in, for testing on the test account (your choice of 18 Dec 2026).
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
+            signingConfig = releaseSigning
+            // No R8, as in every Meta Spatial SDK sample (all set isMinifyEnabled = false). With R8 on, the
+            // SDK lost a JNI method its native code calls and merged its systems so that it refused them as
+            // duplicates (P7-5). Most of the APK is native libraries R8 cannot shrink anyway.
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -87,9 +111,10 @@ dependencies {
     implementation(libs.meta.spatial.sdk.uiset)
     implementation(libs.meta.spatial.sdk.toolkit)
     implementation(libs.meta.spatial.sdk.vr)
-    implementation(libs.meta.spatial.sdk.castinputforward)
-    implementation(libs.meta.spatial.sdk.hotreload)
-    implementation(libs.meta.spatial.sdk.datamodelinspector)
+    // Debug-only SDK features (AGENTS.md); registered from src/debug/.../DebugFeatures.kt.
+    debugImplementation(libs.meta.spatial.sdk.castinputforward)
+    debugImplementation(libs.meta.spatial.sdk.hotreload)
+    debugImplementation(libs.meta.spatial.sdk.datamodelinspector)
 
     testImplementation(libs.junit)
 }
@@ -103,7 +128,7 @@ spatial {
         sources.add(project.layout.projectDirectory.dir("src/shaders"))
     }
     hotReload {
-        appPackage.set("com.questtube")
+        appPackage.set("com.questtube.debug")
         appMainActivity.set(".QuestTubeActivity")
         assetsDir.set(project.layout.projectDirectory.dir("src/main/assets"))
     }
