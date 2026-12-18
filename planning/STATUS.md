@@ -11,8 +11,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0, account switching, done.
-- **Next task:** P7-1, match the display refresh rate to the video's frame rate.
+- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching) and P7-1 (refresh rate) done.
+- **Next task:** P7-2, resolver chain health and a diagnostics page.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -22,11 +22,31 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P7-1 done: the display matches the video's frame rate
+- **What:** `display/DisplayRate.kt` picks the lowest Quest 3 rate that is a whole multiple of the video's frame rate, within 0.2%, so 23.976 counts as 24.
+  - Rates: 72, 80, 90 and 120 Hz advertised; 96 and 100 Hz asked for exactly. Source: Meta's "Set Display Refresh Rates", updated 2026-11-08.
+  - Examples: 24→72, 25→100, 30→90, 48→96, 50→100, 60→120.
+- **How it is applied:** `display/DisplayRateSystem.kt`.
+  - It uses `Scene.setPreferredDisplayRate`, or `Scene.requestExactDisplayRate` for 96 and 100 Hz. If an exact rate is refused, it falls back to an advertised multiple, or to the browsing rate.
+  - It holds the rate while the next video starts, so it does not bounce through the browsing rate.
+  - It goes back to the browsing rate (90 Hz, as the app starts) when no video is on screen.
+  - The frame rate comes from ExoPlayer's video format.
+- **Checks on the headset, 15:57 to 16:03:**
+  - `dQw4w9WgXcQ` (25 fps, AV1 2160p) → **100 Hz**, accepted as an exact rate. 1099 frames, 0 dropped in 43 s.
+  - `xeXV1KoX034` (60 fps, VP9 2160p) → **120 Hz**. 2601 frames, 0 dropped in 43 s. The compositor (VrApi) held FPS=120/120 with Stale=0 and GPU about 61%. It reported an occasional single torn frame (Tear=1).
+  - `9bZkp7q19f0` (24 fps) → **72 Hz**.
+  - Home → back to **90 Hz**.
+  - The headset was on AC power.
+- **Also fixed:** the session line showed decoder "none" when ExoPlayer reused the last video's decoder for the next one. The name is now kept between sessions.
+- **Debug:** `display` reports the current rate, the browsing rate and the wanted rate.
+- **Tests:** `DisplayRateTest` (3). All `:app` unit tests pass.
 
 ### 2026-12-18 — P7-0 done: account switching (ACC-2)
 - Your request of 18 Dec 2026, with the design you approved. New branch `phase-7` from `phase-6`.

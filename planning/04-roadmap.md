@@ -269,7 +269,7 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | Task | Work |
 | --- | --- |
 | P7-0 | Account switching (ACC-2, your request of 18 Dec 2026): several signed-in accounts, a button for each in Settings, add another account, sign-out falls back to a saved one. Check: switch both ways and see each account's Home feed and handle; sign one out and the other stays; a write on the main account is still refused. |
-| P7-1 | Match the display refresh rate to the video's frame rate. |
+| P7-1 | Match the display refresh rate to the video's frame rate. *Done 18 Dec 2026: the lowest whole multiple among 72, 80, 90, 96, 100 and 120 Hz.* |
 | P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as the `doctor` debug command from P3-10. |
 | P7-3 | Performance pass with menus open and while scrolling. If UI work stalls rendering, move the panels to their own process. |
 | P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. |

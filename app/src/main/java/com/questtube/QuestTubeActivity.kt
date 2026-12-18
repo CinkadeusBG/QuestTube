@@ -319,6 +319,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
     private var floor: GlowFloor? = null
+    private var displayRate: com.questtube.display.DisplayRateSystem? = null
     private var controllerInput: ControllerInputSystem? = null
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
     /** Autoplay the next video (P4-7; used by the Up next panel in Phase 5). On by default, as on YouTube. */
@@ -436,6 +437,14 @@ class QuestTubeActivity : AppSystemActivity() {
             },
         )
         systemManager.registerSystem(motionSystem)
+        // P7-1: the display runs at a whole multiple of the playing video's frame rate.
+        systemManager.registerSystem(
+            com.questtube.display.DisplayRateSystem(
+                scene,
+                watching = { store.state.value is AppState.Watching },
+                frameRate = { if (playback.firstFrameShown) playback.frameRate else null },
+            ).also { displayRate = it },
+        )
         systemManager.registerSystem(
             ControllerInputSystem(
                 ::dispatch,
@@ -1139,6 +1148,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun debugCommand(command: String): String? = when (command) {
         "stats" -> playback.sessionLine()
+        "display" -> displayRate?.describe() ?: "no display system yet"
         "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
         "pos" -> "position ${playback.positionMs} ms"
         "details" -> watchInfo.value?.let { w ->

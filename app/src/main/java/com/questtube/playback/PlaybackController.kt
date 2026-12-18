@@ -144,6 +144,8 @@ class PlaybackController(context: Context) {
     val isPlaying: Boolean get() = player.isPlaying
     val isReady: Boolean get() = player.playbackState == Player.STATE_READY
     val decodedSize: VideoSize get() = videoSize
+    /** The playing video's frame rate as the decoder was given it, or null while unknown (P7-1). */
+    val frameRate: Float? get() = player.videoFormat?.frameRate?.takeIf { it > 0f }
     val hasError: Boolean get() = player.playerError != null
 
     /**
@@ -306,7 +308,8 @@ class PlaybackController(context: Context) {
         if (label == null) return
         logSessionLine(reason)
         label = null
-        decoderName = null
+        // decoderName is kept: when the next video needs the same kind, ExoPlayer reuses the decoder without
+        // announcing it again, and the session line showed "none" (P7-1, 18 Dec 2026).
         videoSize = VideoSize.UNKNOWN
     }
 
