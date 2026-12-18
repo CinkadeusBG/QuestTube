@@ -10,6 +10,9 @@ android {
     // Horizon OS on Quest 3 is Android 14 (API 34): minSdk and targetSdk stay there.
     // compileSdk is 36 only because Media3 1.11 requires it to build (owner approved, 17 Dec 2026).
     compileSdk = 36
+    // The Spatial plugin compiles app/src/shaders with the NDK's glslc (floor glow, P6-3). The version
+    // Meta's Premium Media sample uses; installed with your OK on 18 Dec 2026.
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.questtube"
@@ -96,6 +99,9 @@ dependencies {
 // file exists. That task shells out to the Spatial Editor CLI and fails without it.
 spatial {
     allowUsageDataCollection.set(false)
+    shaders {
+        sources.add(project.layout.projectDirectory.dir("src/shaders"))
+    }
     hotReload {
         appPackage.set("com.questtube")
         appMainActivity.set(".QuestTubeActivity")

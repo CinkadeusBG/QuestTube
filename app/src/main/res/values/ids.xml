@@ -6,5 +6,4 @@
     <item name="right_panel" type="id" />
     <item name="top_panel" type="id" />
     <item name="transport_panel" type="id" />
-    <item name="glow_panel" type="id" />
 </resources>
