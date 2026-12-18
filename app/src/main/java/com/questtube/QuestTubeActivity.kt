@@ -240,6 +240,25 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun mediaScreenShape(): com.meta.spatial.toolkit.MediaPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
 
+    private var doctorJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Debug `doctor` (P3-10): the bench's read-only checks, run here on the headset, one log line each
+     * under QuestTube/Doctor. One run at a time, so it never sends a burst.
+     */
+    private fun runDoctor(): String {
+        if (doctorJob?.isActive == true) return "doctor already running"
+        val tag = QuestLog.tag("Doctor")
+        doctorJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            Log.i(tag, "doctor started")
+            val failed = com.questtube.youtube.diagnostics.Doctor(auth, innerTube).run { line ->
+                if (line.pass) Log.i(tag, line.toString()) else Log.w(tag, line.toString())
+            }
+            Log.i(tag, "-- ${if (failed == 0) "all lines pass" else "$failed failed"}")
+        }
+        return "doctor started; lines go to QuestTube/Doctor"
+    }
+
     private fun setCurved(on: Boolean) {
         rig?.setCurved(on)
         getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("screen_curved", on).apply()
@@ -356,6 +375,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "b" -> intent(Intent.PressB)
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
+        "doctor" -> runDoctor()
         "ctrl" -> controllerInput?.lastPose?.let { p ->
             val f = p.forward()
             val aim = com.questtube.screen.Aim.of(f.x, f.y, f.z)
