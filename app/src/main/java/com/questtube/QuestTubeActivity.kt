@@ -28,6 +28,11 @@ import com.questtube.input.BButton
 import com.questtube.input.ControllerInputSystem
 import com.questtube.input.ListFocus
 import com.questtube.ui.PlaceholderList
+import com.questtube.ui.VideoGrid
+import com.questtube.browse.FeedPager
+import com.questtube.youtube.feeds.Feed
+import com.questtube.youtube.feeds.TvYouTubeFeeds
+import com.questtube.youtube.feeds.VideoItem
 import com.questtube.input.DebugCommands
 import com.questtube.input.PlayerIntent
 import com.questtube.playback.CodecProbe
@@ -48,6 +53,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.questtube.scene.spawnFloor
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.questtube.screen.PanelId
@@ -90,6 +96,14 @@ class QuestTubeActivity : AppSystemActivity() {
     // D1, 17 Dec 2026: NewPipe first. Android VR URLs are refused past about a minute of media (P2-3).
     private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
+    private val feeds by lazy { TvYouTubeFeeds(innerTube) }
+    /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
+    private val pagers = HashMap<String, FeedPager>()
+    private val homeGrid = androidx.compose.foundation.lazy.grid.LazyGridState()
+
+    private fun homePager(): FeedPager = pagers.getOrPut("home") {
+        FeedPager(scope, "home", { c -> feeds.feed(Feed.HOME, c) }, keep = { it is VideoItem }) { Log.i(QuestLog.tag("Browse"), it) }
+    }
     private var testJob: kotlinx.coroutines.Job? = null
     private val store = AppStore()
     private var rig: ScreenRig? = null
@@ -217,6 +231,9 @@ class QuestTubeActivity : AppSystemActivity() {
         if (to is AppState.SignedOut && from !is AppState.SignedOut) {
             // Sign-out revokes; a refused token was already deleted by the account session.
             account.afterSignOut(revoke = intent == Intent.SignOut)
+            // Another account may sign in next: drop what this one saw.
+            pagers.clear()
+            feeds.invalidate()
         }
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
@@ -376,6 +393,10 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
+        "feed" -> homePager().state.value.let { f ->
+            "home: ${f.items.size} videos, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
+                "${f.error?.let { ", error" } ?: ""}; grid at item ${homeGrid.firstVisibleItemIndex}"
+        }
         "ctrl" -> controllerInput?.lastPose?.let { p ->
             val f = p.forward()
             val aim = com.questtube.screen.Aim.of(f.x, f.y, f.z)
@@ -514,6 +535,11 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
+                            } else if (st.page == Page.Home) {
+                                val pager = homePager()
+                                val feed by pager.state.collectAsState()
+                                LaunchedEffect(pager) { pager.start() }
+                                VideoGrid("Home", feed, homeGrid, pager::loadMore, pager::retry) { v -> store.dispatch(Intent.SelectVideo(v.id)) }
                             } else PlaceholderList(st.page.toString(), screenList)
                             is AppState.Watching -> PlaceholderScreen()
                         }

@@ -51,6 +51,7 @@ private val QtTypography = Typography(
     displayLarge = TextStyle(fontSize = 110.sp, fontWeight = FontWeight.Bold),
     headlineLarge = TextStyle(fontSize = 52.sp, fontWeight = FontWeight.SemiBold),
     titleLarge = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = 34.sp),
     bodyMedium = TextStyle(fontSize = 28.sp),
     labelLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Medium),

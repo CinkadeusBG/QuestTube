@@ -8,8 +8,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) next, on branch `phase-4` from `phase-3`.
-- **Next task:** P4-1, the home grid with real data.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 done.
+- **Next task:** P4-2, left navigation with the current page highlighted, and the other feeds on the grid.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,26 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P4-1 done: home grid with real data
+- Coil 3.0.4 added for thumbnails. It is the newest Coil that needs no newer Compose (1.7) or Kotlin (2.0) than the build has. Pinned in `libs.versions.toml`.
+- `browse/FeedPager.kt` (pure) pages one feed:
+  - One request at a time. A video already shown is not shown again, since TV shelves repeat.
+  - After an error it stops until `retry()` or `refresh()`. The tests caught `start()` quietly retrying a failed first page; that is fixed.
+  - Home keeps videos only. The `:youtube` parser already drops Shorts and ads.
+  - 4 tests (`FeedPagerTest`); 77 `:app` tests pass.
+- `ui/VideoGrid.kt`:
+  - 4 columns. Each tile has a thumbnail with a duration or red LIVE badge, a two-line title, the channel, and views · age.
+  - Hovered tiles lighten. Selecting one plays it.
+  - The next page is fetched when the last row comes into view. Footer shows loading, error with Try again, or empty.
+  - Named "screen" for the stick (D6).
+- Pagers are kept per page while signed in, and dropped on sign-out with the feed cache.
+- `titleMedium` added to the theme (32 sp): titles had been rendering smaller than the meta lines.
+- Debug `feed`: home's count, pages and grid position. Logs go to `QuestTube/Browse`, one line per page.
+- Headset:
+  - Page 1 alone at start: 14 videos.
+  - `hover screen` + 2 s of `depth -1` moved the grid to item 13. Log: "home page 2 loaded: 25 new of 25, 39 shown".
+  - Screenshots `captures/screens/P4-1-home*.jpg` are kept out of git, because they show the test account's feed.
 
 ### 2026-12-17 — Phase 3 closed
 - Your headset checks all passed:
