@@ -374,12 +374,38 @@ class QuestTubeActivity : AppSystemActivity() {
 
     override fun onResume() {
         super.onResume()
+        Log.i(QuestLog.tag("Lifecycle"), "activity resumed")
         if (BuildConfig.DEBUG) DebugCommands.handler = ::debugCommand
     }
 
     override fun onPause() {
+        Log.i(QuestLog.tag("Lifecycle"), "activity paused")
         DebugCommands.handler = null
         super.onPause()
+    }
+
+    // P7-4: taking the headset off pauses a playing video; putting it back on resumes it, but only
+    // when the pause was ours. A video you paused yourself stays paused.
+    private var pausedForHeadset = false
+
+    override fun onHMDUnmounted() {
+        super.onHMDUnmounted()
+        val playing = store.state.value is AppState.Watching && playback.playWhenReady
+        if (playing) { playback.pause(); pausedForHeadset = true }
+        Log.i(QuestLog.tag("Lifecycle"), "headset off: ${if (playing) "paused at ${playback.positionMs} ms" else "nothing playing"}")
+    }
+
+    override fun onHMDMounted() {
+        super.onHMDMounted()
+        val resume = pausedForHeadset && store.state.value is AppState.Watching
+        pausedForHeadset = false
+        if (resume) playback.resume()
+        Log.i(QuestLog.tag("Lifecycle"), "headset on: ${if (resume) "resumed at ${playback.positionMs} ms" else "nothing to resume"}")
+    }
+
+    override fun onSessionStateChanged(state: com.meta.spatial.runtime.SessionState) {
+        super.onSessionStateChanged(state)
+        Log.i(QuestLog.tag("Lifecycle"), "session $state")
     }
 
     override fun onDestroy() {

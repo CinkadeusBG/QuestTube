@@ -272,7 +272,7 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | P7-1 | Match the display refresh rate to the video's frame rate. *Done 18 Dec 2026: the lowest whole multiple among 72, 80, 90, 96, 100 and 120 Hz.* |
 | P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as the `doctor` debug command from P3-10. *Done 18 Dec 2026: a resolver that errs is moved to the back for 10 minutes only when a later one plays the same video; Settings → Help → Diagnostics.* |
 | P7-3 | Performance pass with menus open and while scrolling. If UI work stalls rendering, move the panels to their own process. *Done 18 Dec 2026: no stalls from UI work; the only cost found is the page glow's mip chain while Home scrolls (STATUS).* |
-| P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. |
+| P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. *Done 18 Dec 2026: `onHMDUnmounted` / `onHMDMounted`; a video you paused stays paused.* |
 | P7-5 | Release build: signed with a personal key, shrinker rules for serialization and NewPipeExtractor, debug features gone. |
 | P7-6 | `README.md` section: what to do when YouTube breaks playback. |
 | P7-7 | You sign the Premium account in. This comes last, after the agent checks below. From here on the agent sends the app no command that writes to the account without asking. |

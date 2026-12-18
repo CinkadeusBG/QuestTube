@@ -11,8 +11,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics) and P7-3 (performance) done.
-- **Next task:** P7-4, headset off pauses and headset on resumes.
+- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
+- **Next task:** P7-5, the release build.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -22,12 +22,24 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
 - **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
 - **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P7-4 done: headset off pauses, headset on resumes
+- **How:** `AppSystemActivity` in Spatial SDK 0.15.0 has `onHMDUnmounted()` and `onHMDMounted()` (listed in the 0.15.0 reference without descriptions). The activity overrides them:
+  - Off: if a video is playing, it pauses and remembers that the pause was the app's.
+  - On: it resumes only a pause the app made, and only if the video is still open. A video you paused yourself stays paused.
+  - Lines under `QuestTube/Lifecycle`: headset off and on, activity pause and resume, and OpenXR session state.
+- **Checks on the headset, 16:30 to 16:32**, with the proximity sensor switched back to normal to stand in for taking the headset off, then overridden again:
+  - Playing `9bZkp7q19f0`: off → "headset off: paused at 16155 ms"; the transport read `playing false` 25 s later. On → "headset on: resumed at 16158 ms", then 0:27 and 0:33 five seconds apart, playing.
+  - Paused by command at 0:37: off → "nothing playing"; on → "nothing to resume", and it stayed paused at 0:37.
+  - The OpenXR session stayed focused and the activity was not paused during a 30 s removal. Sleep after a longer removal was not tested on the desk; it is on your list.
+- The proximity sensor is overridden again, as before the test.
 
 ### 2026-12-18 — P7-3 done: performance with menus open and while scrolling
 - **Method:** debug commands drove the app on the test account; the compositor's once-a-second VrApi line was kept for 20 s per step. Lists were scrolled through the stick's own path (`hover <list>`, then `depth -1` and `depth +1` for 5 to 6 s each), so the same code as a held stick ran.
