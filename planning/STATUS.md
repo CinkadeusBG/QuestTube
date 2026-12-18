@@ -8,12 +8,21 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-7 done.
-- **Next task:** the Phase 4 agent checks: a screenshot of every page, and frame rate while scrolling.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-7 done and every agent check passes.
+- **Next task:** your Phase 4 headset checks (below). Phase 5, watching, starts after them.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
+
+- **Phase 4 headset checks** (roadmap Phase 4). The headset app is on Home, signed in to the test account.
+  - Home matches what the test account shows on your phone. D2's final word comes in Phase 7, on your own account.
+  - Thumbnails are sharp and titles are readable.
+  - Scrolling with the thumbstick is comfortable. Point at the grid and push forward or pull back; the next page loads as you near the end.
+  - Search: point at the search bar and the system keyboard appears. Its voice input (the microphone) works. Suggestions show as you type, and enter searches.
+  - Subscriptions, Watch later and History show what the test account holds.
+  - The test account's playlists are all there and open. Also try a channel from a search result.
+  - Also worth a glance: Back returns to where you were on a page; Refresh; and Settings → Sign out… asks first. Pick Cancel unless you mean it.
 
 - **R29, freezes after a burst of seeks:** you chose to investigate first. If a video freezes, tell the agent straight away so it can read `media-trace.txt` before the next video overwrites it.
 - D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
@@ -21,6 +30,17 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 4 agent checks pass
+- A screenshot of every page with real data, all kept in `captures/screens/` out of git because they show the test account's feeds:
+  - Home (`P4-1-home*`), Subscriptions, Watch later, History and a playlist (`P4-check-*`).
+  - Liked with the navigation (`P4-2`), Playlists and a channel (`P4-3`).
+  - Search suggestions and results (`P4-4`), Settings (`P4-7`).
+  - The error state is in git, since it shows no feed: `planning/spikes/img/P4-5-error.jpg`.
+- Scrolling Home loads a second page. Log: "home page 2 loaded: 25 new of 25, 39 shown" (P4-1).
+- A fixed query returns results: "rick astley" gave 19 (P4-4). "pipe organ bach toccata" gave the same top video in the app and on the bench (P4-5).
+- Frame rate while scrolling: 6 s of stick scrolling on Home, from item 0 to item 49, while pages 3 and 4 loaded. The runtime's `VrApi` lines read FPS 90–91/90 with Stale=0 every second, App ≈ 1.0 ms. The USB cable was connected, which raises the clock limits, so this shows the app holds frame rate, not how much headroom it has.
+- The test account's History tiles show views but no age; the TV history response carries none.
 
 ### 2026-12-17 — P4-7 done: account menu and Settings
 - The top bar's Account button opens Settings. It has three sections:
