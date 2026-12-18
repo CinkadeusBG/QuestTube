@@ -24,7 +24,10 @@ import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.createPanelEntity
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
+import com.questtube.input.BButton
 import com.questtube.input.ControllerInputSystem
+import com.questtube.input.ListFocus
+import com.questtube.ui.PlaceholderList
 import com.questtube.input.DebugCommands
 import com.questtube.input.PlayerIntent
 import com.questtube.playback.CodecProbe
@@ -90,6 +93,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private val store = AppStore()
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
+    /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
+    private val screenList = androidx.compose.foundation.lazy.LazyListState()
     /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
     @Volatile private var directPlayback = false
 
@@ -158,7 +163,15 @@ class QuestTubeActivity : AppSystemActivity() {
         val screen = ScreenRig.create().also { rig = it }
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
         systemManager.registerSystem(motionSystem)
-        systemManager.registerSystem(ControllerInputSystem(::dispatch, onDepth = { motionSystem.depth = it }))
+        systemManager.registerSystem(
+            ControllerInputSystem(
+                ::dispatch,
+                onDepth = { motionSystem.depth = it },
+                onB = { e -> store.dispatch(if (e == BButton.Event.HOLD) Intent.HoldB else Intent.PressB) },
+            ),
+        )
+        // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
+        scene.setPanelControllerScrollFactor(0f)
         systemManager.registerSystem(ScreenLayoutSystem(screen, store.state) { directPlayback })
         store.onTransition = ::onTransition
         account.start()
@@ -317,6 +330,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
         "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
         "state" -> describe(store.state.value)
+        "b" -> intent(Intent.PressB)
+        "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.pose?.let { "screen ${"%.2f".format(it.distance)} m, yaw ${it.yawDegrees}, pitch ${it.pitchDegrees}" } ?: "no rig"
         "reset-screen" -> { motion?.reset(); "screen reset" }
         // Store intents, the same ones real input sends (03-architecture.md section 7).
@@ -330,6 +345,11 @@ class QuestTubeActivity : AppSystemActivity() {
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("hover ")) {
+            // Debug: act as if the pointer rested on a list (`hover screen`) or on nothing (`hover none`).
+            val name = command.removePrefix("hover ").trim()
+            ListFocus.debugTarget = if (name == "none") null else ListFocus.byName[name]
+            "hover ${ListFocus.debugTarget?.name ?: "none"}"
         } else if (command.startsWith("depth ")) {
             // Hold the stick's forward/back axis: `depth -1` (closer), `depth +1` (farther), `depth 0` (release).
             val d = command.removePrefix("depth ").trim().removePrefix("+").toIntOrNull()?.coerceIn(-1, 1)
@@ -436,7 +456,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
-                            } else PanelPlaceholder(st.page.toString(), listOf("Back stack: " + st.stack.size))
+                            } else PlaceholderList(st.page.toString(), screenList)
                             is AppState.Watching -> PlaceholderScreen()
                         }
                     }

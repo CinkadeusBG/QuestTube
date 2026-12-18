@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-6 done. The headset app is signed in to the test account.
-- **Next task:** P3-7, browsing input: B goes back, lists scroll by stick and by trigger-drag (D6 default). First find out whether the SDK scrolls a panel under the pointer by itself. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-7 done. The headset app is signed in to the test account.
+- **Next task:** P3-8, the curved screen setting. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,15 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-7 done: B, and the stick shared between lists and the screen (D6 default)
+- Finding: the SDK scrolls a panel under the pointer on its own. `PanelInputListener` and `PanelScrollState` read the thumbstick bits, scaled by `Scene.setPanelControllerScrollFactor` (public in 0.15.0, found in the jar). The app sets it to 0, so the app alone decides. `03-architecture.md` section 7 updated.
+- `input/ListFocus.kt`: lists mark themselves with `Modifier.stickScrollable(name, state)`. Pointer enter/exit sets which list is under the pointer. `ScreenMotionSystem` then scrolls that list (1600 px/s, eased; pull back = further down), or moves the screen when there is none. Trigger-drag is Compose's normal touch drag.
+- `input/BButton.kt` (pure): a short press acts on release (`PressB`: back while browsing, menus while watching), and a 0.5 s hold fires `HoldB` once with a silent release. 4 tests. 63 `:app` tests pass.
+- Browsing pages show an 80-row placeholder list (`ui/PlaceholderList.kt`) until Phase 4, so you can try D6 now.
+- Debug commands: `b`, `hover <list>|none` (pretend the pointer rests on a list), `list` (its first visible row).
+- Headset: `hover screen` + 1 s of `depth -1` scrolled row 1 → 11 with the screen still at 3.50 m. `hover none` + 1 s of `depth -1` moved the screen 3.50 → 2.17 m with the list still at row 11. `goto history`, `b` → Home; `b` again on Home → no change.
+- Yours: whether scrolling and moving the screen stay out of each other's way with the real pointer (closes D6).
 
 ### 2026-12-17 — P3-6 done: screen distance on the stick, saved
 - `screen/RigPose.kt` (pure): the rig sits on a sphere around you (distance, yaw, pitch; yaw and pitch come with the grab in P3-9) and always faces its centre. `DistanceMotion` (pure): a fixed top speed of 1.6 m/s reached over 0.4 s by smoothstep, never slower than 8% so a tap still nudges. Limits 1.5 m to 8 m. 8 tests (`RigPoseTest`); 59 `:app` tests pass.

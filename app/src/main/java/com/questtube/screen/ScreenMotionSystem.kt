@@ -9,6 +9,7 @@ import com.meta.spatial.core.SystemBase
 import com.meta.spatial.core.Vector3
 import com.meta.spatial.toolkit.Transform
 import com.questtube.QuestLog
+import com.questtube.input.ListFocus
 
 /**
  * Moves the screen rig (`03-architecture.md` 6.4). The stick's forward/back axis sets [depth]; each frame
@@ -20,6 +21,7 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
     private val motion = DistanceMotion()
     private var lastFrame = 0L
     private var moving = false
+    private var listHeldMs = 0L
 
     var pose: RigPose = load()
         private set
@@ -34,10 +36,18 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         val frame = if (lastFrame == 0L) 0L else (now - lastFrame).coerceAtMost(100L)
         lastFrame = now
         val d = depth
-        if (d != 0) {
+        if (d != 0 && ListFocus.isOverList()) {
+            // D6: over a list the axis scrolls it. Pull back (-1) shows what is further down.
+            listHeldMs += frame
+            val t = minOf(1f, listHeldMs / 300f)
+            val speed = LIST_SPEED_PX * maxOf(0.15f, t * t * (3 - 2 * t))
+            ListFocus.scroll(-d * speed * frame / 1000f)
+        } else if (d != 0) {
+            listHeldMs = 0
             moving = true
             pose = pose.withDistance(motion.step(pose.distance, d, frame))
         } else {
+            listHeldMs = 0
             motion.step(pose.distance, 0, frame)
             if (moving) { moving = false; save(); Log.i(tag, "distance ${"%.2f".format(pose.distance)} m saved") }
         }
@@ -77,6 +87,7 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
     }
 
     private companion object {
+        const val LIST_SPEED_PX = 1600f
         const val KEY_DISTANCE = "screen_distance"
         const val KEY_YAW = "screen_yaw"
         const val KEY_PITCH = "screen_pitch"

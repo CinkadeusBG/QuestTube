@@ -325,7 +325,7 @@ The stick arrives as four digital direction bits (`ButtonThumbRU`, `RD`, `RL`, `
 
 Grip is `ButtonSqueezeR` and the index trigger is `ButtonTriggerR`. B acts on release, so holding it to leave a video does not flash the menus first. On the first page of the back stack B does nothing.
 
-Whether the SDK scrolls a panel under the pointer by itself when the stick moves is not documented on the pages read. D6's rule needs the app to own that choice, so P3-7 finds out before building the scroll.
+**P3-7 found** that the SDK does scroll a panel under the pointer by itself: in 0.15.0 `PanelInputListener` feeds the thumbstick bits through `PanelScrollState` and injects scroll events, scaled by `Scene.setPanelControllerScrollFactor`. The app sets that factor to 0 and routes the stick itself: lists mark themselves (`Modifier.stickScrollable`), and while the pointer is on one the forward/back axis scrolls it; anywhere else it moves the screen. Trigger-drag scrolling is Compose's own touch drag and is unaffected.
 
 Locomotion stays unregistered so the sticks are never claimed by the SDK.
 

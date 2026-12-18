@@ -20,7 +20,10 @@ class ControllerInputSystem(
     private val dispatch: (PlayerIntent) -> Unit,
     /** The forward/back axis: -1, 0 or +1. Called on the frame thread. D6: lists will claim it in P3-7. */
     private val onDepth: (Int) -> Unit = {},
+    /** B, interpreted: a short press or a hold. Delivered on the main thread. */
+    private val onB: (BButton.Event) -> Unit = {},
 ) : SystemBase() {
+    private val b = BButton()
     private val tag = QuestLog.tag("Input")
     private val stick = StickInterpreter()
     private val main = Handler(Looper.getMainLooper())
@@ -45,6 +48,11 @@ class ControllerInputSystem(
                 is StickEvent.Step -> send(PlayerIntent.Seek(event.direction))
                 is StickEvent.Depth -> { onDepth(event.direction); Log.i(tag, "depth axis ${event.direction}") }
             }
+        }
+
+        b.update(state and ButtonBits.ButtonB != 0, SystemClock.uptimeMillis())?.let { e ->
+            Log.i(tag, "B $e")
+            if (Looper.myLooper() == Looper.getMainLooper()) onB(e) else main.post { onB(e) }
         }
 
         val a = ButtonBits.ButtonA
