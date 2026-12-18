@@ -27,6 +27,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Log
 
+### 2026-12-17 — Transport bar without a container (your request)
+- The transport panel now uses the SDK's transparent panel theme (`PanelStyleOptions()` default), and the bar draws no fill. The seek bar and buttons float over the video, and the buttons keep their own backgrounds. The times have a soft shadow and are now white, so they read over bright video.
+- Headset screenshot with the menus open: `planning/spikes/img/P5-2-transport.jpg`. It is P5-2's first screenshot; the headset faces forward again.
+
 ### 2026-12-17 — R29 recovery built (your choice: resolve once more)
 - On an HTTP 403 mid-video, the app stops the player, which puts up the loading page instead of a frozen frame. It looks the video up once more and resumes where it stopped. It does this once per video (`QuestTubeActivity.onPlaybackHttpError`).
 - If that fails too, or for any other HTTP error, the screen reads "Couldn't continue this video." with Try again. Try again is your own action and resumes at the same spot. Debug: `retry` presses it; `transport` now also reports `re-resolved` and the problem text.

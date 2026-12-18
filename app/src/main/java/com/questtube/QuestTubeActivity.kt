@@ -566,7 +566,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 UIPanelSettings(
                     shape = QuadShapeOptions(width = size.width, height = size.height),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    style = PanelStyleOptions() // the SDK's transparent theme: nothing drawn behind the bar,
                 )
             },
         )
