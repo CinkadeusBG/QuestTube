@@ -29,6 +29,7 @@ import com.questtube.input.ControllerInputSystem
 import com.questtube.input.ListFocus
 import com.questtube.ui.PlaceholderList
 import com.questtube.ui.FeedGrid
+import com.questtube.ui.SearchPage
 import com.questtube.ui.ChannelHeader
 import com.questtube.youtube.feeds.ChannelItem
 import com.questtube.youtube.feeds.ChannelPage
@@ -142,7 +143,34 @@ class QuestTubeActivity : AppSystemActivity() {
                 }
             })
         }
+        is Page.Search -> page.query.takeIf { it.isNotBlank() }?.let { q ->
+            "search:$q".let { key -> PageSource(key, null, pager(key, { true }) { c -> feeds.search(q, c) }) }
+        }
         else -> null
+    }
+
+    /** The search bar's text, hoisted so the debug `type` command can type into it. */
+    private val searchText = androidx.compose.runtime.mutableStateOf("")
+
+    /** A grid page: its pager started once, its own grid position, and a channel's header when it has one. */
+    @androidx.compose.runtime.Composable
+    private fun GridPage(page: Page, src: PageSource) {
+        val pager = src.pager
+        val feed by pager.state.collectAsState()
+        LaunchedEffect(pager) { pager.start() }
+        val channel = (page as? Page.Channel)?.let { channelPages[it.id] }
+        // key: each page gets its own grid, so one page's scroll never leaks into another.
+        androidx.compose.runtime.key(src.key) {
+            FeedGrid(
+                title = when (page) { is Page.Channel, is Page.Search -> null; else -> src.title ?: feed.title ?: "Playlist" },
+                feed = feed,
+                state = gridFor(src.key),
+                onLoadMore = pager::loadMore,
+                onRetry = pager::retry,
+                onSelect = ::select,
+                header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
+            )
+        }
     }
 
     private fun select(item: FeedItem) = store.dispatch(
@@ -445,6 +473,10 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
+        "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
+            // As if enter were pressed in the search bar.
+            searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q))) } ?: "search bar empty"
+        } ?: "not on search"
         "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
             src.pager.state.value.let { f ->
                 "${src.key}: ${f.items.size} items, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
@@ -471,6 +503,10 @@ class QuestTubeActivity : AppSystemActivity() {
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("type ")) {
+            // `type <text>`: as if typed into the search bar (suggestions follow after a pause).
+            searchText.value = command.removePrefix("type ")
+            "search bar: ${searchText.value}"
         } else if (command.startsWith("open ")) {
             // `open <n>`: select the nth tile (from 1) on the grid showing, as a click would.
             val n = command.removePrefix("open ").trim().toIntOrNull()
@@ -596,24 +632,20 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
-                            } else sourceFor(st.page)?.let { src ->
-                                val pager = src.pager
-                                val feed by pager.state.collectAsState()
-                                LaunchedEffect(pager) { pager.start() }
-                                val channel = (st.page as? Page.Channel)?.let { channelPages[it.id] }
-                                // key: each page gets its own grid, so one page's scroll never leaks into another.
-                                androidx.compose.runtime.key(src.key) {
-                                    FeedGrid(
-                                        title = if (st.page is Page.Channel) null else src.title ?: feed.title ?: "Playlist",
-                                        feed = feed,
-                                        state = gridFor(src.key),
-                                        onLoadMore = pager::loadMore,
-                                        onRetry = pager::retry,
-                                        onSelect = ::select,
-                                        header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
-                                    )
+                            } else if (st.page is Page.Search) {
+                                val page = st.page as Page.Search
+                                // Coming to a search page shows its query in the bar (back from a result, or a new search).
+                                LaunchedEffect(page) { searchText.value = page.query }
+                                androidx.compose.runtime.key(page.query) {
+                                    SearchPage(
+                                        query = page.query,
+                                        text = searchText,
+                                        suggest = feeds::suggestions,
+                                        onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q))) },
+                                    ) { sourceFor(page)?.let { GridPage(page, it) } }
                                 }
-                            } ?: PlaceholderList(st.page.toString(), screenList)
+                            } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
+                                ?: PlaceholderList(st.page.toString(), screenList)
                             is AppState.Watching -> PlaceholderScreen()
                         }
                     }

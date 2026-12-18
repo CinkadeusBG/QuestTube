@@ -72,6 +72,8 @@ dependencies {
 
     implementation(libs.meta.spatial.sdk.base)
     implementation(libs.meta.spatial.sdk.compose)
+    // Text entry (search) uses the UI Set's fields, which bring up the system keyboard (AGENTS.md).
+    implementation(libs.meta.spatial.sdk.uiset)
     implementation(libs.meta.spatial.sdk.toolkit)
     implementation(libs.meta.spatial.sdk.vr)
     implementation(libs.meta.spatial.sdk.castinputforward)
