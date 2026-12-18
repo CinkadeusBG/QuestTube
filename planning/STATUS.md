@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-3, the left panel: title, counts, channel row, description, comments.
+- **Next task:** P5-4, the right panel: Up next with paging, autoplay toggle, and playlists played in order.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,27 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-3 done: the left panel shows the video's details and comments
+- `ui/VideoDetailsPanel.kt` replaces the placeholder while watching:
+  - Title; views and date; likes.
+  - The channel row with avatar and subscribers. Pointing at it and clicking opens the channel page.
+  - The description, four lines with Show more / Show less.
+  - "Comments · count", then the comments: author, date, text, likes and replies.
+  - "Comments are turned off" when they are, and a Try again on errors.
+- Requests:
+  - One `next` call when a video starts (`TvYouTubeWatch.watch`). Its related list will feed P5-4.
+  - Comments are fetched only once the menus open, then a page at a time as the list nears its end (`browse/CommentPager.kt`). One request at a time, never retried unless asked.
+- The stick's forward/back scrolls the panel while the pointer is over it (D6). Left/right still seeks.
+- The side panel is 0.9 m wide, so its text is a step smaller than the screen's (30/26/24/22 sp). Styling is for the end.
+- Debug commands: `details`, `expand`, `more-comments`, `channel-row`.
+- Tests: `CommentPagerTest` (2). 86 `:app` tests pass.
+- Headset (xeXV1KoX034):
+  - Menus hidden: details loaded, comments 0, so no comment request.
+  - `b`: 20 comments in 1 page. `expand`: description open. `more-comments`: 40 in 2 pages.
+  - Holding the stick over the panel for 14 s scrolled it to item 92 and loaded pages 3–6 by itself, 120 comments in all.
+  - `channel-row`: `Browsing(Home > History > Channel(UCRauo6y9tx0FB0OLLtqLA-g))`, playback stopped. `back` → History.
+  - No screenshot: the headset faces the floor.
 
 ### 2026-12-17 — Transport: buttons removed, bar shows while paused (your requests)
 - The buttons under the seek bar are gone; the controller already does all of them. The panel is now the seek bar with elapsed and total time under it. `04-roadmap.md` P5-2 is updated to match. The debug commands `previous`, `seek` and `pause` stay.

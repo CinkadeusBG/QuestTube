@@ -79,6 +79,9 @@ import com.questtube.ui.SignInScreen
 import com.questtube.ui.LeftNav
 import com.questtube.ui.TopBar
 import com.questtube.ui.TransportBar
+import com.questtube.ui.VideoDetailsPanel
+import com.questtube.ui.WatchInfo
+import com.questtube.browse.CommentPager
 import com.questtube.ui.TransportSnapshot
 import com.questtube.ui.TransportTime
 import android.os.SystemClock
@@ -109,6 +112,12 @@ class QuestTubeActivity : AppSystemActivity() {
     private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
     private val feeds by lazy { TvYouTubeFeeds(innerTube) }
+    private val watchApi by lazy { com.questtube.youtube.watch.TvYouTubeWatch(innerTube) }
+    /** The watched video's details and comments (P5-3), and the left panel's own state for it. */
+    private val watchInfo = androidx.compose.runtime.mutableStateOf<WatchInfo?>(null)
+    private val detailsList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
+    private val descriptionExpanded = androidx.compose.runtime.mutableStateOf(false)
+    private var watchJob: kotlinx.coroutines.Job? = null
     /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
     private val pagers = HashMap<String, FeedPager>()
     /** Each page's grid position, kept with its pager. */
@@ -368,10 +377,38 @@ class QuestTubeActivity : AppSystemActivity() {
             playbackProblem.value = null
             videoStartedAt = SystemClock.elapsedRealtime()
             startVideo(nowVideo, 0, "$nowVideo watch")
+            loadWatchInfo(nowVideo)
         } else if (nowVideo == null && wasVideo != null) {
             testJob?.cancel()
             playbackProblem.value = null
             playback.stop()
+            watchJob?.cancel()
+            watchInfo.value = null
+        }
+    }
+
+    /** One `next` request for the video's details; comments wait until the left panel shows (P5-3). */
+    private fun loadWatchInfo(videoId: String) {
+        watchJob?.cancel()
+        watchInfo.value = WatchInfo(videoId)
+        detailsList.value = androidx.compose.foundation.lazy.LazyListState()
+        descriptionExpanded.value = false
+        val tag = QuestLog.tag("Watch")
+        watchJob = scope.launch {
+            try {
+                val page = watchApi.watch(videoId)
+                val comments = (page.comments as? com.questtube.youtube.watch.CommentsState.Available)?.let {
+                    CommentPager(scope, it.firstPage, { t -> watchApi.comments(t) }, log = { line -> Log.i(tag, line) })
+                }
+                watchInfo.value = WatchInfo(videoId, page, comments = comments)
+                Log.i(tag, "details loaded: comments ${if (comments != null) "on" else "off"}, related ${page.related.items.size}")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "details failed: ${e.javaClass.simpleName}")
+                watchInfo.value = WatchInfo(videoId, error = e.message ?: e.javaClass.simpleName)
+                onBrowseError(e)
+            }
         }
     }
 
@@ -475,7 +512,14 @@ class QuestTubeActivity : AppSystemActivity() {
                     setContent {
                         val s by store.state.collectAsState()
                         when (val st = s) {
-                            is AppState.Watching -> PanelPlaceholder("Video", listOf("Details and comments (Phase 5)"))
+                            is AppState.Watching -> VideoDetailsPanel(
+                                info = watchInfo.value?.takeIf { it.videoId == st.videoId },
+                                active = st.menusVisible,
+                                listState = detailsList.value,
+                                descriptionExpanded = descriptionExpanded,
+                                onChannel = { store.dispatch(Intent.SelectChannel(it)) },
+                                onRetry = { loadWatchInfo(st.videoId) },
+                            )
                             is AppState.Browsing -> LeftNav(st.page) { store.dispatch(Intent.Navigate(it)) }
                             is AppState.SignedOut -> PanelPlaceholder("")
                         }
@@ -598,6 +642,17 @@ class QuestTubeActivity : AppSystemActivity() {
         "stats" -> playback.sessionLine()
         "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
         "pos" -> "position ${playback.positionMs} ms"
+        "details" -> watchInfo.value?.let { w ->
+            val d = w.page?.details
+            val c = w.comments?.state?.value
+            if (d == null) "details ${if (w.error != null) "failed" else "loading"}"
+            else "details: channel ${d.channel != null}, views ${d.views != null}, description ${d.description?.length ?: 0} chars " +
+                "(expanded ${descriptionExpanded.value}), comments ${c?.comments?.size ?: "off"} in ${c?.pages ?: 0} pages" +
+                (if (c?.endReached == true) ", end" else "") + ", list at item ${detailsList.value.firstVisibleItemIndex}"
+        } ?: "not watching"
+        "expand" -> { descriptionExpanded.value = !descriptionExpanded.value; "description expanded ${descriptionExpanded.value}" }
+        "more-comments" -> watchInfo.value?.comments?.let { it.loadMore(); "asked for more comments" } ?: "no comments"
+        "channel-row" -> watchInfo.value?.page?.details?.channelId?.let { store.dispatch(Intent.SelectChannel(it)); "opened the channel" } ?: "no channel"
         "transport" -> transportSnapshot().let {
             "${TransportTime.label(it.positionMs, it.durationMs)} / ${TransportTime.label(it.durationMs)}, " +
                 "buffered ${TransportTime.label(it.bufferedMs, it.durationMs)}, playing ${it.playing}, " +
