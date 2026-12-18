@@ -11,8 +11,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching) and P7-1 (refresh rate) done.
-- **Next task:** P7-2, resolver chain health and a diagnostics page.
+- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate) and P7-2 (diagnostics) done.
+- **Next task:** P7-3, performance pass with menus open and while scrolling.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -28,6 +28,21 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P7-2 done: resolver chain health and a diagnostics page
+- **Resolver chain** (`:youtube`, `streams/ResolverChain.kt`):
+  - The order stays NewPipe first, Android VR second (D1).
+  - "Remember the last working resolver" was not taken literally. Putting Android VR first after one NewPipe miss would bring back its 403 at about 60 s (Phase 2). Instead, a resolver that fails with an error is moved to the back for 10 minutes, and only when a later resolver plays the same video. A video that no resolver can play moves nobody.
+  - The bot-check pause is unchanged.
+  - The chain records, per resolver, the last success, the last failure and its reason, and which resolver served the last video. `health()` returns this.
+- **Diagnostics page:** Settings → Help → "Diagnostics: is YouTube working?".
+  - It shows which resolver served the last video and each resolver's state (working, paused, moved back, not used yet).
+  - "Run checks" runs the same read-only checks as `doctor` (`diagnostics/Doctor.kt`), one request at a time, and lists PASS or FAIL per line.
+- **Debug:** `goto diagnostics` and `diagnostics-run`.
+- **Checks on the headset, 16:05 to 16:07, test account:**
+  - After playing `9bZkp7q19f0`, the page showed "Last video's streams came from: newpipe", "newpipe: working, last used just now" and "android_vr: not used yet".
+  - "Run checks": all 17 lines PASS, including sign-in (@eriklensherr51), home, subscriptions, history, Watch Later, liked, playlists, watch, comments, channel, search, suggestions, both resolvers (1080p avc1 top format from each) and the TV player script. Screenshot `captures/screens/p7-2-diagnostics.png` (not committed; it shows the account handle).
+- **Tests:** `ResolverChainTest` (5): the first resolver wins and is recorded; an error then a success elsewhere moves the broken one back; all failing demotes nobody; an unplayable video demotes nobody; a bot check pauses that resolver. All `:youtube` tests pass.
 
 ### 2026-12-18 — P7-1 done: the display matches the video's frame rate
 - **What:** `display/DisplayRate.kt` picks the lowest Quest 3 rate that is a whole multiple of the video's frame rate, within 0.2%, so 23.976 counts as 24.

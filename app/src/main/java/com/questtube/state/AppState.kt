@@ -12,6 +12,8 @@ sealed interface Page {
     data class Channel(val id: String) : Page
     data class Search(val query: String) : Page
     data object Settings : Page
+    /** Resolver health and the read-only checks (P7-2), from Settings. */
+    data object Diagnostics : Page
 }
 
 /**

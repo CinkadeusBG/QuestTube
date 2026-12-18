@@ -74,6 +74,7 @@ import com.questtube.screen.ScreenLayout
 import com.questtube.screen.ScreenLayoutSystem
 import com.questtube.screen.ScreenMotionSystem
 import com.questtube.ui.SettingsScreen
+import com.questtube.ui.DiagnosticsScreen
 import com.questtube.screen.ScreenPlacement
 import com.questtube.screen.ScreenRig
 import com.questtube.auth.AccountSession
@@ -913,6 +914,50 @@ class QuestTubeActivity : AppSystemActivity() {
      * Debug `doctor` (P3-10): the bench's read-only checks, run here on the headset, one log line each
      * under QuestTube/Doctor. One run at a time, so it never sends a burst.
      */
+    /** The diagnostics page's state (P7-2). */
+    private val resolverHealth = androidx.compose.runtime.mutableStateOf<List<com.questtube.ui.ResolverLine>>(emptyList())
+    private val diagnosticsLines = androidx.compose.runtime.mutableStateListOf<com.questtube.ui.CheckLine>()
+    private val diagnosticsRunning = androidx.compose.runtime.mutableStateOf(false)
+    private val diagnosticsSummary = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    private fun refreshResolverHealth() {
+        val now = System.currentTimeMillis()
+        fun ago(t: Long) = ((now - t) / 60_000).let { if (it < 1) "just now" else "$it min ago" }
+        fun inMin(t: Long) = ((t - now) / 60_000 + 1).let { "$it min" }
+        resolverHealth.value = resolver.health().map { h ->
+            val state = when {
+                h.pausedUntilMs != null -> "paused after a bot check, for ${inMin(h.pausedUntilMs!!)}"
+                h.demotedUntilMs != null -> "tried last for ${inMin(h.demotedUntilMs!!)}, after failing where another worked"
+                h.lastFailureMs != null && (h.lastOkMs ?: 0) < h.lastFailureMs!! -> "last failed ${ago(h.lastFailureMs!!)} (${h.lastFailure})"
+                h.lastOkMs != null -> "working, last used ${ago(h.lastOkMs!!)}"
+                else -> "not used yet"
+            }
+            com.questtube.ui.ResolverLine(h.name, state, h.pausedUntilMs == null && h.demotedUntilMs == null && !state.startsWith("last failed"))
+        }
+    }
+
+    /** The diagnostics page's button: the doctor's checks, shown as they finish. Once at a time. */
+    private fun runDiagnostics() {
+        if (diagnosticsRunning.value || doctorJob?.isActive == true) return
+        diagnosticsRunning.value = true
+        diagnosticsLines.clear()
+        diagnosticsSummary.value = null
+        val tag = QuestLog.tag("Doctor")
+        doctorJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            Log.i(tag, "diagnostics page: checks started")
+            val failed = try {
+                com.questtube.youtube.diagnostics.Doctor(auth, innerTube).run { line ->
+                    if (line.pass) Log.i(tag, line.toString()) else Log.w(tag, line.toString())
+                    scope.launch { diagnosticsLines += com.questtube.ui.CheckLine(line.name, line.pass, line.detail) }
+                }
+            } finally {
+                scope.launch { diagnosticsRunning.value = false }
+            }
+            Log.i(tag, "-- ${if (failed == 0) "all lines pass" else "$failed failed"}")
+            scope.launch { diagnosticsSummary.value = if (failed == 0) "All checks pass." else "$failed check${if (failed == 1) "" else "s"} failed." }
+        }
+    }
+
     private fun runDoctor(): String {
         if (doctorJob?.isActive == true) return "doctor already running"
         val tag = QuestLog.tag("Doctor")
@@ -1203,6 +1248,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
+        "diagnostics-run" -> { runDiagnostics(); "diagnostics page: checks running ${diagnosticsRunning.value}" }
         "fail-next" -> { failNext = true; "the next page request will fail" }
         "refresh" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
         "retry" -> if (playbackProblem.value != null) { playbackProblem.value = null; problemRetry(); "retrying the video at ${stoppedAtMs / 1000} s" }
@@ -1355,6 +1401,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "liked" -> Page.Liked
         "playlists" -> Page.Playlists
         "settings" -> Page.Settings
+        "diagnostics" -> Page.Diagnostics
         "search" -> Page.Search(name.substringAfter(' ', ""))
         "playlist" -> name.substringAfter(' ', "").takeIf { it.isNotBlank() }?.let { Page.Playlist(it) }
         else -> null
@@ -1435,6 +1482,18 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     confirmingSignOut = confirmingSignOut,
                                     onSignOut = { store.dispatch(Intent.SignOut) },
+                                    onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
+                                )
+                            } else if (st.page == Page.Diagnostics) {
+                                // The resolvers' state is read on arrival and again after each check run.
+                                LaunchedEffect(diagnosticsRunning.value) { refreshResolverHealth() }
+                                DiagnosticsScreen(
+                                    inUse = resolver.lastUsed,
+                                    resolvers = resolverHealth.value,
+                                    checks = diagnosticsLines,
+                                    running = diagnosticsRunning.value,
+                                    summary = diagnosticsSummary.value,
+                                    onRun = ::runDiagnostics,
                                 )
                             } else if (st.page is Page.Search) {
                                 val page = st.page as Page.Search

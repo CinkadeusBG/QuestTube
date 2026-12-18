@@ -36,6 +36,7 @@ fun SettingsScreen(
     onResetScreen: () -> Unit,
     confirmingSignOut: MutableState<Boolean>,
     onSignOut: () -> Unit,
+    onDiagnostics: () -> Unit = {},
 ) {
     QtTheme {
         Surface(Modifier.fillMaxSize(), color = Qt.Background) {
@@ -66,6 +67,9 @@ fun SettingsScreen(
 
                 Section("Playback")
                 QtButton(if (autoplay) "Autoplay next video: on" else "Autoplay next video: off", onClick = { onAutoplay(!autoplay) })
+
+                Section("Help")
+                QtButton("Diagnostics: is YouTube working?", onClick = onDiagnostics)
             }
         }
     }
