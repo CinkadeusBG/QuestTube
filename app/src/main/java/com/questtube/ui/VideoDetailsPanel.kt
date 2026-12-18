@@ -54,6 +54,8 @@ data class WatchInfo(
     val page: WatchPage? = null,
     val error: String? = null,
     val comments: CommentPager? = null,
+    /** Related videos (P5-4): the first page came with [page]; more on request. */
+    val related: com.questtube.browse.FeedPager? = null,
 )
 
 /**

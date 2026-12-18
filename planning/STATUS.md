@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-4, the right panel: Up next with paging, autoplay toggle, and playlists played in order.
+- **Next task:** P5-5, the settings menu inside the transport panel: quality, speed, curved screen.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,27 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-4 done: Up next, autoplay, playlists in order
+- `ui/UpNextPanel.kt` replaces the right panel's placeholder while watching:
+  - "Up next" and an Autoplay on/off button, the same saved setting as in Settings.
+  - When the video came from a playlist: the playlist's name, "n of N", and its videos with the playing one outlined.
+  - Then related videos: thumbnail, duration or LIVE, title and channel.
+- Related videos: the first page comes with the details request. More load as the list nears its end, one request at a time.
+- Playlists: a video opened from a playlist, from Watch later or from Liked plays on through that page's videos in order. YouTube treats the last two as playlists too.
+  - The order is read live from the page's pager, and its next page loads when you near the end.
+  - Picking a related video leaves the playlist, as on YouTube.
+- When a video ends with autoplay on, the next one plays: the playlist's next video, then the first related one.
+- `state/UpNext.kt` (pure) decides next, previous, and when the queue needs its next page. `PlaybackController.onEnded` is new.
+- Next and previous are on the panel (pick any video) and in the debug commands `next` and `previous`. Previous goes to the playlist's previous video, or restarts the video. The transport buttons for them are gone at your request.
+- Debug commands: `upnext`, `next`, `previous`, `more-related`.
+- Tests: `UpNextTest` (4). 90 `:app` tests pass.
+- Headset:
+  - History, `open 1`: 30 related; `more-related` → 59 in 2 pages. `next` played the first related video, which came with its own 30.
+  - Watch later, `open 2`: "playlist 2 of 8". `next` → 3 of 8, `previous` → 2, `previous` → 1.
+  - Autoplay on: jumping to 5 s before the end of video 1 moved on to 2 of 8 by itself.
+  - Autoplay off: video 2 stayed on its last frame at 8:28 / 8:28. Autoplay is on again.
+  - No screenshot: the headset faces the floor.
 
 ### 2026-12-17 — P5-3 done: the left panel shows the video's details and comments
 - `ui/VideoDetailsPanel.kt` replaces the placeholder while watching:

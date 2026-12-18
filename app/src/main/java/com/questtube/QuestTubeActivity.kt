@@ -80,6 +80,10 @@ import com.questtube.ui.LeftNav
 import com.questtube.ui.TopBar
 import com.questtube.ui.TransportBar
 import com.questtube.ui.VideoDetailsPanel
+import com.questtube.ui.UpNextPanel
+import com.questtube.ui.QueueView
+import com.questtube.state.PlayQueue
+import com.questtube.state.UpNext
 import com.questtube.ui.WatchInfo
 import com.questtube.browse.CommentPager
 import com.questtube.ui.TransportSnapshot
@@ -117,6 +121,9 @@ class QuestTubeActivity : AppSystemActivity() {
     private val watchInfo = androidx.compose.runtime.mutableStateOf<WatchInfo?>(null)
     private val detailsList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
     private val descriptionExpanded = androidx.compose.runtime.mutableStateOf(false)
+    /** The playlist being played through, if the video came from one (P5-4). */
+    private val playQueue = androidx.compose.runtime.mutableStateOf<PlayQueue?>(null)
+    private val upNextList = androidx.compose.runtime.mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
     private var watchJob: kotlinx.coroutines.Job? = null
     /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
     private val pagers = HashMap<String, FeedPager>()
@@ -214,7 +221,17 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
-    private fun select(item: FeedItem) = store.dispatch(
+    private fun select(item: FeedItem) {
+        if (item is VideoItem) {
+            // Playlists, Watch later and Liked play on in order; any other page starts no queue.
+            val page = (store.state.value as? AppState.Browsing)?.page
+            val queued = page is Page.Playlist || page == Page.WatchLater || page == Page.Liked
+            playQueue.value = if (queued) page?.let(::sourceFor)?.let { PlayQueue(it.key, it.pager.state.value.title ?: it.title, item.id) } else null
+        }
+        selectItem(item)
+    }
+
+    private fun selectItem(item: FeedItem) = store.dispatch(
         when (item) {
             is VideoItem -> Intent.SelectVideo(item.id)
             is PlaylistItem -> Intent.Navigate(Page.Playlist(item.id))
@@ -260,7 +277,7 @@ class QuestTubeActivity : AppSystemActivity() {
             screenRegistration(),
             videoRegistration(),
             leftRegistration(),
-            placeholderRegistration(PanelId.RIGHT) { listOf("Up next") },
+            rightRegistration(),
             topRegistration(),
             transportRegistration(),
         )
@@ -330,6 +347,7 @@ class QuestTubeActivity : AppSystemActivity() {
         store.onTransition = ::onTransition
         account.start()
         playback.onHttpError = ::onPlaybackHttpError
+        playback.onEnded = ::onVideoEnded
         playback.onVideoSize = { size ->
             val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
             screen.fitVideo(fit)
@@ -384,7 +402,92 @@ class QuestTubeActivity : AppSystemActivity() {
             playback.stop()
             watchJob?.cancel()
             watchInfo.value = null
+            playQueue.value = null
         }
+    }
+
+    /** The queue's videos in order, as loaded so far. */
+    private fun queueVideos(q: PlayQueue): List<VideoItem> =
+        pagers[q.sourceKey]?.state?.value?.items.orEmpty().filterIsInstance<VideoItem>()
+
+    private fun playQueued(videoId: String) {
+        playQueue.value = playQueue.value?.copy(videoId = videoId)
+        playQueue.value?.let { q -> if (UpNext.queueNearEnd(queueVideos(q).map { it.id }, videoId)) pagers[q.sourceKey]?.loadMore() }
+        store.dispatch(Intent.SelectVideo(videoId))
+    }
+
+    /** A related video leaves the playlist, as on YouTube. */
+    private fun playRelated(videoId: String) {
+        playQueue.value = null
+        store.dispatch(Intent.SelectVideo(videoId))
+    }
+
+    /** Next: the playlist's next video, else the first related one. Returns what it chose, or null. */
+    private fun playNext(reason: String): String? {
+        val w = store.state.value as? AppState.Watching ?: return null
+        val q = playQueue.value
+        val queueIds = q?.let { queueVideos(it).map { v -> v.id } }
+        val related = watchInfo.value?.takeIf { it.videoId == w.videoId }?.related?.state?.value?.items.orEmpty().map { it.id }
+        val next = UpNext.next(queueIds, w.videoId, related) ?: run {
+            Log.i(QuestLog.tag("Watch"), "$reason: nothing up next"); return null
+        }
+        Log.i(QuestLog.tag("Watch"), "$reason: playing $next (${if (queueIds?.contains(next) == true) "playlist" else "related"})")
+        if (queueIds?.contains(next) == true) playQueued(next) else playRelated(next)
+        return next
+    }
+
+    /** Previous: the playlist's previous video, else back to the start of this one. */
+    private fun playPrevious(): String? {
+        val w = store.state.value as? AppState.Watching ?: return null
+        val prev = UpNext.previous(playQueue.value?.let { queueVideos(it).map { v -> v.id } }, w.videoId)
+        if (prev != null) playQueued(prev) else dispatch(PlayerIntent.SeekTo(0))
+        return prev
+    }
+
+    private fun onVideoEnded() {
+        if (store.state.value !is AppState.Watching) return
+        if (autoplaySetting.value) playNext("video ended") else Log.i(QuestLog.tag("Watch"), "video ended, autoplay off")
+    }
+
+    /** The right panel (P5-4): Up next while watching, nothing otherwise. */
+    private fun rightRegistration(): ComposeViewPanelRegistration {
+        val size = ScreenLayout.size(PanelId.RIGHT)
+        return ComposeViewPanelRegistration(
+            registrationId = ScreenRig.registrationId(PanelId.RIGHT),
+            composeViewCreator = { _, context ->
+                ComposeView(context).apply {
+                    setContent {
+                        val s by store.state.collectAsState()
+                        val st = s as? AppState.Watching
+                        if (st == null) PanelPlaceholder("") else {
+                            val info = watchInfo.value?.takeIf { it.videoId == st.videoId }
+                            val related = info?.related?.state?.collectAsState()?.value
+                            val q = playQueue.value
+                            val queueItems = q?.let { pagers[it.sourceKey]?.state?.collectAsState()?.value?.items }
+                            UpNextPanel(
+                                queue = q?.let { QueueView(it.title, queueItems.orEmpty().filterIsInstance<VideoItem>(), st.videoId) },
+                                related = related,
+                                active = st.menusVisible,
+                                autoplay = autoplaySetting.value,
+                                listState = upNextList.value,
+                                onAutoplay = ::setAutoplay,
+                                onQueued = ::playQueued,
+                                onRelated = ::playRelated,
+                                onLoadMore = { info?.related?.loadMore() },
+                                onRetry = { info?.related?.retry() },
+                            )
+                        }
+                    }
+                }
+            },
+            settingsCreator = {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = size.width, height = size.height),
+                    display = DpPerMeterDisplayOptions(),
+                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                )
+            },
+        )
     }
 
     /** One `next` request for the video's details; comments wait until the left panel shows (P5-3). */
@@ -392,6 +495,7 @@ class QuestTubeActivity : AppSystemActivity() {
         watchJob?.cancel()
         watchInfo.value = WatchInfo(videoId)
         detailsList.value = androidx.compose.foundation.lazy.LazyListState()
+        upNextList.value = androidx.compose.foundation.lazy.LazyListState()
         descriptionExpanded.value = false
         val tag = QuestLog.tag("Watch")
         watchJob = scope.launch {
@@ -400,7 +504,10 @@ class QuestTubeActivity : AppSystemActivity() {
                 val comments = (page.comments as? com.questtube.youtube.watch.CommentsState.Available)?.let {
                     CommentPager(scope, it.firstPage, { t -> watchApi.comments(t) }, log = { line -> Log.i(tag, line) })
                 }
-                watchInfo.value = WatchInfo(videoId, page, comments = comments)
+                // The first page came with the details: no request for it.
+                val related = FeedPager(scope, "related", { c -> if (c == null) page.related else watchApi.moreRelated(c) },
+                    keep = { it is VideoItem }, log = { line -> Log.i(tag, line) }, onError = ::onBrowseError).also { it.start() }
+                watchInfo.value = WatchInfo(videoId, page, comments = comments, related = related)
                 Log.i(tag, "details loaded: comments ${if (comments != null) "on" else "off"}, related ${page.related.items.size}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -650,6 +757,17 @@ class QuestTubeActivity : AppSystemActivity() {
                 "(expanded ${descriptionExpanded.value}), comments ${c?.comments?.size ?: "off"} in ${c?.pages ?: 0} pages" +
                 (if (c?.endReached == true) ", end" else "") + ", list at item ${detailsList.value.firstVisibleItemIndex}"
         } ?: "not watching"
+        "upnext" -> watchInfo.value?.let { w ->
+            val q = playQueue.value
+            val ids = q?.let { queueVideos(it).map { v -> v.id } }
+            val related = w.related?.state?.value
+            "up next: " + (if (q != null) "playlist ${ids!!.indexOf(w.videoId) + 1} of ${ids.size}" else "no playlist") +
+                ", related ${related?.items?.size ?: 0} in ${related?.pages ?: 0} pages, next ${UpNext.next(ids, w.videoId, related?.items.orEmpty().map { it.id }) ?: "-"}" +
+                ", autoplay ${autoplaySetting.value}"
+        } ?: "not watching"
+        "next" -> playNext("next")?.let { "next: $it" } ?: "nothing up next"
+        "previous" -> playPrevious()?.let { "previous: $it" } ?: "restarted"
+        "more-related" -> watchInfo.value?.related?.let { it.loadMore(); "asked for more related" } ?: "no related"
         "expand" -> { descriptionExpanded.value = !descriptionExpanded.value; "description expanded ${descriptionExpanded.value}" }
         "more-comments" -> watchInfo.value?.comments?.let { it.loadMore(); "asked for more comments" } ?: "no comments"
         "channel-row" -> watchInfo.value?.page?.details?.channelId?.let { store.dispatch(Intent.SelectChannel(it)); "opened the channel" } ?: "no channel"
@@ -659,7 +777,6 @@ class QuestTubeActivity : AppSystemActivity() {
                 "bar alone ${showTransportAlone()}, " +
                 "re-resolved ${reResolved != null}, problem ${playbackProblem.value ?: "-"}"
         }
-        "previous" -> { dispatch(PlayerIntent.SeekTo(0)); "position ${playback.positionMs} ms" }
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
         "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }

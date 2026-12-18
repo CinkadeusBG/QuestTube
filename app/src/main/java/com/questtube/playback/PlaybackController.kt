@@ -133,7 +133,7 @@ class PlaybackController(context: Context) {
                 when (state) {
                     Player.STATE_READY -> wasReady = true
                     Player.STATE_BUFFERING -> if (wasReady) stalls++
-                    Player.STATE_ENDED -> logSessionLine("ended")
+                    Player.STATE_ENDED -> { logSessionLine("ended"); onEnded?.invoke() }
                 }
             }
         })
@@ -149,6 +149,9 @@ class PlaybackController(context: Context) {
      * R29: YouTube refuses a used URL with 403 after an early forward seek; the caller may resolve again.
      */
     var onHttpError: ((code: Int, positionMs: Long) -> Unit)? = null
+
+    /** Told on the main thread when a video plays to its end (P5-4: autoplay). */
+    var onEnded: (() -> Unit)? = null
 
     /** Told each real video size, on the main thread, so the screen can take the video's shape. */
     var onVideoSize: ((VideoSize) -> Unit)? = null
