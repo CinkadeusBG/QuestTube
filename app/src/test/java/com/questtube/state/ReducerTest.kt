@@ -19,6 +19,12 @@ class ReducerTest {
 
     @Test fun signedOutShowsTheCode() = assertEquals(SignedOut(code), reduce(SignedOut(), Intent.CodeIssued(code)))
 
+    @Test fun aFailureReplacesTheCodeWithTheReason() =
+        assertEquals(SignedOut(error = "No connection"), reduce(SignedOut(code), Intent.SignInFailed("No connection")))
+
+    @Test fun aNewCodeClearsTheError() =
+        assertEquals(SignedOut(code), reduce(SignedOut(error = "x"), Intent.CodeIssued(code)))
+
     // SignedOut --> Browsing: code approved
     @Test fun codeApprovedOpensHome() = assertEquals(home, reduce(SignedOut(code), Intent.CodeApproved))
 

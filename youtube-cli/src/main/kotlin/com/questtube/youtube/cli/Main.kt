@@ -67,8 +67,8 @@ fun main(args: Array<String>) {
 private fun signin(flags: Set<String>): Int {
     val auth = YouTubeAuth(FileTokenStore())
     if ("--sign-out" in flags) {
-        auth.signOut()
-        println("signed out, token file deleted")
+        val code = auth.signOut()
+        println("signed out: grant revoked ${code?.let { "(HTTP $it)" } ?: "(not sent)"}, token file deleted")
         return 0
     }
     val config = BenchConfig.load()

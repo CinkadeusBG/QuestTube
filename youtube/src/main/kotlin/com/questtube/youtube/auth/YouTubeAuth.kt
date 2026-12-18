@@ -30,7 +30,7 @@ class YouTubeAuth(
                 return tokens
             }
         }
-        throw AuthException("the code expired before it was approved")
+        throw CodeExpiredException()
     }
 
     /** A valid access token, refreshed when it has under a minute left. Throws if signed out or refresh is refused. */
@@ -51,5 +51,15 @@ class YouTubeAuth(
         store.load()?.let { store.save(it.copy(accountHandle = handle)) }
     }
 
-    fun signOut() = store.clear()
+    /**
+     * Revokes the grant with Google, then deletes the tokens (`03-architecture.md` 4.3). The tokens are
+     * deleted even if the revoke fails, so the device is signed out either way. Returns the revoke's
+     * HTTP code, or null when nothing was stored or the request could not be sent.
+     */
+    fun signOut(revoke: Boolean = true): Int? {
+        val t = store.load()
+        val code = if (revoke && t != null) runCatching { oauth.revoke(t.refreshToken) }.getOrNull() else null
+        store.clear()
+        return code
+    }
 }

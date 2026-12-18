@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 and P3-2 done.
-- **Next task:** P3-3, sign-in screen, encrypted token store, sign-out. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-3 done. The headset app is signed in to the test account.
+- **Next task:** P3-4, the top panel: clock, battery, back, search, home, account. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-3 done: sign-in screen, encrypted tokens, sign-out
+- `ui/SignInScreen.kt`: the address and the code in large type, "Getting a code…" before one arrives, the reason and "Try again" after a failure, and a button that opens the address in the Quest browser. Screenshot `spikes/img/P3-3-sign-in.jpg` (the code in it is spent).
+- `auth/KeystoreTokenStore.kt`: the tokens' JSON sealed with AES-256-GCM under a key held in the Android Keystore. The file is `files/tokens.bin`, mode 600, with no readable token text in it.
+- `auth/AccountSession.kt`: at launch a stored account goes straight to Home, then one refresh checks it. A refused refresh (`invalid_grant`) signs out; no network keeps you signed in. An expired code is replaced by a new one; other failures show on screen. Sign-out revokes the grant, then deletes the file. Nothing logs a token or the code.
+- `:youtube`: `AuthException.tokenRejected`, `CodeExpiredException`, `OAuthClient.revoke` (POST `/o/oauth2/revoke?token=`, per YouTube.js `revokeCredentials`), `YouTubeAuth.signOut()` revokes, then clears. `StoredTokens.encode/decode`. The bench's `signin --sign-out` now revokes too. 62 `:youtube` tests and 49 `:app` tests pass (2 new reducer tests for sign-in failure).
+- Headset: the first approval went to your main account by mistake (`signed in as @Cinkadeus`). `signout` revoked it (HTTP 200) and deleted the file, and a new code came up. The second approval signed in `@eriklensherr51`. After an app restart: `stored account @eriklensherr51`, straight to Home.
+- The debug `approve` command is gone; sign-in is real now.
 
 ### 2026-12-17 — P3-2 done: screen rig, six panels shown by state
 - `screen/ScreenRig.kt`: one parent entity at the screen's centre; the six panels hang from it through `TransformParent`, each starting hidden (`Visible(false)`). `fitVideo` scales the video panel only.

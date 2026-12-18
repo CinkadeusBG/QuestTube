@@ -20,7 +20,8 @@ object Reducer {
     }
 
     private fun signedOut(state: SignedOut, intent: Intent): AppState = when (intent) {
-        is Intent.CodeIssued -> state.copy(code = intent.code)
+        is Intent.CodeIssued -> SignedOut(code = intent.code)
+        is Intent.SignInFailed -> SignedOut(error = intent.message)
         Intent.CodeApproved -> Browsing(AppState.HOME)
         else -> state
     }

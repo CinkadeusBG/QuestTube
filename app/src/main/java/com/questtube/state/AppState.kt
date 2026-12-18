@@ -19,8 +19,8 @@ data class PageEntry(val page: Page, val scroll: Int = 0)
 
 /** The whole app state (`03-architecture.md` section 8). */
 sealed interface AppState {
-    /** Not signed in. [code] is the device code to show, once the sign-in flow has one. */
-    data class SignedOut(val code: DeviceCode? = null) : AppState
+    /** Not signed in. [code] is the device code to show, once the sign-in flow has one; [error] why the last attempt failed. */
+    data class SignedOut(val code: DeviceCode? = null, val error: String? = null) : AppState
 
     data class Browsing(val stack: List<PageEntry>) : AppState {
         init { require(stack.isNotEmpty()) { "the back stack is never empty" } }
@@ -48,7 +48,9 @@ data class DeviceCode(val verificationUrl: String, val userCode: String)
 sealed interface Intent {
     // Sign-in
     data class CodeIssued(val code: DeviceCode) : Intent
+    /** Signed in: the code was approved, or a stored account was found at launch. */
     data object CodeApproved : Intent
+    data class SignInFailed(val message: String) : Intent
     data object SignOut : Intent
     /** The token was refused for good (revoked or expired refresh). */
     data object TokenRejected : Intent

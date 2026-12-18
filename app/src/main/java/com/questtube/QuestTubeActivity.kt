@@ -52,7 +52,11 @@ import com.questtube.screen.ScreenLayout
 import com.questtube.screen.ScreenLayoutSystem
 import com.questtube.screen.ScreenPlacement
 import com.questtube.screen.ScreenRig
+import com.questtube.auth.AccountSession
+import com.questtube.auth.KeystoreTokenStore
 import com.questtube.state.AppState
+import com.questtube.ui.SignInScreen
+import com.questtube.youtube.auth.YouTubeAuth
 import com.questtube.state.AppStore
 import com.questtube.state.Intent
 import com.questtube.state.Page
@@ -69,7 +73,12 @@ class QuestTubeActivity : AppSystemActivity() {
     private val playback by lazy { PlaybackController(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     // The visitor ID outlives the process: a fresh install's first request is refused without one (P2-2).
-    private val innerTube by lazy { InnerTube(visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json"))) }
+    // Tokens encrypted under a Keystore key (P3-3). Signed-in profiles (TV) get a fresh access token.
+    private val auth by lazy { YouTubeAuth(KeystoreTokenStore(java.io.File(filesDir, "tokens.bin"))) }
+    private val innerTube by lazy {
+        InnerTube(accessToken = { auth.accessToken() }, visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json")))
+    }
+    private val account by lazy { AccountSession(auth, innerTube, store, scope) }
     // D1, 17 Dec 2026: NewPipe first. Android VR URLs are refused past about a minute of media (P2-3).
     private val resolver by lazy { ResolverChain(listOf(NewPipeResolver(), AndroidVrResolver(innerTube))) }
     private val youTubePlayback by lazy { YouTubePlayback(playback, resolver) }
@@ -113,6 +122,7 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     override fun onDestroy() {
+        account.stop()
         scope.cancel()
         playback.release()
         super.onDestroy()
@@ -145,6 +155,7 @@ class QuestTubeActivity : AppSystemActivity() {
         val screen = ScreenRig.create().also { rig = it }
         systemManager.registerSystem(ScreenLayoutSystem(screen, store.state) { directPlayback })
         store.onTransition = ::onTransition
+        account.start()
         playback.onVideoSize = { size ->
             val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
             screen.fitVideo(fit)
@@ -178,6 +189,10 @@ class QuestTubeActivity : AppSystemActivity() {
     /** Side effects of a state change: start and stop playback. Logged under QuestTube/State. */
     private fun onTransition(from: AppState, intent: Intent, to: AppState) {
         Log.i(QuestLog.tag("State"), "${describe(from)} --${intent}--> ${describe(to)}")
+        if (to is AppState.SignedOut && from !is AppState.SignedOut) {
+            // Sign-out revokes; a refused token was already deleted by the account session.
+            account.afterSignOut(revoke = intent == Intent.SignOut)
+        }
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
         if (nowVideo != null && nowVideo != wasVideo) {
@@ -190,8 +205,13 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
+    private fun openInBrowser(url: String) {
+        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            .onFailure { Log.w(QuestLog.tag("Account"), "could not open the browser: ${it.javaClass.simpleName}") }
+    }
+
     private fun describe(s: AppState): String = when (s) {
-        is AppState.SignedOut -> "SignedOut" + if (s.code != null) "(code shown)" else ""
+        is AppState.SignedOut -> "SignedOut" + when { s.error != null -> "(error shown)"; s.code != null -> "(code shown)"; else -> "" }
         is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
         is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"})"
     }
@@ -241,8 +261,6 @@ class QuestTubeActivity : AppSystemActivity() {
         "back" -> intent(Intent.Back)
         "home" -> intent(Intent.GoHome)
         "signout" -> intent(Intent.SignOut)
-        // Until P3-3 signs in for real: pretend the device code was approved. Debug builds only.
-        "approve" -> intent(Intent.CodeApproved)
         else -> if (command.startsWith("seek ")) {
             // `seek +10` or `seek -30`: whole 10 s steps, as the stick sends them.
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
@@ -343,7 +361,7 @@ class QuestTubeActivity : AppSystemActivity() {
                         // Placeholder until P3-3 (sign-in) and Phase 4 (pages).
                         val s by store.state.collectAsState()
                         when (val st = s) {
-                            is AppState.SignedOut -> PanelPlaceholder("Sign in", listOf("The code appears here (P3-3)"))
+                            is AppState.SignedOut -> SignInScreen(st, onOpenBrowser = ::openInBrowser, onRetry = { account.beginSignIn() })
                             is AppState.Browsing -> PanelPlaceholder(st.page.toString(), listOf("Back stack: " + st.stack.size))
                             is AppState.Watching -> PlaceholderScreen()
                         }
