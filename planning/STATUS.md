@@ -7,8 +7,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
-- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-8 done. The headset app is signed in to the test account.
-- **Next task:** P3-9, grab and drag with grip. R29 stays open with the media trace on.
+- **Phase:** 3 started on 17 Dec 2026, branch `phase-3` (from `phase-2`). P3-1 to P3-9 done. The headset app is signed in to the test account.
+- **Next task:** P3-10, the debug `doctor` command in the app. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
@@ -20,6 +20,27 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P3-9 done: grab and drag with grip
+- `screen/GrabDrag.kt` (pure):
+  - A grab starts when grip goes down with the pointer on the screen. The pointer test is a ray from the controller against the screen rectangle plus 0.1 m; a curved screen is treated as flat.
+  - Nothing moves until the aim turns past 3°. After that the rig's yaw and pitch follow the aim one for one, from where the dead zone was passed, so there is no jump. Pitch is limited to -30°..60°.
+  - Grip pressed while pointing elsewhere is ignored until it is released.
+  - 7 tests (`GrabDragTest`); 73 `:app` tests pass.
+- `ScreenMotionSystem`:
+  - While the screen is held, the stick always moves it closer or farther, even over a list.
+  - The pose is saved on release.
+- `ControllerInputSystem` passes grip (`ButtonSqueezeR`) and the controller's `Transform` each frame.
+- Finding: the controller entity's `Transform` is in world space, and `Pose.forward()` is the pointing direction. Pointing at the screen read: position 0.19, 1.12, 0.56; forward 0.36, -0.20, 0.91.
+- Debug commands:
+  - `drag <yaw> <pitch>` runs a whole grab through the same logic.
+  - `ctrl` prints the controller pose.
+  - `screen` now also prints how far the screen's facing is from the viewer.
+- Headset, by debug:
+  - `drag 30 10`, `drag 0 20` and `drag -60 -50` all left the screen facing you (0.0° off). Pitch was never moved before this task, so its sign is now checked.
+  - A drag survived an app restart. `reset-screen` gave 3.50 m, 0, 0.
+  - Screenshot: `planning/spikes/img/P3-9-dragged.jpg`.
+- Headset, by you (17 Dec 2026): distance on the stick and grip relocation both work as expected. Your last placement: 3.04 m, yaw -0.7°, pitch 3.8°.
 
 ### 2026-12-17 — P3-8 done: curved screen setting
 - The Settings page toggle (and debug `curved on|off`) rebuilds the screen UI and video panels with `CylinderShapeOptions` (radius 3.5 m, arc = the flat width) or the quad. Saved as `screen_curved`.

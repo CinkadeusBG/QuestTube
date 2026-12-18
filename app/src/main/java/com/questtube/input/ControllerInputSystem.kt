@@ -4,11 +4,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Query
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.runtime.ButtonBits
 import com.meta.spatial.toolkit.AvatarAttachment
 import com.meta.spatial.toolkit.Controller
+import com.meta.spatial.toolkit.Transform
 import com.questtube.QuestLog
 
 /**
@@ -22,7 +24,13 @@ class ControllerInputSystem(
     private val onDepth: (Int) -> Unit = {},
     /** B, interpreted: a short press or a hold. Delivered on the main thread. */
     private val onB: (BButton.Event) -> Unit = {},
+    /** Grip held, and the controller's pose, every frame on the frame thread (the grab, P3-9). */
+    private val onGrip: (Boolean, Pose) -> Unit = { _, _ -> },
 ) : SystemBase() {
+    /** The right controller's last pose, for the debug `ctrl` command. */
+    @Volatile var lastPose: Pose? = null
+        private set
+
     private val b = BButton()
     private val tag = QuestLog.tag("Input")
     private val stick = StickInterpreter()
@@ -36,6 +44,9 @@ class ControllerInputSystem(
         if (!c.isActive) return
         if (!seenRight) { seenRight = true; Log.i(tag, "right controller active") }
         val state = c.buttonState
+        val pose = right.getComponent<Transform>().transform
+        lastPose = pose
+        onGrip(state and ButtonBits.ButtonSqueezeR != 0, pose)
 
         for (event in stick.update(
             left = state and ButtonBits.ButtonThumbRL != 0,

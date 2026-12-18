@@ -94,6 +94,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private val store = AppStore()
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
+    private var controllerInput: ControllerInputSystem? = null
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
@@ -172,7 +173,11 @@ class QuestTubeActivity : AppSystemActivity() {
                 ::dispatch,
                 onDepth = { motionSystem.depth = it },
                 onB = { e -> store.dispatch(if (e == BButton.Event.HOLD) Intent.HoldB else Intent.PressB) },
-            ),
+                onGrip = { held, pose ->
+                    val f = pose.forward()
+                    motionSystem.grabInput(held, pose.t.x, pose.t.y, pose.t.z, f.x, f.y, f.z)
+                },
+            ).also { controllerInput = it },
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
@@ -350,7 +355,13 @@ class QuestTubeActivity : AppSystemActivity() {
         "state" -> describe(store.state.value)
         "b" -> intent(Intent.PressB)
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
-        "screen" -> motion?.pose?.let { "screen ${"%.2f".format(it.distance)} m, yaw ${it.yawDegrees}, pitch ${it.pitchDegrees}" } ?: "no rig"
+        "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
+        "ctrl" -> controllerInput?.lastPose?.let { p ->
+            val f = p.forward()
+            val aim = com.questtube.screen.Aim.of(f.x, f.y, f.z)
+            "controller at ${"%.2f, %.2f, %.2f".format(p.t.x, p.t.y, p.t.z)}, forward ${"%.2f, %.2f, %.2f".format(f.x, f.y, f.z)}, " +
+                "aim yaw ${"%.1f".format(aim.yawDegrees)} pitch ${"%.1f".format(aim.pitchDegrees)}"
+        } ?: "no controller pose yet"
         "reset-screen" -> { motion?.reset(); "screen reset" }
         "curved on" -> { setCurved(true); "curved on" }
         "curved off" -> { setCurved(false); "curved off" }
@@ -365,6 +376,11 @@ class QuestTubeActivity : AppSystemActivity() {
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command.startsWith("drag ")) {
+            // `drag <yaw> <pitch>` in degrees: one whole grab, through the same logic as grip.
+            val parts = command.removePrefix("drag ").trim().split(" ").mapNotNull { it.toFloatOrNull() }
+            if (parts.size != 2) "drag takes yaw and pitch in degrees"
+            else motion?.let { it.debugDrag(parts[0], parts[1]); it.describe() } ?: "no rig"
         } else if (command.startsWith("hover ")) {
             // Debug: act as if the pointer rested on a list (`hover screen`) or on nothing (`hover none`).
             val name = command.removePrefix("hover ").trim()
