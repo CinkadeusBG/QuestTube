@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +51,9 @@ data class TransportSnapshot(
 data class QualityOption(val height: Int, val label: String)
 
 /**
- * The player settings menu (P5-5): quality from the video's real formats, speed, and the curved screen.
+ * The player settings menu (P5-5): quality from the video's real formats, speed, the curved screen, and
+ * the floor's glow and reflection (P6-3), here so the change shows on the floor as you drag. Levels are
+ * 0..1; [onFloorDone] saves them when a drag ends.
  * [quality] is the height playing now. An empty [qualities] list means the stream picks (live).
  */
 data class PlayerSettings(
@@ -60,6 +64,11 @@ data class PlayerSettings(
     val onQuality: (Int) -> Unit,
     val onSpeed: (Float) -> Unit,
     val onCurved: (Boolean) -> Unit,
+    val floorGlow: Float = 0f,
+    val floorReflection: Float = 0f,
+    val onFloorGlow: (Float) -> Unit = {},
+    val onFloorReflection: (Float) -> Unit = {},
+    val onFloorDone: () -> Unit = {},
 )
 
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -166,23 +175,48 @@ private fun Modifier.pointerOver(onOver: (Boolean) -> Unit): Modifier = pointerI
     }
 }
 
-/** Quality, speed and screen side by side, each a column of choices, the current one marked. */
+/** Quality, speed and screen side by side, each a column of choices, the current one marked; the floor's levels below. */
 @Composable
 private fun SettingsMenu(s: PlayerSettings, modifier: Modifier) {
-    Row(
+    Column(
         modifier.background(Qt.Panel.copy(alpha = 0.95f), Qt.Corner).padding(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        MenuColumn("Quality") {
-            if (s.qualities.isEmpty()) Text("Set by the stream", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
-            Choices(s.qualities, { it.label }, { it.height == s.quality }) { s.onQuality(it.height) }
+        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            MenuColumn("Quality") {
+                if (s.qualities.isEmpty()) Text("Set by the stream", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
+                Choices(s.qualities, { it.label }, { it.height == s.quality }) { s.onQuality(it.height) }
+            }
+            MenuColumn("Speed") {
+                Choices(SPEEDS, { if (it == 1f) "Normal" else "${it}x".replace(".0x", "x") }, { it == s.speed }) { s.onSpeed(it) }
+            }
+            MenuColumn("Screen") {
+                QtButton(if (s.curved) "Curved" else "Flat", Modifier.width(CHOICE_WIDTH)) { s.onCurved(!s.curved) }
+            }
         }
-        MenuColumn("Speed") {
-            Choices(SPEEDS, { if (it == 1f) "Normal" else "${it}x".replace(".0x", "x") }, { it == s.speed }) { s.onSpeed(it) }
+        MenuColumn("Floor") {
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Level("Glow", s.floorGlow, s.onFloorGlow, s.onFloorDone)
+                Level("Reflection", s.floorReflection, s.onFloorReflection, s.onFloorDone)
+            }
         }
-        MenuColumn("Screen") {
-            QtButton(if (s.curved) "Curved" else "Flat", Modifier.width(CHOICE_WIDTH)) { s.onCurved(!s.curved) }
+    }
+}
+
+/** A 0..1 level: its name and percentage over a slider. */
+@Composable
+private fun Level(name: String, value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    Column(Modifier.width(LEVEL_WIDTH)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, color = Qt.Text)
+            Text("${(value * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
         }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            colors = SliderDefaults.colors(thumbColor = Qt.Text, activeTrackColor = Qt.Accent, inactiveTrackColor = Qt.Raised),
+        )
     }
 }
 
@@ -269,3 +303,4 @@ private val TIME_WIDTH = 300.dp
 /** The bar's own height at the bottom of the panel; the rest of the panel is room for the menu. */
 private val BAR_HEIGHT = 180.dp
 private val CHOICE_WIDTH = 200.dp
+private val LEVEL_WIDTH = 320.dp
