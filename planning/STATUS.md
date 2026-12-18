@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Next task:** confirm the search keyboard fix on the headset (manifest `overlay_keyboard`, 18 Dec 2026), then close the bug (see the log entry "Search keyboard does not appear"), then P6-1 (floor material) on a new branch `phase-6` from `phase-5`. You confirmed the top bar and trigger changes on 17 Dec 2026.
+- **Next task:** P6-1 (floor material) on a new branch `phase-6` from `phase-5`. The search keyboard bug is fixed (18 Dec 2026).
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -20,30 +20,22 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Search keyboard:** on Search, point at the box and pull the trigger. The system keyboard should appear. Type a search and press enter. Try the microphone too.
 - **R29:** if a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked. The agent could not show the delayed recovery working, because the refusal stopped happening (see the R29 recovery entry).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
 
-### 2026-12-17 — Open bug: search keyboard does not appear
-- You found it after Phase 5: pointing at the search box and pulling the trigger brings up no system keyboard. The Phase 4 checklist asked for this, but it was never confirmed, so it has probably never worked.
-- **What the log shows** (headset, 23:30:59):
-  - The search bar takes focus.
-  - Compose asks for the keyboard (`showSoftInput`, reasons `SHOW_SOFT_INPUT_BY_INSETS_API` and `SHOW_SOFT_INPUT`) from the screen UI panel's `AndroidComposeView` (2880×1620).
-  - The system keyboard service (`com.oculus.vrshell/...keyboardv2.KeyboardInputMethodService`) receives `onShowInputRequested package: com.questtube` and turns it down: `ImeTracker onFailed at PHASE_IME_ON_SHOW_SOFT_INPUT_TRUE`.
-  - Just before that, the focused window moved between several QuestTube windows (one per panel), and the input method service logged "invalid token" errors.
-- **Tried:** `FLAG_ALT_FOCUSABLE_IM` on the activity window, a workaround from Meta's forum thread "Spatial SDK virtual keyboard is not shown". The keyboard still did not appear, so the change was reverted.
-- **Ruled out:** a hardware keyboard. The headset reports none with letter keys.
-- **18 Dec 2026, likely cause found:**
-  - The SDK already sets `FLAG_ALT_FOCUSABLE_IM` itself (`AppSystemActivity.onCreate` adds flag `0x20000`, seen in the 0.15.0 bytecode), so the forum workaround could not change anything.
-  - Meta's Spatial SDK template manifest ("Add Spatial SDK to an existing Android app", docs updated 2026-12-18) declares `oculus.software.overlay_keyboard` (`required="false"`). Ours did not. Added to `AndroidManifest.xml`; `aapt2 dump badging` shows it in the APK.
-  - New debug command `focus-search` (on the Search page): focuses the bar and asks for the keyboard, as a click would.
-  - Not yet seen working: the headset was asleep behind a Guardian dialog, so the app stayed paused and answered every debug command with "unknown command".
-- **Leads if the manifest line does not fix it:**
-  1. Clear the log, then have the owner tap once with and without the flag, and compare which window has focus when the keyboard is requested.
-  2. Check how Meta's Spatial SDK samples set up a panel that holds a `SpatialTextField`. Things to look for: panel settings, `clickButtons`, focus, and whether the keyboard needs the panel window focused.
-  3. As a stopgap, voice input on the search bar, or an in-app keyboard drawn in the panel.
+### 2026-12-18 — Search keyboard fixed
+- **Cause:** the manifest lacked `<uses-feature android:name="oculus.software.overlay_keyboard" android:required="false" />`, which Meta's Spatial SDK template declares ("Add Spatial SDK to an existing Android app", docs updated 2026-12-18). Without it the Quest keyboard turned the app's request down.
+- The forum workaround (`FLAG_ALT_FOCUSABLE_IM`) could not have helped: the SDK's `AppSystemActivity.onCreate` already adds that flag (`0x20000`, seen in the 0.15.0 bytecode).
+- **Headset, 13:36:10:** a tap sent to the screen panel's virtual display (`adb shell input -d 518 tap 1440 180`, display id from `dumpsys window displays`, the 2880×1620 one) focused the search bar. `KeyboardInputMethodService` logged `onStartInputView` and `onWindowShown`, and `ImeTracker` logged `onShown`. Before the fix the same request ended in `onFailed at PHASE_IME_ON_SHOW_SOFT_INPUT_TRUE`. The screenshot shows the system keyboard below the search page (`captures/screens/kbd-1.png`, not committed).
+- A debug command that focused the bar from code was tried and removed: without a real touch the panel window has no input focus, and the request failed in the app (`PHASE_CLIENT_REQUEST_IME_SHOW`). To drive text fields without controllers, tap the panel's display with `input -d <id> tap`.
+- **Proximity sensor:** an app cannot turn its own headset's proximity sensor off. Meta documents only PC-side commands: the Developer Hub toggle, and the broadcasts `adb shell am broadcast -a com.oculus.vrpowermanager.prox_close` / `prox_far` ("Use scriptable testing services", Meta docs).
+
+### 2026-12-17 — Search keyboard bug found
+- You found that pointing at the search box and pulling the trigger brought up no keyboard. Fixed 18 Dec 2026 (entry above).
 
 ### 2026-12-17 — Your Phase 5 notes: top bar without a card; trigger shows the bar
 - You passed the Phase 5 headset checks ("all working as designed"). D7 closes on the default.

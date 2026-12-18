@@ -24,9 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.meta.spatial.uiset.input.SpatialSearchBar
 import com.meta.spatial.uiset.theme.SpatialTheme
@@ -38,8 +35,7 @@ import kotlinx.coroutines.delay
  * Search (BRW-4): the UI Set's search bar, which brings up the system keyboard and offers voice input,
  * suggestions while you type, and the results of [query] below. [text] is hoisted so the debug `type`
  * command can type into it. Suggestions are fetched [SUGGEST_DELAY_MS] after typing stops; a new keystroke
- * cancels the wait, so typing never sends a burst. Each change of [focusRequests] past 0 focuses the bar and
- * asks for the keyboard, as a click on it would (the debug `focus-search` command).
+ * cancels the wait, so typing never sends a burst.
  */
 @Composable
 fun SearchPage(
@@ -47,14 +43,8 @@ fun SearchPage(
     text: MutableState<String>,
     suggest: suspend (String) -> List<String>,
     onSubmit: (String) -> Unit,
-    focusRequests: Int = 0,
     results: @Composable () -> Unit,
 ) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequests) {
-        if (focusRequests > 0) { focus.requestFocus(); keyboard?.show() }
-    }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
     val typed = text.value
     // Keyed on the query too: a new search clears what was suggested for the old one.
@@ -80,7 +70,7 @@ fun SearchPage(
                     CompositionLocalProvider(LocalDensity provides Density(d.density * SEARCH_BAR_SCALE, d.fontScale)) {
                         SpatialTheme(colorScheme = darkSpatialColorScheme()) {
                             SpatialSearchBar(
-                                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                                modifier = Modifier.fillMaxWidth(),
                                 query = typed,
                                 placeholder = "Search YouTube",
                                 enableAudio = true,
