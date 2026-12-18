@@ -11,8 +11,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate) and P7-2 (diagnostics) done.
-- **Next task:** P7-3, performance pass with menus open and while scrolling.
+- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics) and P7-3 (performance) done.
+- **Next task:** P7-4, headset off pauses and headset on resumes.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
@@ -28,6 +28,30 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P7-3 done: performance with menus open and while scrolling
+- **Method:** debug commands drove the app on the test account; the compositor's once-a-second VrApi line was kept for 20 s per step. Lists were scrolled through the stick's own path (`hover <list>`, then `depth -1` and `depth +1` for 5 to 6 s each), so the same code as a held stick ran.
+- **Power:** the USB cable stayed in and the headset was charging (74%), so these numbers may be a little better than on battery. Clocks stayed low (CPU 1920 MHz, GPU 492 to 599 MHz), well short of their ceiling.
+- **Results** (Stale = frames the compositor had to reuse because the app's frame was late):
+
+  | Step | Rate | Stale frames | GPU busy |
+  | --- | --- | --- | --- |
+  | Home, idle | 90/90 | 0 | 27% |
+  | Home, scrolling | 90/90 | 10 in 20 s; again 6 in 38 s | 46 to 51% |
+  | 2160p60 video, no menus | 120/120 | 0 | 63% |
+  | Video, menus up | 120/120 | 0 | 65% |
+  | Video, player menu open | 120/120 | 0 | 72% |
+  | Video, scrolling Up next | 120/120 | 0 | 80% |
+  | Video, scrolling details | 120/120 | 2 in 20 s | 80% |
+
+  - The video session across all video steps: VP9 3840x2160 in hardware, 7599 frames rendered, 0 dropped, 0 stalls.
+  - The app's frame time stayed about 4 ms on Home and 5 ms during video, against 11.1 ms at 90 Hz and 8.3 ms at 120 Hz.
+- **What costs:** on Home, scrolling made 91 frames run late (12 to 13.7 ms against 11.1 ms) in 38 s; idle made none. Most were absorbed, and 6 became stale frames, single ones and spread out.
+  - Experiment: a build with the page panel's mip chain switched off made 22 late frames and 1 stale frame on the same scroll. So most of the cost is rebuilding the 12-level mip chain each time the page redraws. The floor glow and reflection read that chain (P6-4); the reflection reaches the coarse levels at the floor's grazing angle, so the chain cannot be shortened. The experiment was reverted.
+  - The UI thread does not stall rendering, so the panels stay in the app's process, as planned.
+- **Decision:** none needed now. About 0.2% of frames are reused while the Home page is scrolling, one at a time, and none while watching. If you ever see a stutter while scrolling Home, the fix is to stop the page glow during a scroll and bring it back when the list stops.
+- **Also seen:** with the controllers lying still on the desk, the SDK logs about 175 warnings a second that the controller has no valid pose. This happens only while the controllers aren't tracked, so it is a desk-testing artefact and nothing was changed.
+- Logs: `captures/perf-p7-3/` (not committed).
 
 ### 2026-12-18 — P7-2 done: resolver chain health and a diagnostics page
 - **Resolver chain** (`:youtube`, `streams/ResolverChain.kt`):
