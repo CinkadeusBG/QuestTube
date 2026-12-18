@@ -35,7 +35,15 @@ import androidx.compose.foundation.Canvas
 import kotlinx.coroutines.delay
 
 /** What the transport bar shows, read from the player a few times a second. */
-data class TransportSnapshot(val positionMs: Long, val durationMs: Long, val bufferedMs: Long, val playing: Boolean)
+data class TransportSnapshot(
+    val positionMs: Long,
+    val durationMs: Long,
+    val bufferedMs: Long,
+    val playing: Boolean,
+    /** Live (P5-7): position and duration are inside the DVR window, and [behindMs] is the gap to its edge. */
+    val live: Boolean = false,
+    val behindMs: Long = 0,
+)
 
 /** One entry in the quality menu: the height it caps at, and how it reads ("2160p60"). */
 data class QualityOption(val height: Int, val label: String)
@@ -70,6 +78,7 @@ fun TransportBar(
     settings: PlayerSettings,
     menuOpen: Boolean,
     onMenu: (Boolean) -> Unit,
+    onGoLive: () -> Unit = {},
 ) {
     var snap by remember { mutableStateOf(read()) }
     // Where the pointer holds the bar, as a fraction; null when not dragging. Shown instead of the position.
@@ -109,16 +118,22 @@ fun TransportBar(
                         modifier = Modifier.fillMaxWidth().height(SEEK_BAR_HEIGHT),
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        // Live: times count back from the edge of the DVR window.
+                        fun timeAt(ms: Long) = if (snap.live) TransportTime.liveLabel(duration - ms) else TransportTime.label(ms, duration)
                         val hoverLabel = hoverFraction?.takeIf { dragFraction == null && duration > 0 }
-                            ?.let { " → " + TransportTime.label((it * duration).toLong(), duration) } ?: ""
+                            ?.let { " → " + timeAt((it * duration).toLong()) } ?: ""
+                        val shownBehind = if (dragFraction != null) duration - shownMs else snap.behindMs
+                        val atEdge = snap.live && TransportTime.atLiveEdge(shownBehind)
                         Text(
-                            TransportTime.label(shownMs, duration) + hoverLabel,
+                            (if (snap.live) (if (atEdge) "● LIVE" else TransportTime.liveLabel(shownBehind)) else TransportTime.label(shownMs, duration)) + hoverLabel,
                             Modifier.width(TIME_WIDTH),
                             style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
-                            color = if (dragFraction != null) Qt.Accent else Qt.Text,
+                            color = if (dragFraction != null || atEdge) Qt.Accent else Qt.Text,
                         )
                         Spacer(Modifier.weight(1f))
-                        Text(
+                        if (snap.live) {
+                            if (!TransportTime.atLiveEdge(snap.behindMs)) QtButton("Go live") { act(onGoLive) }
+                        } else Text(
                             TransportTime.label(duration, duration),
                             style = MaterialTheme.typography.titleMedium.copy(shadow = TimeShadow),
                             color = Qt.Text,

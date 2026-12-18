@@ -841,6 +841,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             ),
                             menuOpen = transportMenu.value,
                             onMenu = { transportMenu.value = it },
+                            onGoLive = { playback.goLive() },
                         )
                     }
                 }
@@ -864,7 +865,7 @@ class QuestTubeActivity : AppSystemActivity() {
             (playback.paused && playback.firstFrameShown && playbackProblem.value == null)
 
     private fun transportSnapshot() =
-        TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady)
+        TransportSnapshot(playback.positionMs, playback.durationMs, playback.bufferedMs, playback.playWhenReady, playback.isLive, playback.behindLiveMs)
 
     /** One place where controller, transport panel and debug input act on the player. */
     private fun dispatch(intent: PlayerIntent) {
@@ -900,6 +901,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "subscribe" -> { press(engagement.value.pressSubscribe()); "pressed Subscribe" }
         "save" -> { press(engagement.value.pressSave()); "pressed Save" }
         "fail-next-write" -> { failNextWrite = true; "the next write will be refused before sending" }
+        "golive" -> { playback.goLive(); "jumped to live" }
         "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
         "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
             ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
@@ -921,6 +923,7 @@ class QuestTubeActivity : AppSystemActivity() {
             "${TransportTime.label(it.positionMs, it.durationMs)} / ${TransportTime.label(it.durationMs)}, " +
                 "buffered ${TransportTime.label(it.bufferedMs, it.durationMs)}, playing ${it.playing}, " +
                 "bar alone ${showTransportAlone()}, " +
+                (if (it.live) "live, ${TransportTime.liveLabel(it.behindMs)} (behind ${it.behindMs / 1000} s of a ${it.durationMs / 1000} s window), " else "") +
                 "re-resolved ${reResolved != null}, problem ${playbackProblem.value ?: "-"}"
         }
         "probe" -> { probeTestList(TestVideos.ALL); "probe started" }

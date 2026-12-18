@@ -15,6 +15,13 @@ class TransportTimeTest {
         assertEquals("1:02:03", TransportTime.label(3_723_000, 3_723_000))
     }
 
+    @Test fun liveReadsLiveAtTheEdgeAndTimeBehindOtherwise() {
+        assertEquals("LIVE", TransportTime.liveLabel(12_000))
+        assertEquals("LIVE", TransportTime.liveLabel(TransportTime.LIVE_SLACK_MS))
+        assertEquals("−1:23", TransportTime.liveLabel(83_000))
+        assertEquals("−1:02:03", TransportTime.liveLabel(3_723_000))
+    }
+
     @Test fun unknownTimeReadsDashes() {
         assertEquals("--:--", TransportTime.label(-1))
     }

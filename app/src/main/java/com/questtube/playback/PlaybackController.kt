@@ -223,6 +223,19 @@ class PlaybackController(context: Context) {
         player.seekTo(if (d > 0) ms.coerceIn(0, d) else ms.coerceAtLeast(0))
     }
 
+    /** True for a live stream. Its position and duration are within the DVR window. */
+    val isLive: Boolean get() = player.isCurrentMediaItemLive
+
+    /** How far behind the newest point of the live window, in ms. 0 when not live. */
+    val behindLiveMs: Long get() = if (isLive && player.duration != androidx.media3.common.C.TIME_UNSET)
+        (player.duration - player.currentPosition).coerceAtLeast(0) else 0
+
+    /** Jumps to the live edge (the player's default position for a live stream). */
+    fun goLive() {
+        player.seekToDefaultPosition()
+        Log.i(tag, "jump to live")
+    }
+
     val positionMs: Long get() = player.currentPosition
     /** The video's length, or -1 while unknown (and for live streams without a fixed end). */
     val durationMs: Long get() = player.duration.let { if (it == androidx.media3.common.C.TIME_UNSET) -1 else it }

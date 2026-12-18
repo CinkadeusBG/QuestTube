@@ -10,7 +10,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
 - **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** P5-7, live streams: play, live badge, seek inside the DVR window, jump to live.
+- **Next task:** P5-8, history reporting during playback.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -26,6 +26,20 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P5-7 done: live streams
+- Live plays through YouTube's HLS manifest, as since Phase 2. What's new is in the transport bar:
+  - At the live edge, the left reads **● LIVE** in red. Within 30 s of the newest point counts as the edge, because the player starts a live stream a few 5 s segments back.
+  - Behind the edge, it reads how far behind ("−1:15") and shows a **Go live** button. Live has no total time.
+  - The seek bar spans the DVR window. Dragging or hovering reads in time behind live, and the stick seeks inside the window.
+- `PlaybackController.isLive`, `behindLiveMs`, `goLive()` (the player's default position). `TransportTime.liveLabel` / `atLiveEdge`, with 1 new test. 95 `:app` tests pass.
+- Live tiles in Up next already carry a LIVE badge. The quality menu reads "Set by the stream" for live.
+- Debug: `golive`; `transport` reports live, time behind, and the window.
+- Headset, rFZHOHl-L8A (the live test stream, still live; bench `live` shows 6 variants up to 1080p):
+  - Opened at "LIVE (behind 14 s of a 3600 s window)": hardware H.264, 1920x1080.
+  - `seek -60` → "−1:12". `seekto 600` → "−50:01". `golive` → "LIVE (behind 15 s)".
+  - **60 s of live play:** 1,935 more frames at 30 fps, 0 dropped, no new stalls. The 3 stalls on the session were the earlier jumps back.
+  - Screenshot `planning/spikes/img/P5-7-live.jpg`: "−1:15" with Go live and Settings. The screen was turned 95° to frame it, then put back.
 
 ### 2026-12-17 — P5-6 done: like, dislike, subscribe, save, with instant UI and rollback
 - `:youtube`:
