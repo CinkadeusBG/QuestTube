@@ -9,8 +9,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
 - **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
-- **Phase:** 5 (watching) next, on branch `phase-5` from `phase-4`.
-- **Next task:** Phase 5 agent checks (scripted walkthrough), then your headset checks.
+- **Phase:** 5 (watching): all tasks and agent checks done, on branch `phase-5` from `phase-4`.
+- **Next task:** your Phase 5 headset checks (under "Waiting on you"). Then Phase 6 (floor glow).
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list** (for the end, from your notes and the agent's):
   - The search bar's frame is tight around its scaled-up text (P4-4).
@@ -20,12 +20,34 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Phase 5 headset checks.** Pick any video and check:
+  - While a video plays there is nothing on screen but the picture.
+  - B brings up the controls, the left panel, the right panel, the clock and the battery. B again clears all of it.
+  - The channel name in the left panel takes the screen to that channel.
+  - Suggested videos on the right are the kind YouTube shows beside the same video on your phone.
+  - Leaving a video is easy with one hand. Your answer closes D7 (`02-open-questions.md`).
+  - The controls feel right. Note anything you reach for that is not there.
+  - Also worth a try: Like, Dislike, Save and Subscribe (the test account only), the Settings menu (quality, speed, screen), Up next with autoplay, and a live stream.
 - **R29:** if a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked. The agent could not show the delayed recovery working, because the refusal stopped happening (see the R29 recovery entry).
-- D7: confirm how you leave a playing video with the right controller only (`02-open-questions.md`).
 - Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — Phase 5 agent checks pass
+- **Scripted walkthrough** by debug command, a screenshot at each step. Steps 4 to 7 are saved in `captures/screens/P5-walk-*.jpg`, which is git-ignored because the channel and History pages show the test account's feeds. Steps 1 to 3 were looked at but not saved:
+  1. `select xeXV1KoX034` from History: the page gives way to a bare dark screen while the video loads.
+  2. Play: the picture alone, nothing else on screen.
+  3. `b`, menus on: top bar with clock and battery, the seek bar at 0:30 / 30:18, Settings.
+  4. `b`, menus off: the picture alone again (`planning/spikes/img/P5-walk-menus-off.jpg`).
+  5. `seek 30`: position 2:19. The seek readout had already faded by the time the screenshot was taken; P5-2's image shows it.
+  6. `b`, then `channel-row`: the channel page for the video's channel, with playlists and videos.
+  7. `back`: History, the page the video was started from (the back stack in `03-architecture.md`).
+- **Like read back by the CLI, then removed:** done in P5-6.
+- **History:** the video was at the top of History after about 38 s of play (P5-8).
+- **Live:** 60 s of play, 1935 frames rendered, 0 dropped (P5-7).
+- **Quality switch:** to 1080p, first frame after 449 ms at the same position (P5-5).
+- Still unproven on the headset: R29's delayed recovery, because the refusal stopped happening.
 
 ### 2026-12-17 — P5-9 done: failures say why and offer a way on
 - **A video that cannot play** (private, removed, age-restricted, region-locked, or the bot check): the screen shows YouTube's reason, e.g. "This video is unavailable.", with Try again and Play next. Resolvers wrap that reason in their own text; only the quoted reason is shown (`playback/Failures.kt`).
