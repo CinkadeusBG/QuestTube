@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,11 +75,12 @@ fun QtTheme(content: @Composable () -> Unit) {
  * a disabled button is faint and ignores the pointer.
  */
 @Composable
-fun QtButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun QtButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
     val bg = when {
+        selected -> Qt.Hover
         !enabled -> Color.Transparent
         pressed -> Qt.Pressed
         hovered -> Qt.Hover
@@ -89,10 +91,12 @@ fun QtButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = tr
             .defaultMinSize(minWidth = Qt.MinTarget * 2, minHeight = Qt.MinTarget)
             .background(bg, Qt.Corner)
             .border(3.dp, if (enabled && hovered) Qt.Text else Color.Transparent, Qt.Corner)
-            .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
+            // Selected: the page you are on. A bar in the accent colour marks it; pressing it again does nothing.
+            .drawBehind { if (selected) drawRect(Qt.Accent, size = androidx.compose.ui.geometry.Size(8.dp.toPx(), size.height)) }
+            .clickable(interactionSource = source, indication = null, enabled = enabled && !selected, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (enabled) Qt.Text else Qt.Faint)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (enabled || selected) Qt.Text else Qt.Faint)
     }
 }

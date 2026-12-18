@@ -99,11 +99,24 @@ class QuestTubeActivity : AppSystemActivity() {
     private val feeds by lazy { TvYouTubeFeeds(innerTube) }
     /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
     private val pagers = HashMap<String, FeedPager>()
-    private val homeGrid = androidx.compose.foundation.lazy.grid.LazyGridState()
+    /** Each page's grid position, kept with its pager. */
+    private val grids = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
 
-    private fun homePager(): FeedPager = pagers.getOrPut("home") {
-        FeedPager(scope, "home", { c -> feeds.feed(Feed.HOME, c) }, keep = { it is VideoItem }) { Log.i(QuestLog.tag("Browse"), it) }
+    /** The library feeds shown as a video grid, with their page titles. */
+    private fun libraryFeed(page: Page): Pair<Feed, String>? = when (page) {
+        Page.Home -> Feed.HOME to "Home"
+        Page.Subscriptions -> Feed.SUBSCRIPTIONS to "Subscriptions"
+        Page.WatchLater -> Feed.WATCH_LATER to "Watch later"
+        Page.History -> Feed.HISTORY to "History"
+        Page.Liked -> Feed.LIKED to "Liked videos"
+        else -> null
     }
+
+    private fun pagerFor(feed: Feed): FeedPager = pagers.getOrPut(feed.name) {
+        FeedPager(scope, feed.name.lowercase(), { c -> feeds.feed(feed, c) }, keep = { it is VideoItem }) { Log.i(QuestLog.tag("Browse"), it) }
+    }
+
+    private fun gridFor(key: String) = grids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
     private var testJob: kotlinx.coroutines.Job? = null
     private val store = AppStore()
     private var rig: ScreenRig? = null
@@ -233,6 +246,7 @@ class QuestTubeActivity : AppSystemActivity() {
             account.afterSignOut(revoke = intent == Intent.SignOut)
             // Another account may sign in next: drop what this one saw.
             pagers.clear()
+            grids.clear()
             feeds.invalidate()
         }
         val wasVideo = (from as? AppState.Watching)?.videoId
@@ -393,10 +407,12 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
-        "feed" -> homePager().state.value.let { f ->
-            "home: ${f.items.size} videos, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
-                "${f.error?.let { ", error" } ?: ""}; grid at item ${homeGrid.firstVisibleItemIndex}"
-        }
+        "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::libraryFeed)?.let { (which, title) ->
+            pagerFor(which).state.value.let { f ->
+                "$title: ${f.items.size} videos, ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
+                    "${f.error?.let { ", error" } ?: ""}; grid at item ${gridFor(which.name).firstVisibleItemIndex}"
+            }
+        } ?: "not on a feed page"
         "ctrl" -> controllerInput?.lastPose?.let { p ->
             val f = p.forward()
             val aim = com.questtube.screen.Aim.of(f.x, f.y, f.z)
@@ -535,12 +551,15 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                 )
-                            } else if (st.page == Page.Home) {
-                                val pager = homePager()
+                            } else libraryFeed(st.page)?.let { (which, title) ->
+                                val pager = pagerFor(which)
                                 val feed by pager.state.collectAsState()
                                 LaunchedEffect(pager) { pager.start() }
-                                VideoGrid("Home", feed, homeGrid, pager::loadMore, pager::retry) { v -> store.dispatch(Intent.SelectVideo(v.id)) }
-                            } else PlaceholderList(st.page.toString(), screenList)
+                                // key: each page gets its own grid, so one page's scroll never leaks into another.
+                                androidx.compose.runtime.key(which) {
+                                    VideoGrid(title, feed, gridFor(which.name), pager::loadMore, pager::retry) { v -> store.dispatch(Intent.SelectVideo(v.id)) }
+                                }
+                            } ?: PlaceholderList(st.page.toString(), screenList)
                             is AppState.Watching -> PlaceholderScreen()
                         }
                     }

@@ -8,8 +8,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 done.
-- **Next task:** P4-2, left navigation with the current page highlighted, and the other feeds on the grid.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 and P4-2 done.
+- **Next task:** P4-3, the Playlists page, a playlist's videos, and the channel page.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,18 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P4-2 done: left navigation marks the current page; every library feed on the grid
+- `QtButton(selected = true)` marks the current page with an accent bar on the left and a lighter background. Pressing it does nothing. A playlist page counts as Playlists.
+- Home, Subscriptions, Watch later, History and Liked videos each have their own pager and grid position, kept while signed in. Both are cleared on sign-out.
+- Debug `feed` reports whichever library page is showing.
+- Headset, by `goto`, a few seconds apart:
+  - Subscriptions: 15 videos, has more.
+  - Watch later: 8, end.
+  - History: 15, has more.
+  - Liked videos: 14, end.
+  - These match the bench `doctor` counts.
+- Screenshot `captures/screens/P4-2-liked-nav.jpg` (kept out of git) shows Liked marked. The screen was swung with `drag 30 0` to take it, then put back with `drag -30 0`.
 
 ### 2026-12-17 — P4-1 done: home grid with real data
 - Coil 3.0.4 added for thumbnails. It is the newest Coil that needs no newer Compose (1.7) or Kotlin (2.0) than the build has. Pinned in `libs.versions.toml`.

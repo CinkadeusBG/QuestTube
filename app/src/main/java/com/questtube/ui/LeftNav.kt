@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.questtube.state.Page
 
-/** The left panel while browsing: the library pages. The current page's button is disabled. */
+/** The left panel while browsing: the library pages. The current page is marked; a playlist counts as Playlists. */
 @Composable
 fun LeftNav(current: Page, onNavigate: (Page) -> Unit) {
     val pages = listOf(
@@ -22,7 +22,8 @@ fun LeftNav(current: Page, onNavigate: (Page) -> Unit) {
         Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 for ((label, page) in pages) {
-                    QtButton(label, Modifier.fillMaxWidth(), enabled = page != current) { onNavigate(page) }
+                    val here = page == current || (page == Page.Playlists && current is Page.Playlist)
+                    QtButton(label, Modifier.fillMaxWidth(), selected = here) { onNavigate(page) }
                 }
             }
         }
