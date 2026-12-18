@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +60,9 @@ fun FeedGrid(
     onRetry: () -> Unit,
     onSelect: (FeedItem) -> Unit,
     header: (@Composable () -> Unit)? = null,
+    /** Shows a Refresh button beside the title. */
+    onRefresh: (() -> Unit)? = null,
+    emptyText: String = "Nothing here yet.",
 ) {
     // Near the end: ask for more. The pager ignores the call while a page is in flight or after the last.
     LaunchedEffect(state, feed.items.size) {
@@ -75,28 +79,35 @@ fun FeedGrid(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalArrangement = Arrangement.spacedBy(36.dp),
             ) {
-                if (title != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(title, style = MaterialTheme.typography.headlineLarge, color = Qt.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (title != null || onRefresh != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title ?: "", style = MaterialTheme.typography.headlineLarge, color = Qt.Text, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (onRefresh != null) QtButton("Refresh", enabled = !feed.loading, onClick = onRefresh)
+                    }
                 }
                 if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
                 items(feed.items, key = { it.id }) { item -> FeedTile(item) { onSelect(item) } }
-                item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText) }
             }
         }
     }
 }
 
 @Composable
-private fun Footer(feed: FeedState, onRetry: () -> Unit) {
+private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
         when {
             feed.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Couldn't load this page.", style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
+                // The first page failing means the page is empty; a later one means only "more" is missing.
+                Text(if (feed.items.isEmpty()) "Couldn't load this page." else "Couldn't load more.",
+                    style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
+                Text("Check the headset's connection, then try again.", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
                 Spacer(Modifier.height(16.dp))
                 QtButton("Try again", onClick = onRetry)
             }
             feed.loading -> Text("Loading…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
-            feed.endReached && feed.items.isEmpty() -> Text("Nothing here yet.", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+            feed.endReached && feed.items.isEmpty() -> Text(emptyText, style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
             else -> Spacer(Modifier.height(1.dp))
         }
     }

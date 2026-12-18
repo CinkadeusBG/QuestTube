@@ -33,6 +33,8 @@ class FeedPager(
     private val load: suspend (continuation: String?) -> FeedPage,
     private val keep: (FeedItem) -> Boolean = { true },
     private val log: (String) -> Unit = {},
+    /** Told of every failed request, for what the page cannot handle itself (a refused sign-in). */
+    private val onError: (Exception) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(FeedState())
     val state: StateFlow<FeedState> = _state
@@ -93,6 +95,7 @@ class FeedPager(
             } catch (e: Exception) {
                 _state.value = _state.value.copy(loading = false, error = e.message ?: e.javaClass.simpleName)
                 log("$name page ${_state.value.pages + 1} failed: ${e.javaClass.simpleName}")
+                onError(e)
             }
         }
     }

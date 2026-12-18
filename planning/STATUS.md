@@ -8,8 +8,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
 - **Phase:** 2 in progress on branch `phase-2` closed on 17 Dec 2026 after your headset checks. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1. Nothing is pushed.
 - **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-4 done.
-- **Next task:** P4-5, loading, empty and error states, and a refresh button.
+- **Phase:** 4 (browsing) started on 17 Dec 2026, branch `phase-4` from `phase-3`. P4-1 to P4-5 done.
+- **Next task:** P4-6, a back stack that restores scroll position.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability. R29 stays open with the media trace on.
 - **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
@@ -21,6 +21,22 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-17 — P4-5 done: loading, empty and error states; Refresh
+- Every grid page except search results has a Refresh button beside its title. It clears the feed cache (3 min), reloads the first page, and scrolls to the top.
+- Error footer:
+  - "Couldn't load this page." when nothing loaded, or "Couldn't load more." when a later page failed.
+  - A hint to check the connection, and Try again.
+  - Nothing retries by itself.
+- Each page has its own empty message, for example "Nothing saved to Watch later." or "No results for “…”".
+- If YouTube refuses the sign-in token during browsing (`AuthException.tokenRejected`), the app goes back to the sign-in screen. `FeedPager` reports every failure through `onError`.
+- Debug commands:
+  - `fail-next` makes the next page request fail. It works in debug builds only.
+  - `refresh`, `retry`.
+- Headset:
+  - Home 14 → `fail-next` + `refresh` → "0 items, error". Screenshot `planning/spikes/img/P4-5-error.jpg` shows no feed data.
+  - `retry` → 14 again.
+- Finding: a gibberish search is filled by YouTube from the account's interests. In the app that meant Rick Astley results after an earlier "rick astley" search; the bench got other filler. I checked the app sends the query: "pipe organ bach toccata" gave the same top video in the app and on the bench. So a truly empty search page is rare, and the empty message was not seen on the headset.
 
 ### 2026-12-17 — P4-4 done: search with the UI Set's search bar, suggestions, results
 - Added `com.meta.spatial:meta-spatial-sdk-uiset` at the pinned 0.15.0. It pulls Compose runtime 1.7.8, material3 1.3.1 and coroutines 1.10.1, which Gradle resolves to (patch and minor bumps).

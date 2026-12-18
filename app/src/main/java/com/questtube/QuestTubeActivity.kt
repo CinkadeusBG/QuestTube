@@ -113,25 +113,48 @@ class QuestTubeActivity : AppSystemActivity() {
     private val channelPages = androidx.compose.runtime.mutableStateMapOf<String, ChannelPage>()
 
     /** What a page shows on the grid: its key (for its pager and grid position), its title, and its pager. */
-    private class PageSource(val key: String, val title: String?, val pager: FeedPager)
+    private class PageSource(val key: String, val title: String?, val pager: FeedPager, val emptyText: String = "Nothing here yet.")
+
+    /** Debug `fail-next`: the next page request fails, to show the error state. */
+    @Volatile private var failNext = false
 
     private fun pager(key: String, keep: (FeedItem) -> Boolean, load: suspend (String?) -> FeedPage): FeedPager =
-        pagers.getOrPut(key) { FeedPager(scope, key, load, keep) { Log.i(QuestLog.tag("Browse"), it) } }
+        pagers.getOrPut(key) {
+            FeedPager(scope, key, { c ->
+                if (BuildConfig.DEBUG && failNext) { failNext = false; throw java.io.IOException("debug: simulated failure") }
+                load(c)
+            }, keep, log = { Log.i(QuestLog.tag("Browse"), it) }, onError = ::onBrowseError)
+        }
 
-    private fun library(feed: Feed, title: String, keep: (FeedItem) -> Boolean = { it is VideoItem }) =
-        PageSource(feed.name.lowercase(), title, pager(feed.name.lowercase(), keep) { c -> feeds.feed(feed, c) })
+    /** A refused sign-in while browsing goes back to the sign-in screen; anything else stays on the page. */
+    private fun onBrowseError(e: Exception) {
+        if (e is com.questtube.youtube.auth.AuthException && e.tokenRejected) {
+            Log.w(QuestLog.tag("Browse"), "sign-in refused while browsing, back to sign-in")
+            runOnUiThread { store.dispatch(Intent.TokenRejected) }
+        }
+    }
+
+    private fun library(feed: Feed, title: String, empty: String, keep: (FeedItem) -> Boolean = { it is VideoItem }) =
+        PageSource(feed.name.lowercase(), title, pager(feed.name.lowercase(), keep) { c -> feeds.feed(feed, c) }, empty)
+
+    /** Refresh: past the feed cache, from the top. */
+    private fun refresh(src: PageSource) {
+        feeds.invalidate()
+        src.pager.refresh()
+        scope.launch { gridFor(src.key).scrollToItem(0) }
+    }
 
     /** The grid page for [page], or null for pages that are not grids (settings, search until P4-4). */
     private fun sourceFor(page: Page): PageSource? = when (page) {
-        Page.Home -> library(Feed.HOME, "Home")
-        Page.Subscriptions -> library(Feed.SUBSCRIPTIONS, "Subscriptions")
-        Page.WatchLater -> library(Feed.WATCH_LATER, "Watch later")
-        Page.History -> library(Feed.HISTORY, "History")
-        Page.Liked -> library(Feed.LIKED, "Liked videos")
-        Page.Playlists -> library(Feed.PLAYLISTS, "Playlists") { it is PlaylistItem }
+        Page.Home -> library(Feed.HOME, "Home", "Your home feed is empty.")
+        Page.Subscriptions -> library(Feed.SUBSCRIPTIONS, "Subscriptions", "No new videos from your subscriptions.")
+        Page.WatchLater -> library(Feed.WATCH_LATER, "Watch later", "Nothing saved to Watch later.")
+        Page.History -> library(Feed.HISTORY, "History", "Your history is empty.")
+        Page.Liked -> library(Feed.LIKED, "Liked videos", "No liked videos yet.")
+        Page.Playlists -> library(Feed.PLAYLISTS, "Playlists", "No playlists yet.") { it is PlaylistItem }
         is Page.Playlist -> "playlist:${page.id}".let { key ->
             // The playlist's own name comes with its first page.
-            PageSource(key, null, pager(key, { it is VideoItem }) { c -> feeds.playlist(page.id, c) })
+            PageSource(key, null, pager(key, { it is VideoItem }) { c -> feeds.playlist(page.id, c) }, "This playlist is empty.")
         }
         is Page.Channel -> "channel:${page.id}".let { key ->
             PageSource(key, null, pager(key, { it is VideoItem }) { c ->
@@ -144,7 +167,7 @@ class QuestTubeActivity : AppSystemActivity() {
             })
         }
         is Page.Search -> page.query.takeIf { it.isNotBlank() }?.let { q ->
-            "search:$q".let { key -> PageSource(key, null, pager(key, { true }) { c -> feeds.search(q, c) }) }
+            "search:$q".let { key -> PageSource(key, null, pager(key, { true }) { c -> feeds.search(q, c) }, "No results for \u201c$q\u201d.") }
         }
         else -> null
     }
@@ -169,6 +192,8 @@ class QuestTubeActivity : AppSystemActivity() {
                 onRetry = pager::retry,
                 onSelect = ::select,
                 header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
+                onRefresh = if (page is Page.Search) null else ({ refresh(src) }),
+                emptyText = src.emptyText,
             )
         }
     }
@@ -473,6 +498,9 @@ class QuestTubeActivity : AppSystemActivity() {
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
+        "fail-next" -> { failNext = true; "the next page request will fail" }
+        "refresh" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
+        "retry" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
         "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
             // As if enter were pressed in the search bar.
             searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q))) } ?: "search bar empty"
