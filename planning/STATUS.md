@@ -23,7 +23,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - You chose NewPipe first and Android VR as the fallback (D1). `QuestTubeActivity` builds the chain in that order.
 - `run-tests` on the headset: 13 of 14 PASS, every one through NewPipe with a hardware decoder and 0 dropped frames. This covers 8K video at 1080p, 1440p and 2160p, plus 1080p, 4K60, live (HLS 1080p), not 16:9 (3552x2160), over 3 hours, 360 mono, VR180 and solid colours.
 - The one FAIL, 360 stereo (G6-hgdatqFc), had no picture in the run. Played alone straight after, it worked: AV1 3840x2160, 1218 frames in 40 s, 0 dropped, 0 stalls. That looks like a one-off network stall at startup. Watch for it.
-- 8K is explained, not played: NewPipe offers no 4320p (top 2160p60 for 2y2Z06hVmWE; Android VR offers 4320p60 AV1, but its URLs stop after a minute). The 4320p run and the auto run both played at 2160p60 and passed.
+- 8K is explained, not played (you confirmed 4K60 is enough, and 360/VR180 stay optional): NewPipe offers no 4320p (top 2160p60 for 2y2Z06hVmWE; Android VR offers 4320p60 AV1, but its URLs stop after a minute). The 4320p run and the auto run both played at 2160p60 and passed.
 - The owner's Premium token was deleted after the test below.
 - Bench: `resolve ... --late` and `tvplayer ... --solve-newpipe --download` now ask once for a 1 MB range from the middle of the file.
 

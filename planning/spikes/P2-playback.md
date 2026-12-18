@@ -98,7 +98,7 @@ D1: NewPipe first, Android VR as fallback. Second full run on the headset:
 | VR180, auto | AV1 2160p60 | PASS: 3607, 0 |
 | Solid colours, auto | AV1 1080p60 | PASS: 3119, 0 |
 
-Costs of NewPipe first:
+What NewPipe first leaves out (neither is required; 4K60 is the target):
 
-- No 8K. NewPipe's top for 2y2Z06hVmWE is 2160p60. Android VR lists 4320p60 AV1 but cuts off after a minute.
-- No projection metadata. Phase 8 has to get 360/VR180 projection another way (see `03-architecture.md` 4.5).
+- 8K. NewPipe's top for 2y2Z06hVmWE is 2160p60. Android VR lists 4320p60 AV1 but cuts off after a minute.
+- Projection metadata, which matters only for the optional Phase 8 (360/VR180).
