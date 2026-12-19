@@ -1,5 +1,7 @@
 package com.questtube.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +74,7 @@ fun UpNextPanel(
     }
     LaunchedEffect(nearEnd, relatedVideos.size, active) { if (nearEnd && active) onLoadMore() }
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
+        QtCard(dense = true) {
             LazyColumn(
                 Modifier.fillMaxSize().stickScrollable("upnext", listState),
                 state = listState,
@@ -83,7 +84,7 @@ fun UpNextPanel(
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Up next", style = Heading, color = Qt.Text, modifier = Modifier.weight(1f))
-                        QtButton(if (autoplay) "Autoplay on" else "Autoplay off", selected = false) { onAutoplay(!autoplay) }
+                        QtSwitch("Autoplay", autoplay, onChange = onAutoplay)
                     }
                 }
                 if (queue != null) {
@@ -92,13 +93,15 @@ fun UpNextPanel(
                         val count = if (at >= 0) " · ${at + 1} of ${queue.videos.size}" else ""
                         Text((queue.title ?: "Playlist") + count, style = Small, color = Qt.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId) { onQueued(v.id) } }
+                    items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onQueued(v.id) } }
                     item { Text("Related", style = Heading, color = Qt.Text, modifier = Modifier.padding(top = 12.dp)) }
                 }
-                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false) { onRelated(v.id) } }
+                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onRelated(v.id) } }
                 item {
                     when {
-                        related == null || related.loading -> Text("Loading…", style = Small, color = Qt.Dim)
+                        related == null || related.loading -> Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                            QtSpinner(diameter = 48.dp, spinning = active)
+                        }
                         related.error != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Couldn't load more.", style = Small, color = Qt.Error)
                             QtButton("Try again", onClick = onRetry)
@@ -114,19 +117,22 @@ fun UpNextPanel(
 
 /** One video: thumbnail on the left, title and channel on the right. The playing one has an accent edge. */
 @Composable
-private fun VideoRow(v: VideoItem, playing: Boolean, onClick: () -> Unit) {
+private fun VideoRow(v: VideoItem, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
+    val bg by animateColorAsState(
+        if (hovered) Qt.Hover else if (playing) Qt.Raised else Qt.Hover.copy(alpha = 0f), tween(Qt.QUICK_MS), label = "row",
+    )
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .background(if (hovered) Qt.Hover else Color.Transparent, Qt.Corner)
-            .border(3.dp, if (playing) Qt.Accent else Color.Transparent, Qt.Corner)
+            .background(bg, Qt.Corner)
+            .border(2.dp, if (playing) Qt.Accent else Color.Transparent, Qt.Corner)
             .clickable(interactionSource = source, indication = null, enabled = !playing, onClick = onClick)
-            .padding(8.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Qt.Raised)) {
+        Box(Modifier.width(THUMB_WIDTH).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Qt.Raised)) {
             AsyncImage(v.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val badge = if (v.isLive) "LIVE" else v.duration
             if (badge != null) Text(
@@ -148,8 +154,8 @@ private fun VideoRow(v: VideoItem, playing: Boolean, onClick: () -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(v.title, style = Body, color = Qt.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
             v.channel?.let { Text(it, style = Tiny, color = Qt.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
@@ -160,3 +166,5 @@ private val Heading = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Medium
 private val Body = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
 private val Small = TextStyle(fontSize = 22.sp, lineHeight = 28.sp)
 private val Tiny = TextStyle(fontSize = 18.sp)
+/** The row's thumbnail: about two fifths of the wider card (issue #12). */
+private val THUMB_WIDTH = 200.dp

@@ -40,9 +40,12 @@ fun SettingsScreen(
 ) {
     QtTheme {
         Surface(Modifier.fillMaxSize(), color = Qt.Background) {
-            Column(Modifier.padding(56.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            // Two columns (issue #12): the account on the left, everything else on the right, so the whole page
+            // shows at once. It still scrolls if a long list of saved accounts makes it taller than the screen.
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(56.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Text("Settings", style = MaterialTheme.typography.headlineLarge, color = Qt.Text)
-
+              Row(horizontalArrangement = Arrangement.spacedBy(96.dp)) {
+               Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Section("Account")
                 Text("Signed in as ${accountHandle ?: "your account"}", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
                 if (confirmingSignOut.value) {
@@ -60,16 +63,19 @@ fun SettingsScreen(
                         QtButton("Sign out…", onClick = { confirmingSignOut.value = true })
                     }
                 }
-
+               }
+               Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Section("Screen")
-                QtButton(if (curved) "Curved screen: on" else "Curved screen: off", onClick = { onCurved(!curved) })
+                QtSwitch("Curved screen", curved, onChange = onCurved)
                 QtButton("Put the screen back in front of me", onClick = onResetScreen)
 
                 Section("Playback")
-                QtButton(if (autoplay) "Autoplay next video: on" else "Autoplay next video: off", onClick = { onAutoplay(!autoplay) })
+                QtSwitch("Autoplay next video", autoplay, onChange = onAutoplay)
 
                 Section("Help")
                 QtButton("Diagnostics: is YouTube working?", onClick = onDiagnostics)
+               }
+              }
             }
         }
     }

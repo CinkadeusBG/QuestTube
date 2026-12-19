@@ -49,7 +49,10 @@ fun SignInScreen(
                         Text(state.error, color = Qt.Error, style = MaterialTheme.typography.bodyLarge)
                         QtButton("Try again", onClick = onRetry)
                     }
-                    code == null -> Text("Getting a code…", color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
+                    code == null -> {
+                        QtSpinner()
+                        Text("Getting a code…", color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
+                    }
                     else -> {
                         Text("On your phone or computer, go to", color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)
                         Text(code.verificationUrl.removePrefix("https://"), color = Qt.Text, fontSize = 56.sp)

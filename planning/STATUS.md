@@ -9,17 +9,110 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
 - **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): done. Your word, 18 Dec 2026: "works as desired. All tasks can be closed and this can be PR'd". Issues closed; `phase-7` goes to `main` as a pull request.
 - **Issues #13 and #14** (your GitHub issues, 18 Dec 2026): done. #13 adds a Channels page to the left nav, listing the channels you subscribe to. #14 shows each tile's age in the short form (5m, 3h, 1d, 1w, 3mo, 4y). Your word: "that all works". Pull request to `main`. History tiles still show no age: YouTube's History response has none.
-- **What is next:** the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
+- **Issue #12, "Visual Updates"** (your GitHub issue, 18 Dec 2026): all nine items are coded on the branch `issue-12-visual`, **committed there, not pushed**. Checked by tests, by drawing every changed panel on the PC, and on the headset through the debug build (screenshots and the debug commands). The debug build on the headset has every change. The release build is built, **not installed**.
+- **Curved screen: Shorts and 4:3 videos fixed** (your report, 18 Dec 2026: "odd overlay issue with non 16:9 videos. Shorts distort the viewer as do 4:3 videos"). Coded on `issue-12-visual`, **not committed**; checked on the headset in the debug build. It is an old fault, not from issue #12: it happens only on the curved screen. See the log entry below. The release build you have installed still has it.
+- **Shorts: Left / Right skip (your word, 18 Dec 2026: "For shorts, Left and Right should map to Prev/Next instead of scrubbing due to the rapid Nexting given with Shorts").** Coded on `issue-12-visual`, **not committed**. A video taller than wide counts as a Short; on one, a push of the thumbstick left skips to Previous and right to Next, once per push (holding does not repeat, to stay gentle with YouTube), with a 250 ms guard against a double push. Previous goes back along the trail of what was watched in the stay, else the playlist's previous, else restarts it; Next after a Previous comes forward along the trail, else Up next as usual. 16:9 and 4:3 videos still scrub. Checked: `:app` 130 tests pass (new: `WatchTrailTest` 5, one stick test for the repeat flag), debug and release build; on the headset, debug build, from a Short (x5HSlpWPAHc): `skip 1` went to Ux8xAuQBdkk, `skip -1` back to x5HSlpWPAHc via the trail, `skip 1` forward again via the trail; no errors in the log. **Your first try: "neither scrubs nor goes to next short".** The log showed the skips did fire, but the old Short kept playing for about 5 s while the next video resolved (the TV player lookup waits up to 5 s), so nothing seemed to happen, and a Short's related videos are ordinary 16:9 ones, which scrub again once they load. Fixed the first part: on any video-to-video change (skip, Up next, autoplay) the old video now stops at once and the spinner shows (checked: old session ends 3 ms after the skip; spinner on screen during the wait). Shorts are left out of every feed by the parsers, so Next from a Short cannot pick another Short; that is not changed. The real thumbstick path is yours to confirm. Release build not installed.
+- **Fades (your word, 18 Dec 2026, after the first review: "add a slight fade in/out to the UX. It is violently fast and jarring"):** coded on `issue-12-visual`, **not committed**; on the headset in the debug build. See the log entry below. Judge the timing by eye: panels fade in over 240 ms and out over 200 ms (`PanelFade.IN_MS`, `OUT_MS`, one place to change).
+- **Your word on issue #12, 18 Dec 2026:** the release build is installed "not until we're done and all is approved"; the commit and pull request wait: "not until reviewed". Later the same day: "commit for now", so the work is one local commit on `issue-12-visual`. No push, no pull request and no release install until you say so.
+- **What is next:** your look at issue #12 on the headset (in the debug build, "QuestTube debug" in the library), then the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last. The polish list is clear; add to it as you use the app.
 - **Blocked on:** nothing.
 
 ## Waiting on you
 
+- **Issue #12, your review.** Look at it in the debug build on the headset. Then say what to change, or approve it. Only after your approval: the push, the pull request, and the release install (your order, 18 Dec 2026). The work is committed locally on `issue-12-visual`.
+- **Issue #12, yours to judge on the headset** (the agent cannot):
+  - Side cards: is a quarter wider right, and do the rounded corners look clean against the room?
+  - Icons: do Like, Dislike, Watch later, Subscribe, the left menu and the top bar read at your normal distance? A solid icon means on (liked, subscribed).
+  - Battery: the icon's level beside the percentage, and a bolt the moment the headset goes on its charger.
+  - Spinner: wherever "Loading…" used to be. Smooth, not distracting?
+  - Scrolling: 15% faster. Right, or too fast?
+  - Shorts: on a Short, thumbstick left / right skips Previous / Next, one skip per push. On a normal video it still scrubs 10 s. Does it feel right, and is Previous going back to the Short you just left?
+  - Thumbnail buttons: they fade in as the pointer arrives and fill in under it. Soft enough? They now sit side by side along the top.
+  - Play/pause: left of the time whenever the bar shows. It shows what a press does (pause while playing, play while paused) and pressing it does that. Say if you wanted it to show the state instead.
+  - The greys are now neutral, with no colour cast. Say if you preferred the old, slightly bluer ones.
+  - Fades: menus up and down, a page change, a video starting (the loading page should fade off the picture), thumbnails arriving. Too slow or too quick? Say, and it is one constant.
+  - Not seen by the agent at all, so look for faults here first: the thumbnail buttons under a real pointer (no debug command points at a tile), the bolt going away when the cable comes out (the headset stayed on its cable), and the scroll speed.
 - **A week of normal use.** Keep a list of annoyances; they become the next tasks.
 - **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-18 — Curved screen: non-16:9 videos, and a crash when the screen shape is switched
+Your report: "I'm currently stuck in the app. There's an odd overlay issue with non 16:9 videos. Shorts distort the viewer as do 4:3 videos." Seen on the headset in the debug build: on the curved screen a Short was drawn as a wide, squashed 16:9 picture with a narrow black block under it. On the flat screen the same Short was correct (tall, no overlay). The fix is not in `ScreenRig` or `VideoFit` as the issue #12 work left them: it is older (P2-5 fitted by `Scale`, P3-8 added the cylinder).
+- **Cause:** the video surface is always 16:9, so a narrower video is stretched across it, and the entity's `Scale` squashes it back on the flat quad. A cylinder layer ignores `Scale` (and a `PanelDimensions` set afterwards: tried, no effect), so the stretched picture showed; the scaled part, which is the readable copy the floor reads, was the black block.
+- **Fix:** on the curved screen the video panel is now built with the video's own width and height (`ScreenRig.fitVideo`, `cylinder(fit)`), and again only when a video's shape differs from the last one's. The flat screen still scales. `03-architecture.md` 6.5 says so.
+- **Two things that had to go with it:**
+  - Rebuilding the panel under a running decoder failed the playback ("This video can't play here"; the surface's buffers were abandoned; seen on the first attempt). So the player takes the shape from the chosen stream before the decoder starts (`onChosenSize`), and lets go of its surface before any rebuild of the video panel (`detachSurface`).
+  - **A crash I found on the way, also old:** switching the screen between curved and flat (the player menu's Screen choices, or Settings) and then playing a video crashed the app ("TextureInstance handle is null" from `GlowFloor.setPicture`). The floor's system kept the first panels' textures and entities and used the dead texture after the rebuild. It now asks for the panels each frame and drops a texture when its panel is replaced. Before the fix, switching during playback killed the app twice in the agent's own check; after it, no.
+- **Seen on the headset, debug build, curved screen:** a 720x1280 Short (tall, undistorted, the floor's reflection the same shape); a 16:9 video after it (full size again, plays); a 320x240 4:3 video (right shape); then curved to flat to curved while a video played (no crash; the flat screen showed the 4:3 video correctly). No fatal exception in the session's log after the fix. Screen pose put back as found (4.66 m, yaw -3.8, pitch 1.9) and the app left at Home with the curved setting on.
+- **Checks:** `:app` tests 124 pass, `:youtube` 78 pass; debug and release build. No new unit test: the rig and the floor need the SDK's scene, which only the headset has.
+- **Yours to look at:** a Short, a 4:3 video and a 16:9 one in a row on the curved screen, and the Screen choice in the player menu while one plays. Starting a video of a new shape rebuilds the panel behind the loading page; if you see a flash or a late picture there, say so.
+- **Not done:** no commit, no push, no release install (your order stands). The release app you have installed still has both faults.
+
+### 2026-12-18 — Issue #12 follow-up: fades in place of cuts
+Your word: "add a slight fade in/out to the UX. It is violently fast and jarring." What was a cut, and what it is now:
+- **Panels showing and hiding** (menus up or down with B or the trigger, a seek's transport peek, going between browsing and watching): the scene switched `Visible` on the entity, so left, right, top and transport panels popped. Now `screen/PanelFade.kt`: each panel animates its own alpha (240 ms in, 200 ms out, an ease that settles), and `ScreenLayoutSystem` keeps an entity visible until its fade-out has run (`PanelFadeClock`, tested: 5 tests). The right panel keeps the last video's list on show while it fades out.
+- **The screen page over the video:** the page's panel was opaque black, so it could not fade. It is now on the SDK's transparent theme and paints `Qt.Background` inside its fading layer, so when the first frame shows, the loading page fades off the picture instead of cutting to it. The video surface itself is a compositor layer with no alpha of ours: it still switches at once.
+- **Page changes** (Home to Settings, a new search, the left menu's list to a video's details): the new page rises from the background over 240 ms (`FadeInOnChange`). Nothing is composed twice, so scroll focus and the dialog state, which are singletons, cannot fight.
+- **Content arriving:** the details panel crossfades from its spinner to the details; tiles in the grid and rows in Up next fade in as they arrive and ease into place when others are removed (`animateItem`); thumbnails fade in as they download (Coil's crossfade, set once in `registerPanels`; Coil skips it for images already in memory, so scrolling back does not re-fade).
+- **Evidence:** `:app` tests 124 pass (119 plus the 5 new); debug and release build. On the headset a temporary build stretched the fade to 8 s so a screenshot could land inside it (a screenshot takes 2.5 s, so a real 200 ms fade cannot be caught). The Up next card's brightness over successive frames: 0, 36, 49, 51 (settled) coming in; 50, 13, 1.5, 0 (hidden) going out. So the panels do go translucent on the device and the entity hides after the fade. The stretched build was then reverted and the real timing built and installed (debug only); Home, Settings and back were driven afterwards with no error in the log, and Home looks as before on the curved screen, floor glow included.
+- **Not seen by the agent at real speed:** the feel. Whether 240/200 ms is "slight" enough, or too slow, is yours to say.
+- **Not done:** no commit, no push, no release install.
+
+### 2026-12-18 — Main merged into issue-12-visual (pull request #15: Channels, short tile age)
+- `main` gained issues #13 and #14 while this branch waited. Merged into `issue-12-visual`. Two conflicts, both resolved by keeping both sides: `LeftNav.kt` (the icon rows plus the new Channels row) and this file.
+- **Channels icon:** the #13 pull request had no icon for its button, as its log says. Added `QtIcons.Channels`, two people in the set's style (the Account icon is one), drawn and looked at before use.
+- The tile-age change (`ui/TileText.kt`) merged into the restyled tiles without edits.
+
+### 2026-12-18 — Issue #12: checked on the headset through the debug build; your review is next
+You closed the release app and gave the go-ahead for the agent's check. After the check you said "commit for now": one local commit on `issue-12-visual`, not pushed. The push, the pull request and the release install wait for your approval (see "Now").
+- **Seen in headset screenshots** (kept in `captures/screens/issue-12/headset-*`, git-ignored):
+  - Top bar: icons on Back, Search, Home, Account; the clock; the battery outline with the bolt and "73%". The system reported level 73, on AC, at that moment.
+  - Left menu: rounded card, an icon on each of the six pages, the rounded red marker on Home, no fill on the other rows.
+  - Home grid: rounded thumbnails, Refresh with its icon.
+  - "Save to…": rounded card over the dimmed grid, round close button, tick-box rows (opened with the read-only `playlists` command; nothing was saved).
+  - Watching: both side cards rounded and wider; Like with its count, Dislike, Save to Watch later, Subscribe, each with its icon; Up next with the Autoplay switch.
+  - Transport bar: the play button left of the time while paused, the pause button while playing.
+  - Player menu open (six qualities): the menu sits above the seek bar, and the time, the length, Settings and Close are all in the panel.
+  - Starting a video: the spinner alone on the dark screen, no "Loading" text; gone once the picture shows.
+  - Settings: two columns, both switches, nothing cut off.
+- **Found on the headset and fixed:** a small red dot sat under each floor level's percentage in the player menu. It is the end mark Material's slider draws on its track, and it was there before this branch. Removed (`TransportBar.Level`); the second player-menu screenshot shows it gone.
+- **Log:** no crash, no error and no warning under any `QuestTube/` tag in the session. The playback session line: hardware vp9 decoder, 1920x1080, 693 frames rendered, 0 dropped, 0 stalls.
+- **After the fix:** `:app` tests 115 pass, 0 fail; debug and release builds succeed; the debug build on the headset is the fixed one.
+- **Left as found:** the agent tilted and turned the debug app's screen to get the panels into the camera's view, then put it back (3.50 m, yaw -3.2, pitch 0.0, as before). The debug app is on Home. The release app is closed, as you left it, and still the old build.
+- **Not checked by the agent:** thumbnail buttons under a pointer, the bolt disappearing off the charger, scroll speed by feel, and everything in "Waiting on you".
+
+### 2026-12-18 — Issue #12, "Visual Updates": coded and drawn on the PC; headset check waits on you
+Branch `issue-12-visual`, from `main` after pull request #11. Not committed. The nine items, in the issue's order:
+- **Side cards 25% wider:** `ScreenLayout.SIDE` 0.9 m to 1.125 m. Up next's thumbnails grew with it (150 to 200 dp).
+- **Icons where missing:** a set of our own in `ui/Icons.kt`, drawn as path data on one grid with one stroke, so no icon library is added. Like and Dislike (solid when on), Watch later (a clock, a tick once saved), Subscribe (a bell, solid when subscribed), every left-menu page, Back, Search, Home, Account, Refresh, Settings, Close, Try again, Play next. The thumbnail buttons use the same set. The Like button's label is now the like count, as on YouTube.
+- **Battery icon:** a battery outline filled to the level, beside the percentage, and a bolt while on the charger; "charging" as a word is gone. The bar now listens to the system's battery broadcast, so the bolt shows when the cable goes in, not up to a minute later. "On the charger" means plugged in, so a full or charge-limited battery still shows the bolt.
+- **Rounded card edges:** the left and right panels use the SDK's transparent theme and draw a card with 32 dp corners and a hairline edge (`QtCard`). The player's settings menu and the "Save to…" dialog take the same corners. The screen itself stays square: the video surface cannot be rounded, and the page and the picture share that place.
+- **Loading spinner:** `QtSpinner` replaces "Loading…" on the grids, the starting video, video details, comments, Up next, the playlist dialog, sign-in and diagnostics. It turns only while its panel is on show: a hidden panel that kept animating would redraw every frame during playback. The page behind the video stops its spinner when the first frame shows.
+- **Scroll speed +15%:** `LIST_SPEED_PX` 1760 to 2024.
+- **Thumbnail buttons:** they fade and grow in over 140 ms and fade out over 110 ms; the disc is see-through and smaller than its target, and under the pointer it fills in and brightens its edge, eased. They sit side by side along the top now: stacked, the lower one touched the duration.
+- **General polish:**
+  - Every hover, press and toggle eases over 120 ms. The hover outline stays, thinner (2 dp).
+  - Neutral greys in place of the slightly blue ones. The accent red is the only colour.
+  - The selected page or choice is marked by a short rounded bar inside the button; the old bar was a square block that stuck out of the rounded corner.
+  - The left menu is a quiet list: only the page you are on and the one you point at have a fill.
+  - Autoplay and the curved screen are switches. The player menu's Screen setting is two choices, Flat and Curved, like Quality and Speed; before, one button named the current state and toggled it.
+  - Buttons in the details and Up next cards take those panels' smaller type, so a button's label is no longer larger than the video's title.
+  - The description card is one target for Show more and Show less, and opens with a slide.
+  - Times use digits of one width, so a running time does not shift.
+  - The seek bar's unplayed part is see-through with a dark rim, so it shows over dark and bright video; the knob has a dark rim too.
+  - Settings is two columns and fits without scrolling.
+  - "Save to…": a tick box on each row, and a round close button in the header in place of the Close button below the list.
+- **Play/pause icon with the progress bar:** a round button left of the time, there whenever the bar is. It shows what a press does and does it, through the same `TogglePause` as A. It follows A within 50 ms.
+- **Found while drawing the panels, and fixed:** with four rows of qualities the player menu was taller than the room above the bar, so the bar's times, Settings and Close were squeezed out of the panel while the menu was open (visible in the old `captures/screens/player-menu-floor2.png`). The transport panel is now 1.52 m tall (was 1.24 m), and a video with more than eight qualities lays them out three to a row. `03-architecture.md` 6.3 is updated.
+- **Evidence:**
+  - `:app` tests: 115 pass, 0 fail. Debug and release builds succeed.
+  - Every changed panel was drawn on the PC from the real Compose code (Robolectric with Roborazzi, added to the build only for the run and taken out again; nothing of it is in the diff). The pictures are in `captures/screens/issue-12/` (git-ignored): `topbar`, `battery` (76% on the charger, 100%, 42%, 9% in red), `leftnav`, `details`, `upnext`, `transport-paused`, `transport-menu` (nine qualities, bar and buttons all inside the panel), `grid-hover` (thumbnail buttons shown), `dialog`, `loading`, `settings`. Each was looked at; the faults they showed (the top bar's clock at the wrong size, button labels larger than titles, the menu overflow, thumbnail buttons on the duration) are fixed and drawn again.
+  - The debug build is installed on the headset over the old one. The release app stayed in front.
+- **Not checked:** anything on the headset. That means the transparent side panels' corners in the scene, the animations in motion, the battery broadcast on the real device, and the spinner stopping when a video starts. The PC pictures have no thumbnails (grey boxes), so the thumbnail buttons were not seen over a real picture.
+- **Not done:** no commit, no push, no pull request, no release install. See "Waiting on you".
 
 ### 2026-12-18 — Issues #13 and #14: Channels page; tile age in the short form
 - **#13:** the TV client's `browse` for `FEchannels` answers with channel tiles (name, handle, subscribers, avatar, channel ID) in one request. `Feed.CHANNELS`, `Page.Channels`, a "Channels" button under Subscriptions, a grid page like Playlists. Selecting a channel opens its page; Back returns. Bench `channels`, a `channels` line in `doctor` (all lines pass, 23 requests, 0 writes), a parser test, debug `goto channels`.

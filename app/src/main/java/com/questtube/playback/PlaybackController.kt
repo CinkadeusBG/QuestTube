@@ -171,10 +171,23 @@ class PlaybackController(context: Context) {
     /** Told each real video size, on the main thread, so the screen can take the video's shape. */
     var onVideoSize: ((VideoSize) -> Unit)? = null
 
+    /**
+     * Told on the main thread, before the decoder starts, the size of the stream chosen to play. The screen
+     * takes the video's shape then, while nothing is drawing to its surface: rebuilding the curved video
+     * panel under a running decoder abandons the surface's buffers and fails the playback (18 Dec 2026).
+     */
+    var onChosenSize: ((width: Int, height: Int) -> Unit)? = null
+
     /** Called by the video panel when its surface exists. */
     fun setSurface(surface: Surface) {
         player.setVideoSurface(surface)
         Log.i(tag, "video surface attached")
+    }
+
+    /** Lets go of the video surface, so its panel can be destroyed. The next panel's surface is set by [setSurface]. */
+    fun detachSurface() {
+        player.clearVideoSurface()
+        Log.i(tag, "video surface detached")
     }
 
     /** A plain URL, such as a public test stream. */
@@ -207,6 +220,7 @@ class PlaybackController(context: Context) {
             val manifest = DashManifestParser().parse(Uri.parse("https://www.youtube.com/"), mpd.byteInputStream())
             DashMediaSource.Factory(http).setLoadErrorHandlingPolicy(NoRetryOn4xx).createMediaSource(manifest, MediaItem.Builder().setMediaId(streams.videoId).build())
         }
+        selection?.video?.let { v -> val w = v.width; val h = v.height; if (w != null && h != null && w > 0 && h > 0) onChosenSize?.invoke(w, h) }
         start(label) { player.setMediaSource(source, startMs) }
     }
 

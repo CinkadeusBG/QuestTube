@@ -68,7 +68,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import coil3.request.crossfade
+import com.questtube.screen.FadeInOnChange
 import com.questtube.screen.PanelId
+import com.questtube.screen.setFadingContent
 import com.meta.spatial.toolkit.CylinderShapeOptions
 import com.questtube.screen.ScreenLayout
 import com.questtube.screen.ScreenLayoutSystem
@@ -94,6 +97,7 @@ import com.questtube.ui.UpNextPanel
 import com.questtube.ui.QueueView
 import com.questtube.state.PlayQueue
 import com.questtube.state.UpNext
+import com.questtube.state.WatchTrail
 import com.questtube.ui.WatchInfo
 import com.questtube.browse.CommentPager
 import com.questtube.ui.TransportSnapshot
@@ -454,6 +458,8 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     override fun registerPanels(): List<PanelRegistration> {
+        // Thumbnails fade in as they arrive instead of snapping in (issue #12 follow-up).
+        coil3.SingletonImageLoader.setSafe { ctx -> coil3.ImageLoader.Builder(ctx).crossfade(com.questtube.screen.PanelFade.IN_MS).build() }
         return listOf(
             screenRegistration(),
             videoRegistration(),
@@ -547,9 +553,10 @@ class QuestTubeActivity : AppSystemActivity() {
         systemManager.registerSystem(
             GlowFloorSystem(
                 glowFloor,
-                video = screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_VIDEO),
-                page = screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_UI),
+                video = { screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_VIDEO) },
+                page = { screen.panels.getValue(com.questtube.screen.PanelId.SCREEN_UI) },
                 screen = screen.rig,
+                fit = { screen.videoFit },
                 viewer = { scene.getViewerPose() },
             ) {
                 // The picture while it plays; otherwise the page on the screen (P6-4).
@@ -576,6 +583,8 @@ class QuestTubeActivity : AppSystemActivity() {
                     motionSystem.grabInput(held, pose.t.x, pose.t.y, pose.t.z, f.x, f.y, f.z)
                 },
                 onTrigger = ::onTrigger,
+                skipMode = { portraitVideo },
+                onSkip = ::onSkip,
             ).also { controllerInput = it },
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
@@ -585,7 +594,12 @@ class QuestTubeActivity : AppSystemActivity() {
         account.start()
         playback.onError = ::onPlaybackError
         playback.onEnded = ::onVideoEnded
+        // The video panel is rebuilt for a new shape on the curved screen: the player lets go of its surface
+        // first, and takes the shape from the chosen stream before the decoder starts, so it seldom has to.
+        screen.beforeVideoRebuild = { playback.detachSurface() }
+        playback.onChosenSize = { w, h -> portraitVideo = h > w; screen.fitVideo(VideoFit.fit(w, h)) }
         playback.onVideoSize = { size ->
+            portraitVideo = size.height > size.width
             val fit = VideoFit.fit(size.width, size.height, size.pixelWidthHeightRatio)
             screen.fitVideo(fit)
             Log.i(QuestLog.tag("Screen"), "video ${size.width}x${size.height}: quad scale ${"%.3f".format(fit.x)} x ${"%.3f".format(fit.y)}")
@@ -629,6 +643,8 @@ class QuestTubeActivity : AppSystemActivity() {
         transportPinned = false
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
+        if (nowVideo != null && nowVideo != wasVideo && !trailMoving) watchTrail.chose(wasVideo)
+        if (nowVideo == null) watchTrail.clear()
         if (nowVideo != null && nowVideo != wasVideo) {
             directPlayback = false
             reResolved = null
@@ -641,6 +657,9 @@ class QuestTubeActivity : AppSystemActivity() {
             flushHistory()
             playerInfoFor = null
             projection.value = com.questtube.youtube.streams.VideoProjection.FLAT
+            // Video to video (a skip, Up next, autoplay): the old one stops now and the spinner shows, instead of
+            // it playing on for the several seconds the new one takes to resolve, which looks like nothing happened.
+            if (wasVideo != null) playback.stop()
             startVideo(nowVideo, 0, "$nowVideo watch")
             loadWatchInfo(nowVideo)
             trackHistory(nowVideo)
@@ -862,6 +881,42 @@ class QuestTubeActivity : AppSystemActivity() {
         return prev
     }
 
+    /**
+     * True while the video on the screen is taller than wide, which is what a Short is. Left and Right then
+     * skip to Previous and Next instead of scrubbing, since Shorts are watched by skipping. It is only changed
+     * when a new video's size arrives, so skipping on through the moments a new Short resolves keeps working.
+     */
+    @Volatile private var portraitVideo = false
+
+    /** What the Shorts skip walked over: lets Previous go back to the Short before, and Next return. */
+    private val watchTrail = WatchTrail()
+    private var trailMoving = false
+    private var lastSkipAt = 0L
+
+    /** One push of the stick on a Short: [direction] is -1 for Previous, +1 for Next. Never repeats while held. */
+    private fun onSkip(direction: Int): String {
+        val w = store.state.value as? AppState.Watching ?: return "not watching"
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastSkipAt < SKIP_GUARD_MS) return "too soon"
+        lastSkipAt = now
+        val ids = playQueue.value?.let { queueVideos(it).map { v -> v.id } }
+        fun go(id: String) {
+            trailMoving = true
+            try { if (ids?.contains(id) == true) playQueued(id) else playRelated(id) } finally { trailMoving = false }
+        }
+        return if (direction < 0) {
+            val back = watchTrail.back(w.videoId)
+            when {
+                back != null -> { go(back); "previous: $back (trail)" }
+                else -> playPrevious()?.let { "previous: $it (playlist)" } ?: "restarted"
+            }
+        } else {
+            val forward = watchTrail.forward(w.videoId)
+            if (forward != null) { go(forward); "next: $forward (trail)" }
+            else playNext("skip")?.let { "next: $it" } ?: "nothing up next"
+        }.also { Log.i(QuestLog.tag("Watch"), "stick skip $direction: $it") }
+    }
+
     private fun onVideoEnded() {
         if (store.state.value !is AppState.Watching) return
         if (autoplaySetting.value) playNext("video ended") else Log.i(QuestLog.tag("Watch"), "video ended, autoplay off")
@@ -874,9 +929,12 @@ class QuestTubeActivity : AppSystemActivity() {
             registrationId = ScreenRig.registrationId(PanelId.RIGHT),
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
-                    setContent {
+                    setFadingContent(PanelId.RIGHT) {
                         val s by store.state.collectAsState()
-                        val st = s as? AppState.Watching
+                        // Leaving a video, the panel fades out: it keeps the last video's list on show meanwhile.
+                        val held = androidx.compose.runtime.remember { arrayOfNulls<AppState.Watching>(1) }
+                        (s as? AppState.Watching)?.let { held[0] = it }
+                        val st = (s as? AppState.Watching) ?: held[0]?.copy(menusVisible = false)
                         if (st == null) PanelPlaceholder("") else {
                             val info = watchInfo.value?.takeIf { it.videoId == st.videoId }
                             val related = info?.related?.state?.collectAsState()?.value
@@ -902,7 +960,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 UIPanelSettings(
                     shape = QuadShapeOptions(width = size.width, height = size.height),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    style = PanelStyleOptions(), // transparent, so the card's rounded corners show (issue #12)
                 )
             },
         )
@@ -1100,14 +1158,15 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     /** Quad, or the cylinder when the curved setting is on (`03-architecture.md` 6.5). */
-    private fun cylinder() =
-        CylinderShapeOptions(radius = ScreenLayout.CURVE_RADIUS, width = ScreenPlacement.WIDTH_METERS, height = ScreenPlacement.HEIGHT_METERS)
+    /** The curved screen. The video's cylinder takes the video's shape (`ScreenRig.fitVideo`); the page's is the whole box. */
+    private fun cylinder(fit: com.questtube.screen.VideoFit.Fit = com.questtube.screen.VideoFit.Fit(1f, 1f)) =
+        CylinderShapeOptions(radius = ScreenLayout.CURVE_RADIUS, width = ScreenPlacement.WIDTH_METERS * fit.x, height = ScreenPlacement.HEIGHT_METERS * fit.y)
 
     private fun quad() = QuadShapeOptions(width = ScreenPlacement.WIDTH_METERS, height = ScreenPlacement.HEIGHT_METERS)
 
     private fun uiScreenShape(): com.meta.spatial.toolkit.UIPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
 
-    private fun mediaScreenShape(): com.meta.spatial.toolkit.MediaPanelShapeOptions = if (ScreenRig.buildCurved) cylinder() else quad()
+    private fun mediaScreenShape(): com.meta.spatial.toolkit.MediaPanelShapeOptions = if (ScreenRig.buildCurved) cylinder(ScreenRig.buildFit) else quad()
 
     private var doctorJob: kotlinx.coroutines.Job? = null
 
@@ -1220,8 +1279,9 @@ class QuestTubeActivity : AppSystemActivity() {
             registrationId = ScreenRig.registrationId(PanelId.LEFT),
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
-                    setContent {
+                    setFadingContent(PanelId.LEFT) {
                         val s by store.state.collectAsState()
+                        FadeInOnChange(s::class) {
                         when (val st = s) {
                             is AppState.Watching -> VideoDetailsPanel(
                                 info = watchInfo.value?.takeIf { it.videoId == st.videoId },
@@ -1242,6 +1302,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             is AppState.Browsing -> LeftNav(st.page) { store.dispatch(Intent.Navigate(it)) }
                             is AppState.SignedOut -> PanelPlaceholder("")
                         }
+                        }
                     }
                 }
             },
@@ -1249,7 +1310,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 UIPanelSettings(
                     shape = QuadShapeOptions(width = size.width, height = size.height),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    style = PanelStyleOptions(), // transparent, so the card's rounded corners show (issue #12)
                 )
             },
         )
@@ -1262,7 +1323,7 @@ class QuestTubeActivity : AppSystemActivity() {
             registrationId = ScreenRig.registrationId(PanelId.TOP),
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
-                    setContent {
+                    setFadingContent(PanelId.TOP) {
                         val s by store.state.collectAsState()
                         TopBar(
                             canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
@@ -1313,7 +1374,7 @@ class QuestTubeActivity : AppSystemActivity() {
             registrationId = ScreenRig.registrationId(PanelId.TRANSPORT),
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
-                    setContent {
+                    setFadingContent(PanelId.TRANSPORT) {
                         TransportBar(
                             read = ::transportSnapshot,
                             onSeekTo = { dispatch(PlayerIntent.SeekTo(it)) },
@@ -1334,6 +1395,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             menuOpen = transportMenu.value,
                             onMenu = { transportMenu.value = it },
                             onGoLive = { playback.goLive() },
+                            onPlayPause = { dispatch(PlayerIntent.TogglePause) },
                             onPointerOver = { pointerOnTransport = it },
                         )
                     }
@@ -1510,7 +1572,10 @@ class QuestTubeActivity : AppSystemActivity() {
             "${d.videoId}: " + (d.options?.joinToString(", ") { o -> "${o.playlistId}${if (o.contains) " [x]" else ""}${if (o.playlistId in d.pending) " (busy)" else ""}" }
                 ?: if (d.failed) "failed" else "loading") + (d.notice?.let { n -> "; $n" } ?: "")
         } ?: "no playlist dialog"
-        else -> if (command.startsWith("wl ")) {
+        else -> if (command.startsWith("skip ")) {
+            // What a push of the stick does on a Short, without a controller. Ignores whether the video is a Short.
+            onSkip(if (command.removePrefix("skip ").trim() == "-1") -1 else 1)
+        } else if (command.startsWith("wl ")) {
             val id = command.removePrefix("wl ").trim()
             playlistEdits.toggleWatchLater(id); "Watch later toggle sent for $id, known ${playlistEdits.watchLater[id]}"
         } else if (command.startsWith("playlists ")) {
@@ -1705,11 +1770,13 @@ class QuestTubeActivity : AppSystemActivity() {
             registrationId = R.id.screen_panel,
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
-                    setContent {
+                    setFadingContent(PanelId.SCREEN_UI, com.questtube.ui.Qt.Background) {
                       // A new account in use rebuilds the pages, so none keeps the last account's feed (P7-0).
                       androidx.compose.runtime.key(accountEpoch.value) {
                         // Placeholder until P3-3 (sign-in) and Phase 4 (pages).
                         val s by store.state.collectAsState()
+                        // A page change fades the new page in; the same page over time (a feed loading) does not.
+                        FadeInOnChange(when (val c = s) { is AppState.Browsing -> c.page; is AppState.Watching -> "watching"; else -> "signed-out" }) {
                         when (val st = s) {
                             is AppState.SignedOut -> SignInScreen(
                                 st,
@@ -1761,12 +1828,21 @@ class QuestTubeActivity : AppSystemActivity() {
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
                                 ?: PlaceholderList(st.page.toString(), screenList)
-                            is AppState.Watching -> PlaceholderScreen(
-                                playbackProblem.value,
-                                waiting = resuming.value?.let { r -> resumingNote(r) },
-                                onRetry = { playbackProblem.value = null; problemRetry() },
-                                onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
-                            )
+                            is AppState.Watching -> {
+                                // This page stays composed behind the playing video. Its spinner turns only until
+                                // the first frame shows, so it costs nothing during playback (issue #12).
+                                val playing by androidx.compose.runtime.produceState(false) {
+                                    while (true) { value = playback.firstFrameShown; delay(200) }
+                                }
+                                PlaceholderScreen(
+                                    playbackProblem.value,
+                                    waiting = resuming.value?.let { r -> resumingNote(r) },
+                                    spinning = !playing,
+                                    onRetry = { playbackProblem.value = null; problemRetry() },
+                                    onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
+                                )
+                            }
+                        }
                         }
                       }
                     }
@@ -1776,7 +1852,8 @@ class QuestTubeActivity : AppSystemActivity() {
                 val ui = UIPanelSettings(
                     shape = uiScreenShape(),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    // Transparent, so the page can fade over the video; the page paints Qt.Background itself.
+                    style = PanelStyleOptions(),
                 )
                 // The floor glows from the page while browsing (P6-4), so its texture gets mips like the video's.
                 object : com.meta.spatial.toolkit.PanelSettings {
@@ -1791,6 +1868,8 @@ class QuestTubeActivity : AppSystemActivity() {
         const val VIDEO_Z_INDEX = -1
         /** How long a seek made with the menus hidden shows the transport bar. */
         const val SEEK_READOUT_MS = 1500L
+        /** Least time between two skips on a Short: a double push or a bounce must not skip twice. */
+        const val SKIP_GUARD_MS = 250L
         /** P8-1: how long playback waits for the TV player answer before playing flat without it. */
         const val PLAYER_INFO_TIMEOUT_MS = 5_000L
         /** The UI panels' layer order: above the VR180 shape at [com.questtube.scene.ImmersiveVideo.Z_INDEX] (P8-3). */

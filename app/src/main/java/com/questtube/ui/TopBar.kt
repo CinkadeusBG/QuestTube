@@ -1,21 +1,23 @@
 package com.questtube.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,32 +25,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-
+/** [charging]: on a charger, whether or not the battery is taking charge (a full or charge-limited battery is not). */
 data class Battery(val percent: Int, val charging: Boolean)
 
 /** Battery level from the sticky battery broadcast, as `dumpsys battery` reports it. No permission needed. */
-fun readBattery(context: Context): Battery? {
-    val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+fun readBattery(context: Context): Battery? =
+    context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::batteryFrom)
+
+private fun batteryFrom(i: Intent): Battery? {
     val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
     val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
     if (level < 0 || scale <= 0) return null
     val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+    val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+    val charging = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
     return Battery(level * 100 / scale, charging)
 }
 
 /**
  * The top panel (`03-architecture.md` 6.3, STA-1): clock on the left, battery on the right, and back,
- * search, home and account between them. The clock follows the device's 12 or 24 hour setting.
+ * search, home and account between them. The clock follows the device's 12 or 24 hour setting. The battery
+ * follows the system's battery broadcast, so putting the headset on its charger shows at once.
  */
 @Composable
 fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome: () -> Unit, onAccount: () -> Unit) {
@@ -58,10 +68,17 @@ fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome:
     LaunchedEffect(Unit) {
         while (true) {
             now = LocalTime.now()
-            battery = readBattery(context)
             // Wake just after the next minute turns over.
             delay(60_000L - (System.currentTimeMillis() % 60_000L) + 200L)
         }
+    }
+    DisposableEffect(context) {
+        val app = context.applicationContext
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { batteryFrom(i)?.let { battery = it } }
+        }
+        ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { app.unregisterReceiver(receiver) }
     }
     val clock = if (android.text.format.DateFormat.is24HourFormat(context)) {
         now.format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -69,29 +86,58 @@ fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome:
         now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
     }
     QtTheme {
+        val status = statusStyle()
         // No card behind the bar (your request, 17 Dec 2026): buttons and shadowed text float over the dark room.
-        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(clock, color = Qt.Text, style = MaterialTheme.typography.bodyLarge.copy(shadow = TextShadow), modifier = Modifier.width(220.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    QtButton("Back", enabled = canGoBack, onClick = onBack)
-                    QtButton("Search", onClick = onSearch)
-                    QtButton("Home", onClick = onHome)
-                    QtButton("Account", onClick = onAccount)
+        Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The clock and the battery share what the buttons leave, so the buttons stay centred.
+                Text(clock, color = Qt.Text, style = status, maxLines = 1, modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QtButton("Back", icon = QtIcons.Back, enabled = canGoBack, onClick = onBack)
+                    QtButton("Search", icon = QtIcons.Search, onClick = onSearch)
+                    QtButton("Home", icon = QtIcons.Home, onClick = onHome)
+                    QtButton("Account", icon = QtIcons.Account, onClick = onAccount)
                 }
-                Row(Modifier.width(220.dp), horizontalArrangement = Arrangement.End) {
-                    val b = battery
-                    Text(
-                        if (b == null) "" else "${b.percent}%" + if (b.charging) " charging" else "",
-                        color = if (b != null && b.percent <= 15 && !b.charging) Qt.Error else Qt.Text,
-                        style = MaterialTheme.typography.bodyLarge.copy(shadow = TextShadow),
-                    )
-                }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { battery?.let { BatteryReadout(it) } }
             }
         }
+    }
+}
+
+@Composable
+private fun statusStyle() = MaterialTheme.typography.bodyLarge.copy(shadow = TextShadow, fontFeatureSettings = TABULAR)
+
+/**
+ * The battery (issue #12): a bolt while the headset is on its charger, the battery filled to its level, and
+ * the percentage. All of it turns red at 15% or less off the charger.
+ */
+@Composable
+fun BatteryReadout(b: Battery) {
+    val ink = if (b.percent <= 15 && !b.charging) Qt.Error else Qt.Text
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (b.charging) {
+            QtIcon(QtIcons.Bolt, size = 26.dp, tint = ink)
+            Spacer(Modifier.width(4.dp))
+        }
+        BatteryGlyph(b.percent, ink)
+        Spacer(Modifier.width(12.dp))
+        Text("${b.percent}%", color = ink, style = statusStyle(), maxLines = 1)
+    }
+}
+
+/** A battery outline filled to [percent]. */
+@Composable
+private fun BatteryGlyph(percent: Int, ink: Color) {
+    Canvas(Modifier.size(width = 54.dp, height = 28.dp)) {
+        val line = 2.5.dp.toPx()
+        val nub = 4.dp.toPx()
+        val body = Size(size.width - nub - line, size.height - line)
+        drawRoundRect(ink, Offset(line / 2, line / 2), body, CornerRadius(7.dp.toPx()), style = Stroke(line))
+        drawRoundRect(ink, Offset(size.width - nub, size.height * 0.32f), Size(nub, size.height * 0.36f), CornerRadius(nub / 2))
+        val gap = line + 2.5.dp.toPx()
+        val full = body.width + line - 2 * gap
+        // Never so thin that 1% looks empty.
+        val level = (full * percent.coerceIn(0, 100) / 100f).coerceAtLeast(3.dp.toPx())
+        drawRoundRect(ink, Offset(gap, gap), Size(level, size.height - 2 * gap), CornerRadius(3.dp.toPx()))
     }
 }

@@ -1,5 +1,9 @@
 package com.questtube.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,17 +88,25 @@ fun VideoDetailsPanel(
     actions: DetailsActions,
 ) {
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
+        QtCard(dense = true) {
             val page = info?.page
-            when {
-                info == null || (page == null && info.error == null) -> Centered { Text("Loading…", style = Body, color = Qt.Dim) }
-                page == null -> Centered {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("Couldn't load the details.", style = Body, color = Qt.Text)
-                        QtButton("Try again", onClick = onRetry)
+            val stage = when {
+                info == null || (page == null && info.error == null) -> 0
+                page == null -> 1
+                else -> 2
+            }
+            // The spinner gives way to the details by a fade, not a cut.
+            Crossfade(stage, animationSpec = tween(240), label = "details") { at ->
+                when {
+                    at == 0 -> Centered { QtSpinner(spinning = active) }
+                    at == 1 -> Centered {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text("Couldn't load the details.", style = Body, color = Qt.Text)
+                            QtButton("Try again", onClick = onRetry)
+                        }
                     }
+                    page != null -> Details(page, info.comments, active, listState, descriptionExpanded, onChannel, actions)
                 }
-                else -> Details(page, info.comments, active, listState, descriptionExpanded, onChannel, actions)
             }
         }
     }
@@ -135,41 +145,56 @@ private fun Details(
         item { Text(d.title, style = Title, color = Qt.Text) }
         item {
             val counts = listOfNotNull(d.views, d.published?.removePrefix("Published on ")).joinToString(" · ")
-            val likes = d.likes?.let { "$it likes" }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (counts.isNotEmpty()) Text(counts, style = Small, color = Qt.Dim)
-                if (likes != null) Text(likes, style = Small, color = Qt.Dim)
-            }
+            if (counts.isNotEmpty()) Text(counts, style = Small, color = Qt.Dim)
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val rating = e.rating
-                    QtToggle("Like", rating == Rating.LIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending, onClick = actions.onLike)
-                    QtToggle("Dislike", rating == Rating.DISLIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending, onClick = actions.onDislike)
+                    // The like count is the Like button's label, as on YouTube; "Like" when YouTube gives none.
+                    QtToggle(d.likes ?: "Like", rating == Rating.LIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending,
+                        icon = QtIcons.ThumbUp, iconOn = QtIcons.ThumbUpOn, onClick = actions.onLike)
+                    QtToggle("Dislike", rating == Rating.DISLIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending,
+                        icon = QtIcons.ThumbDown, iconOn = QtIcons.ThumbDownOn, onClick = actions.onDislike)
                 }
                 QtToggle(if (e.saved == true) "Saved to Watch later" else "Save to Watch later", e.saved == true, Modifier.fillMaxWidth(),
-                    busy = Engagement.Kind.SAVE in e.pending, onClick = actions.onSave)
+                    busy = Engagement.Kind.SAVE in e.pending, icon = QtIcons.Clock, iconOn = QtIcons.Check, onClick = actions.onSave)
                 actions.notice?.let { Text(it, style = Small, color = Qt.Error) }
             }
         }
         d.channel?.let { name -> item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ChannelRow(name, d.subscribers, d.channelThumbnailUrl, d.channelId?.let { id -> { onChannel(id) } })
                 if (d.channelId != null) QtToggle(if (e.subscribed == true) "Subscribed" else "Subscribe", e.subscribed == true,
-                    Modifier.fillMaxWidth(), busy = Engagement.Kind.SUBSCRIPTION in e.pending, onClick = actions.onSubscribe)
+                    Modifier.fillMaxWidth(), busy = Engagement.Kind.SUBSCRIPTION in e.pending,
+                    icon = QtIcons.Bell, iconOn = QtIcons.BellOn, onClick = actions.onSubscribe)
             }
         } }
         d.description?.takeIf { it.isNotBlank() }?.let { description -> item {
-            Column(Modifier.fillMaxWidth().background(Qt.Raised, Qt.Corner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The whole card opens and closes the description: a large target, and no button inside a card.
+            val open = descriptionExpanded.value
+            val source = remember { MutableInteractionSource() }
+            val hovered by source.collectIsHoveredAsState()
+            val bg by animateColorAsState(if (hovered) Qt.Hover else Qt.Raised, tween(Qt.QUICK_MS), label = "description")
+            Column(
+                Modifier.fillMaxWidth().clip(Qt.Corner).background(bg)
+                    .clickable(interactionSource = source, indication = null) { descriptionExpanded.value = !open }
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 Text(
                     description,
                     style = Small,
                     color = Qt.Text,
-                    maxLines = if (descriptionExpanded.value) Int.MAX_VALUE else 4,
+                    maxLines = if (open) Int.MAX_VALUE else 4,
                     overflow = TextOverflow.Ellipsis,
+                    // Opening and closing slides instead of jumping.
+                    modifier = Modifier.animateContentSize(tween(180)),
                 )
-                QtButton(if (descriptionExpanded.value) "Show less" else "Show more") { descriptionExpanded.value = !descriptionExpanded.value }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (open) "Show less" else "Show more", style = Small.copy(fontWeight = FontWeight.Medium), color = Qt.Dim)
+                    QtIcon(if (open) QtIcons.ChevronUp else QtIcons.ChevronDown, size = 24.dp, tint = Qt.Dim)
+                }
             }
         } }
         item {
@@ -181,7 +206,7 @@ private fun Details(
                 items(comments?.comments.orEmpty(), key = { it.id }) { CommentRow(it) }
                 item {
                     when {
-                        comments == null || comments.loading -> Text("Loading comments…", style = Small, color = Qt.Dim)
+                        comments == null || comments.loading -> QtSpinner(diameter = 48.dp, spinning = active)
                         comments.error != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(if (comments.pages == 0) "Couldn't load comments." else "Couldn't load more comments.", style = Small, color = Qt.Error)
                             QtButton("Try again") { pager?.retry() }
@@ -199,10 +224,11 @@ private fun Details(
 private fun ChannelRow(name: String, subscribers: String?, avatar: String?, onClick: (() -> Unit)?) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
+    val bg by animateColorAsState(if (hovered && onClick != null) Qt.Hover else Qt.Hover.copy(alpha = 0f), tween(Qt.QUICK_MS), label = "channel")
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (hovered && onClick != null) Qt.Hover else Color.Transparent, Qt.Corner)
+            .background(bg, Qt.Corner)
             .let { m -> if (onClick != null) m.clickable(interactionSource = source, indication = null, onClick = onClick) else m }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -230,7 +256,7 @@ private fun CommentRow(c: Comment) {
 @Composable
 private fun Centered(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { content() }
 
-// The side panel is narrow (0.9 m), so its text is a step smaller than the screen's.
+// The side panel is narrower than the screen (1.125 m), so its text is a step smaller than the screen's.
 private val Title = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.SemiBold, lineHeight = 38.sp)
 private val Heading = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Medium)
 private val Body = TextStyle(fontSize = 24.sp, lineHeight = 32.sp)

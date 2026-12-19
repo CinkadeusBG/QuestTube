@@ -40,4 +40,10 @@ class StickInterpreterTest {
         // Push at 0, repeats at 500, 750, 1000, 1250, 1500 (frame times are 11 ms apart).
         assertEquals(5, steps)
     }
+
+    @Test fun onlyTheHeldRepeatsAreMarkedAsRepeats() {
+        val events = (0L..1100L step 11).flatMap { frame(it, r = true) }.filterIsInstance<StickEvent.Step>()
+        // The push, then repeats at 500, 750 and 1000: skipping a Short answers the push alone.
+        assertEquals(listOf(false, true, true, true), events.map { it.repeat })
+    }
 }

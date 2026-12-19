@@ -2,10 +2,8 @@ package com.questtube.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -15,15 +13,20 @@ import com.questtube.state.Page
 @Composable
 fun LeftNav(current: Page, onNavigate: (Page) -> Unit) {
     val pages = listOf(
-        "Home" to Page.Home, "Subscriptions" to Page.Subscriptions, "Channels" to Page.Channels, "Watch later" to Page.WatchLater,
-        "History" to Page.History, "Liked" to Page.Liked, "Playlists" to Page.Playlists,
+        Triple("Home", QtIcons.Home, Page.Home),
+        Triple("Subscriptions", QtIcons.Subscriptions, Page.Subscriptions),
+        Triple("Channels", QtIcons.Channels, Page.Channels),
+        Triple("Watch later", QtIcons.Clock, Page.WatchLater),
+        Triple("History", QtIcons.History, Page.History),
+        Triple("Liked", QtIcons.ThumbUp, Page.Liked),
+        Triple("Playlists", QtIcons.Playlists, Page.Playlists),
     )
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Panel) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                for ((label, page) in pages) {
+        QtCard {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, icon, page) in pages) {
                     val here = page == current || (page == Page.Playlists && current is Page.Playlist)
-                    QtButton(label, Modifier.fillMaxWidth(), selected = here) { onNavigate(page) }
+                    QtButton(label, Modifier.fillMaxWidth(), selected = here, icon = icon, alignStart = true, quiet = true) { onNavigate(page) }
                 }
             }
         }

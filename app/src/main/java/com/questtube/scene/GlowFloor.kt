@@ -215,32 +215,49 @@ enum class GlowSource { VIDEO, PAGE }
  */
 class GlowFloorSystem(
     private val floor: GlowFloor,
-    private val video: Entity,
-    private val page: Entity,
+    /**
+     * The panels are asked for each frame, not held: the curved setting destroys and rebuilds both, and a
+     * texture taken from a destroyed panel crashes the shader's `setTexture` (seen 18 Dec 2026).
+     */
+    private val video: () -> Entity,
+    private val page: () -> Entity,
     private val screen: Entity,
+    /** The picture's shape in the screen box (`ScreenRig.videoFit`). */
+    private val fit: () -> com.questtube.screen.VideoFit.Fit,
     private val viewer: () -> Pose,
     private val source: () -> GlowSource?,
 ) : SystemBase() {
     private val textures = mutableMapOf<GlowSource, SceneTexture>()
     private val asked = mutableSetOf<GlowSource>()
+    /** The entity each texture was taken from; a different one means the panel was rebuilt. */
+    private val taken = mutableMapOf<GlowSource, Entity>()
     private var shown: GlowSource? = null
     private var last: Triple<Pose, Float, Float>? = null
 
     private fun ask(which: GlowSource, entity: Entity) {
+        if (taken[which] != entity) {
+            // The panel was rebuilt: its old texture went with it. Glow from nothing until the new one arrives.
+            taken[which] = entity
+            textures.remove(which)
+            asked -= which
+            if (shown == which) shown = null
+        }
         if (which in asked) return
         systemManager.findSystem<SceneObjectSystem>().getSceneObject(entity)?.let { future ->
             asked += which
-            future.thenAccept { so -> (so as? PanelSceneObject)?.texture?.let { textures[which] = it; shown = null } }
+            future.thenAccept { so ->
+                (so as? PanelSceneObject)?.texture?.let { if (taken[which] == entity) { textures[which] = it; shown = null } }
+            }
         }
     }
 
     override fun execute() {
-        ask(GlowSource.VIDEO, video)
-        ask(GlowSource.PAGE, page)
+        ask(GlowSource.VIDEO, video())
+        ask(GlowSource.PAGE, page())
         // The screen's face is the rig's pose: a curved panel's own entity sits at the curve's centre.
         val pose = getAbsoluteTransform(screen)
-        val scale = video.tryGetComponent<Scale>()?.scale ?: Vector3(1f, 1f, 1f)
-        val now = Triple(pose, ScreenPlacement.WIDTH_METERS * scale.x, ScreenPlacement.HEIGHT_METERS * scale.y)
+        val shape = fit()
+        val now = Triple(pose, ScreenPlacement.WIDTH_METERS * shape.x, ScreenPlacement.HEIGHT_METERS * shape.y)
         if (now != last) {
             last = now
             floor.setScreen(pose, now.second, now.third)

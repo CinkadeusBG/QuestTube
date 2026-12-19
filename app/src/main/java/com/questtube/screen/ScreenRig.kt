@@ -25,6 +25,9 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
     private var visible: Set<PanelId> = emptySet()
     private var fit = VideoFit.Fit(1f, 1f)
 
+    /** The video's shape in the 16:9 box, as last set by [fitVideo]. */
+    val videoFit: VideoFit.Fit get() = fit
+
     /**
      * Switches the two screen panels between quad and cylinder. The docs do not say a panel's shape can
      * change after creation, so both are destroyed and built again; the video gets a new surface, and the
@@ -33,18 +36,44 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
     fun setCurved(value: Boolean) {
         if (value == curved) return
         curved = value
+        beforeVideoRebuild?.invoke()
         for (id in listOf(PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO)) {
             entities.remove(id)?.destroy()
-            entities[id] = build(id, rig, curved, id in visible)
+            entities[id] = build(id, rig, curved, id in visible, fit)
         }
+        builtFit = if (curved) fit else VideoFit.Fit(1f, 1f)
         fitVideo(fit)
         applyLayout()
     }
 
-    /** Gives the picture the video's shape inside the 16:9 box. Only the video panel is scaled. */
+    /** The shape the curved video panel was last built with. */
+    private var builtFit = VideoFit.Fit(1f, 1f)
+
+    /**
+     * Called just before the video panel is destroyed, so the player can let go of its surface first: a
+     * decoder still writing to a destroyed surface fails (seen 18 Dec 2026, "This video can't play here").
+     */
+    var beforeVideoRebuild: (() -> Unit)? = null
+
+    /**
+     * Gives the picture the video's shape inside the 16:9 box. Only the video panel changes. The surface is
+     * always 16:9, so a narrower video is stretched across it and the panel is made narrower to match.
+     * A quad takes the shape from the entity's scale (P2-5). A cylinder layer ignores the scale and the
+     * panel-dimensions component (a Short on the curved screen showed as a wide, squashed picture, 18 Dec
+     * 2026), so on the curved screen the video panel is built with the fitted width and height, and built
+     * again only when a video's shape differs from the last one's.
+     */
     fun fitVideo(fit: VideoFit.Fit) {
         this.fit = fit
-        panels.getValue(PanelId.SCREEN_VIDEO).setComponent(Scale(Vector3(fit.x, fit.y, 1f)))
+        if (!curved) {
+            panels.getValue(PanelId.SCREEN_VIDEO).setComponent(Scale(Vector3(fit.x, fit.y, 1f)))
+        } else if (fit != builtFit) {
+            beforeVideoRebuild?.invoke()
+            entities.remove(PanelId.SCREEN_VIDEO)?.destroy()
+            entities[PanelId.SCREEN_VIDEO] = build(PanelId.SCREEN_VIDEO, rig, true, PanelId.SCREEN_VIDEO in visible, fit)
+            builtFit = fit
+            applyLayout()
+        }
     }
 
     fun applyLayout() {
@@ -79,6 +108,10 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         @Volatile var buildCurved = false
             private set
 
+        /** The video's shape, read by the curved video panel's registration when it is built. */
+        @Volatile var buildFit = VideoFit.Fit(1f, 1f)
+            private set
+
         fun create(): ScreenRig {
             val rig = Entity.create(listOf(ScreenPlacement.facingUser()))
             val curved = startCurved
@@ -86,8 +119,9 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
             return ScreenRig(rig, panels).also { it.curved = curved }
         }
 
-        private fun build(id: PanelId, rig: Entity, curved: Boolean, visible: Boolean): Entity {
+        private fun build(id: PanelId, rig: Entity, curved: Boolean, visible: Boolean, fit: VideoFit.Fit = VideoFit.Fit(1f, 1f)): Entity {
             buildCurved = curved
+            buildFit = fit
             return Entity.createPanelEntity(
                 registrationId(id),
                 localTransform(ScreenLayout.pose(id, curved)),
