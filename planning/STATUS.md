@@ -4,47 +4,102 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 closed on 17 Dec 2026 after your headset checks, on branch `phase-2`. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1.
-- **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
-- **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **Paused at your word (18 Dec 2026, "we're good where we are"):** P7-5's release walk-through, then P7-6 and P7-7. Summary of the product: `REPORT.md`.
-- **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
-  - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
-  - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
-  - Also during the walk-through: "Add another account" in the release app signed in @Cinkadeus at 16:55:30, and it became the account in use, with @eriklensherr51 saved. Writes stayed refused on it (history reporting: WriteRefusedException, three times).
-  - Your choice (18 Dec 2026): research, then fix. Done so far:
-    - The wait is usable: the loading page reads "YouTube needs a moment. Resuming at 1:12 in 23 s.", and stick seeks and the seek bar move where it resumes. Checked with the debug-only `fake-403`, which asks YouTube for nothing: seeks moved the resume point to 0:22, a bar jump moved it to 2:00, and it resumed at 120 s and played (`captures/screens/p7-5-resuming.png`).
-    - Research, read-only (yt-dlp, NewPipe, NewPipeExtractor, YouTube.js; no Google requests): nothing documents this trigger. NewPipe's own player fetches `VISIONOS` URLs differently from us: POST with the body `78 00`, a request number `rn`, `TE: trailers` and the visionOS user agent. We sent plain GETs with a desktop Chrome agent. NewPipeExtractor v0.27.1 is still the latest release. yt-dlp reports Android VR 1.65.10 URLs 403'd since August 2026, which fits our second resolver's 403 at about a minute.
-    - The app now fetches `VISIONOS` URLs like NewPipe (`playback/StreamRequests.kt`; the agent comes from NewPipeExtractor via `ClientProfiles.streamUserAgent`). Trigger runs since (early forward seeks, one run at a time, test account): 3 of 4 played on, and 1 still drew the 403 at 61 s. Before the change: 4 of 5 in your walk-through and 3 of 5 on 17 Dec. Suggestive, not proven.
-    - New in that failed run: the delayed resume (69 s after the start) was refused at the same byte again. So the "wait out the first minute" rule does not always hold; it then showed "Couldn't continue this video." with Try again.
-    - Your choice (18 Dec 2026): try bounded requests. `playback/ChunkedDataSource.kt` now asks for `VISIONOS` streams in pieces of at most 10 MiB, as yt-dlp does (`CHUNK_SIZE`); a 4K segment had gone out as one 17 MB request. Each piece is its own request with its own `rn`. The session line now counts stream requests. Four trigger runs: `xeXV1KoX034` twice and `KFfBPN_mdkI` played on (to 1:51, 1:51, 2:27). `2p2KIwbndPI` drew the 403 at 64 s again, and its delayed resume, from a fresh lookup 66 s after the start, was refused at once.
-    - That refused piece (itag 399, byte 14948971, 780322 bytes) is the very one refused in your walk-through at 16:56: three refusals over 25 minutes, from three lookups. From the PC bench (`resolve 2p2KIwbndPI --resolver newpipe --range 399:14948971+780322`, new, one request in the app's request shape) the same piece came back **HTTP 206** at 17:24. So YouTube serves it; the refusal belongs to the headset's state for that video, and it outlasts a fresh lookup and a minute's wait.
-    - Totals with today's changes: 6 of 8 trigger runs played on. Before them: 7 of 10 failed (your walk-through and 17 Dec). R29 is reduced, not fixed.
-  - Your choices of 18 Dec 2026: a new key in `.questtube` under your home folder, and the debug build as its own app, `com.questtube.debug` ("QuestTube debug").
-  - The old `com.questtube` (debug-signed) was uninstalled to make room for the release build. That removed its sign-ins: the test account and the saved @Cinkadeus.
-  - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
-- **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
-- **Polish list** (for the end, from your notes and the agent's):
-  - The search bar's frame is tight around its scaled-up text (P4-4). You confirmed on 18 Dec 2026: the text box's height needs adjusting.
-  - History tiles show no age (P4 checks).
-  - Any tweaks you name after trying a phase. R29 stays open with the media trace on.
-- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Phases 0 to 8 closed.** Phase 7 and Phase 8 closed on 18 Dec 2026 at your word: "All items check out, works great". That covers the VR180 check (D5), the release walk-through (P7-5), your own account signed in (P7-7, the last word on D2), and the earlier headset items (P7-1 smoothness, P7-4 headset off, the key backup). All on branch `phase-7`, not yet merged to `main`.
+- **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
+- **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
+- **What is next:** the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
+- **Styling:** you asked on 17 Dec 2026 for visual polish to come last. The polish list is clear; add to it as you use the app.
+- **Blocked on:** nothing.
 
 ## Waiting on you
 
-- **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
-- **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
-- **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
-- **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
-- Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
-- `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
+- **A week of normal use.** Keep a list of annoyances; they become the next tasks.
+- **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
+- **Merging:** `phase-7` holds Phases 7 and 8. Say if you want it merged to `main` and pushed.
 
 ## Log
+
+### 2026-12-18 — P7-7 done; Phases 7 and 8 closed
+- **Your word, 18 Dec 2026:** "I am BEYOND pleased with these results. It even does the transition to and from vr180 seamlessly and better than the old Youtube app did. All items check out, works great carry on." Taken as passing every item then on your list:
+  - VR180 in the headset: D5 closed.
+  - The release walk-through (P7-5's remaining check).
+  - Your own account signed in (P7-7): home, subscriptions, history, Watch Later and playlists are yours. D2 closed.
+  - P7-1 smoothness, P7-4 headset off, and the backup of `release.jks` and `signing.properties`.
+- **P7-7's code:** the app's write guard (`QuestTubeActivity.writeGuard`) now lets the release build write on any signed-in account. The debug build keeps the test-account-only rule, so commands the agent sends cannot write to your account. The bench's guard is unchanged (`AGENTS.md`).
+- Release and debug builds rebuilt and installed over the old ones, with the same key, so sign-ins stayed. The release app started cleanly, signed in. No write was sent to your account to test it; your first like will show it.
+- `:youtube` and `:app` tests pass.
+- Not run: the diagnostics page on your account (read-only). The release build has no debug command receiver, so it needs a press: Settings → Help → Diagnostics.
+
+### 2026-12-18 — P8-3 done: VR180 on the SDK's 180 shape, menus in front; 360 flat (your choice)
+- **Your choice:** flat 360 for the MVP. 360 videos play on the screen as before; P8-4 (cubemaps) is deferred.
+- **Found:** the VR180 test video's 16:9 formats draw correctly on `Equirect180ShapeOptions` with left-right stereo: straight lines, no seam. The black seen before was layer order. With the shape's layer at `zIndex` 1 and the UI panels' layers lifted to 2 (`PanelSceneObject.layer.setZIndex`), the picture fills the view and the menus draw in front. Full report: `planning/spikes/P8-vr180.md`.
+- **Now the default:** `ImmersiveVideo` builds the 180 shape for every VR180 video. The flat picture, floor and glow hide while it shows; Back removes it and brings them back. 360 uses it only with debug `sphere on`. The UI layers go to 2 at start-up and again after the curved setting rebuilds the screen page.
+- **Headset checks, debug build, default settings:**
+  - `select 4SuahQ5YRhg` (VR180): shape built, AV1 3840x2160@60 in hardware, 0 dropped; a waterfall fills the view (`captures/screens/p8-3-vr180.jpg`); with B the menus are in front and readable (`p8-3-vr180-menus.jpg`). Both git-ignored.
+  - `back`: Home, with the screen, floor and reflection back.
+  - `select 9bZkp7q19f0` (flat), B: unchanged, menus in front of the picture, glow on the floor.
+  - `select tR8ZtyhSDYw` (360): `sphere false`, plays on the flat screen.
+  - `:youtube` and `:app` tests pass.
+- **Decisions:** D5 answered (VR180: yes, SDK shape; 360: flat), to close after your headset check. `03-architecture.md` §10 rewritten to match.
+- **Not checked:** stereo (Meta Cam shows one eye). It is on your list.
+
+### 2026-12-18 — P8-2 stopped: YouTube's 360 frames are cubemaps, and the equirect layer cannot sit under the menus
+- **Built:** `scene/ImmersiveVideo.kt`, a direct-to-surface panel with `Equirect360ShapeOptions` (20 m), its stereo mode from the projection (`UpDown` for top-bottom). It is built when a 360 video starts, at the head and facing the screen's direction; the player's output moves to it, and the flat picture and floor hide (`GlowFloor.visible`). Leaving the video moves the output back.
+- **Headset, `select tR8ZtyhSDYw` (360 mono), debug-only `sphere-z` to try layer orders:**
+  - Log: projection read, sphere built, surface attached, AV1 3840x2160 in hardware, history reported from the reused TV answer.
+  - `zIndex` -2 (an underlay, like the flat video at -1): black. The picture shows only through holes the UI panels punch in the eye buffer. The equirect shape turns off its own hole mesh (`includeGlass = false`, read from the 0.15.0 class).
+  - `zIndex` 0: the whole sphere shows with the menus hidden. With the menus up, a large black area covers most of it again.
+  - `zIndex` 1: the sphere covers everything, menus included. UI panels in 0.15.0 offer no `zIndex` of their own.
+  - In every view, a hard horizontal seam runs across the middle, and the rider's face lies sideways below it.
+- **Why:** the formats' sizes (`youtube-cli/captures/tvplayer-*.json`, git-ignored). For the mono 360 video every format below 8K is 16:9 (3840x2160 down to 256x144), and only itag 571, AV1 7680x3840, is 2:1. All are labelled `EQUIRECTANGULAR`. A 16:9 frame with a seam at half height and a rotated bottom row is a 3x2 cubemap layout (the unverified lead in `06-research.md`, "Some 360 videos are served in an equi-angular cubemap layout"). The stereo test video is 16:9 at every size, 8K included.
+- **So** the roadmap's P8-2 (the SDK's equirect shape) cannot show YouTube's usual 360 formats, and P8-4 (cubemaps "only if needed") is needed. Stopped here, as `AGENTS.md` asks when a fix means changing the architecture. Options under "Waiting on you".
+- **Until then:** `ImmersiveVideo.enabled` is false, so 360 videos play flat on the screen as before. Debug-only `sphere on`, `sphere-z N` and `projection` stay for the next attempt.
+
+### 2026-12-18 — P8-1 done: projection read before playback; immersive videos badged in lists
+- **Source:** the signed-in TV `player` response, read with the bench's `tvplayer --capture` on the three immersive test videos (one request each, 2 s apart, test account):
+  - 360 mono `tR8ZtyhSDYw`: adaptive video formats say `EQUIRECTANGULAR`.
+  - 360 stereo `G6-hgdatqFc`: `EQUIRECTANGULAR_THREED_TOP_BOTTOM`.
+  - VR180 `4SuahQ5YRhg`: formats say `RECTANGULAR`; `playerConfig.vrConfig.partialSpherical` is true. Android VR calls the same formats `MESH`.
+  - NewPipeExtractor gives no projection (P1-6), so the TV answer is the one source that covers every video.
+- **`:youtube`:** `streams/VideoProjection.kt` (shape: flat, 360, VR180; stereo: mono, top-bottom, left-right; YouTube's own name kept). `history/TvPlayer.kt` makes the read-only TV `player` call. `TvHistoryReporter.start(info)` reuses its answer for the tracking URLs, so a played video still costs one `player` call. That call is now made on every account (it is a read); the write guard still refuses the history pings on any account but the test account.
+- **Lists:** `VideoItem.immersive`, from the tile's "VR180" or "360°" badge (TV `metadataBadgeRenderer.label`; search `badgeViewModel.badgeText`, seen in a `raw search query=vr180` capture). Grid tiles and Up next show it top left.
+- **App:** before each video's first start it fetches the TV answer (5 s timeout; on failure it plays flat and skips history), logs `projection …`, and keeps it for resumes and Try again. Debug `projection` prints it.
+- **Bench:** `projection VIDEO_ID...`. `doctor` has a new `projection` line on the 360 test video.
+- **Checks:**
+  - `projection tR8ZtyhSDYw G6-hgdatqFc 4SuahQ5YRhg 9bZkp7q19f0`: SPHERE_360 MONO, SPHERE_360 TOP_BOTTOM, VR180 LEFT_RIGHT, flat. Tracking URLs present for all four.
+  - `doctor`: all 18 lines pass, 21 InnerTube requests, 0 writes.
+  - Headset, debug build, `goto search vr180`: every result tile shows a "VR180" badge top left (screenshot looked at, not kept: the results show third-party thumbnails).
+  - Headset, `select tR8ZtyhSDYw`: `projection SPHERE_360 MONO (EQUIRECTANGULAR)`, then `History: playback reported at 0 s` with no second `player` call.
+  - New tests: `VideoProjectionTest` (7), a tile badge test in `TvFeedParserTest`. `:youtube` and `:app` tests pass.
+- **VR180's eye layout** (left-right) is taken from Google's VR180 format and is for P8-3 to check.
+
+### 2026-12-18 — R29: one fallback to a lower quality after the resume is refused too
+- When the resumed video (fresh lookup) is refused with 403 again, the app plays the next lower quality, another format, from that same lookup's URLs, from where it stopped. Once per video; only then "Couldn't continue this video." Only when the refused format is the video's (`Recovery.fallbackHeight`; a refused audio format gives up as before). No new lookup is made.
+- Why: the refusal seen on 18 Dec stuck to one piece of one format across three lookups and 25 minutes, while the bench fetched it fine.
+- Headset check with debug `fake-403` (asks YouTube for nothing), `9bZkp7q19f0`: first `fake-403` → resumed at 10 s from a fresh lookup (1080p); second at 29 s → "403 again on itag ? at 29 s: falling back to 720p"; played on to 36 s, 0 dropped.
+- Whether another format escapes a real refusal is not yet seen. 4 new tests in `RecoveryTest`.
+
+### 2026-12-18 — P7-5 agent check: the 30-minute soak passes
+- Debug build, test account, `play xeXV1KoX034` (30:18, 2160p60), no seeks, autoplay off for the run and back on after. `pos` every minute.
+- Session line: VP9 3840x2160 in hardware, 108,944 frames rendered, 0 dropped, 0 stalls, played to the end (1818 s), 948 stream requests, no refusal.
+- The whole log (`captures/p7-5/soak.log`, not committed): no error or warning line from QuestTube or the player. The warnings present are the system's (`RuntimeTelemetryThread`, `HorizonStandalone`, `OVRInput`).
+- The `play` command drives the player directly, outside `Watching`, so this run reported no history.
+- P7-5's other agent check, the Phase 5 walk-through on the release build, is the one you stopped on R29.
+
+### 2026-12-18 — Polish list cleared: the search bar's frame; History tiles' age
+- **Search bar (P4-4 note):** the frame was too short for its text, and the search icon was tiny. The cause: the bar was enlarged by giving it a 3× `LocalDensity`. That scales its text, but the UI Set reads the bar's height (46 dp) and icon size (24 dp) through `dimensionResource`, which divides by the density, so those stayed small. The bar is now laid out at its own size and drawn 3× larger through a graphics layer (`Modifier.scaledUp` in `ui/SearchPage.kt`). Frame, icons and text grow together, and Compose maps pointer input through the layer.
+  - Headset, debug build, `goto search`, then `type rick ast`: the text sits inside a full-height rounded frame, with a normal search icon and the microphone at the right, and suggestions below (`captures/screens/p7-polish-search-bar.jpg`).
+  - Yours: point at the bar and check the system keyboard still comes up, and the mic still works.
+- **History tiles show no age:** nothing to fix. The TV client's History response (`captures/history-FEhistory-p1.json`) carries title, channel, view count and duration for each tile, and no age or watched date anywhere. The other feeds carry "… ago" text, and those tiles show it.
+- `:youtube` and `:app` unit tests pass.
+
+### 2026-12-18 — P7-6 done: README, "When YouTube breaks playback"
+- `README.md` rewritten: it still described Phase 0. It now covers the modules, both builds (`com.questtube` and `com.questtube.debug`), and the new section **When YouTube breaks playback**:
+  1. Find out what is broken: Settings → Help → Diagnostics on the headset, `doctor` and `resolve --resolver …` on the PC, the `QuestTube/Playback` log line.
+  2. What each failure message on the screen means, with the exact texts from `playback/Failures.kt` and the R29 countdown.
+  3. Fixes, cheapest first, as architecture §4.8: update NewPipeExtractor, refresh `ClientProfiles.kt` from yt-dlp and YouTube.js, fix the named parser against a fresh capture in `captures/`, then read what yt-dlp did.
+  4. What not to do: request loops, bursts, retrying a 4xx, writes on the main account, bumping the Spatial SDK alongside.
+- Check: the section exists, and every command, menu label and screen text in it was checked against the code (`Main.kt`, `Resolve.kt`, `SettingsScreen.kt`, `Failures.kt`, `QuestTubeActivity.kt`).
 
 ### 2026-12-18 — P7-4 done: headset off pauses, headset on resumes
 - **How:** `AppSystemActivity` in Spatial SDK 0.15.0 has `onHMDUnmounted()` and `onHMDMounted()` (listed in the 0.15.0 reference without descriptions). The activity overrides them:

@@ -20,6 +20,9 @@ import kotlin.random.Random
 interface HistoryReporter {
     /** Called when playback starts. Returns null when YouTube gave no tracking URLs for the video. */
     suspend fun start(videoId: String): PlaybackReport?
+
+    /** As [start], from a `player` answer already fetched for this playback (P8-1): no second `player` call. */
+    suspend fun start(info: TvPlayer.Info): PlaybackReport? = start(info.videoId)
 }
 
 /** One playback's reports. Positions are seconds into the video. */
@@ -42,11 +45,14 @@ class TvHistoryReporter(
     private val random: Random = Random.Default,
 ) : HistoryReporter {
 
-    override suspend fun start(videoId: String): PlaybackReport? = withContext(Dispatchers.IO) {
+    override suspend fun start(videoId: String): PlaybackReport? {
         guard.check()
-        val sts = script.info().signatureTimestamp
-        val player = innerTube.call(ClientProfiles.TV, "player", playerBody(videoId, sts)).json
-        val urls = TrackingUrls.from(player) ?: return@withContext null
+        return start(TvPlayer(innerTube, script).fetch(videoId))
+    }
+
+    override suspend fun start(info: TvPlayer.Info): PlaybackReport? = withContext(Dispatchers.IO) {
+        guard.check()
+        val urls = info.tracking ?: return@withContext null
         val cpn = cpn(random)
         innerTube.ping(ClientProfiles.TV, TrackingUrls.playback(urls.playback, cpn, 0.0))
         object : PlaybackReport {

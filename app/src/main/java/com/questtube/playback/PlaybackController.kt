@@ -121,7 +121,8 @@ class PlaybackController(context: Context) {
                 trace.add("PLAYER ERROR $detail")
                 val network = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-                onError?.invoke(Failure(http?.responseCode, network, error.errorCodeName, player.currentPosition))
+                val itag = http?.dataSpec?.uri?.getQueryParameter("itag")?.toIntOrNull()
+                onError?.invoke(Failure(http?.responseCode, network, error.errorCodeName, player.currentPosition, itag))
                 trace.write("session $label, error at ${player.currentPosition} ms")
                 logSessionLine("error ${error.errorCodeName}")
             }
@@ -152,7 +153,7 @@ class PlaybackController(context: Context) {
      * Why the player stopped: an HTTP status ([httpCode], e.g. R29's 403), a lost connection ([network]), or
      * something else such as the decoder ([codeName]). [positionMs] is where it stopped.
      */
-    data class Failure(val httpCode: Int?, val network: Boolean, val codeName: String, val positionMs: Long)
+    data class Failure(val httpCode: Int?, val network: Boolean, val codeName: String, val positionMs: Long, val itag: Int? = null)
 
     /** Told on the main thread when the player stops on an error (R29, P5-9). */
     var onError: ((Failure) -> Unit)? = null

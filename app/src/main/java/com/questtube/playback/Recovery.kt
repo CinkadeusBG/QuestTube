@@ -13,4 +13,17 @@ object Recovery {
 
     /** How long to wait before the new lookup, given when the video started and the time now. */
     fun delayMs(startedAtMs: Long, nowMs: Long): Long = (startedAtMs + MIN_SINCE_START_MS - nowMs).coerceAtLeast(0)
+
+    /**
+     * After the fresh lookup is refused too: the quality cap to fall back to, or null to give up.
+     * Seen on 18 Dec 2026 (STATUS): the same piece of one video format was refused on the headset across
+     * three lookups and 25 minutes, so the next lower quality, which is another format, is tried once.
+     * Only when the refused format is the video's ([refusedItag] null means unknown, and counts).
+     * [qualities] are the playable heights, highest first.
+     */
+    fun fallbackHeight(qualities: List<Int>, currentHeight: Int?, videoItag: Int?, refusedItag: Int?): Int? {
+        if (refusedItag != null && videoItag != null && refusedItag != videoItag) return null
+        val current = currentHeight ?: return null
+        return qualities.firstOrNull { it < current }
+    }
 }

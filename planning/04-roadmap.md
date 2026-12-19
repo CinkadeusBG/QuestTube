@@ -273,9 +273,9 @@ Use a secondary Google account for this phase: the test account. A brand-new acc
 | P7-2 | Resolver chain health: remember the last working resolver, fall through on failure, show which one is in use on a diagnostics page that runs the same checks as the `doctor` debug command from P3-10. *Done 18 Dec 2026: a resolver that errs is moved to the back for 10 minutes only when a later one plays the same video; Settings → Help → Diagnostics.* |
 | P7-3 | Performance pass with menus open and while scrolling. If UI work stalls rendering, move the panels to their own process. *Done 18 Dec 2026: no stalls from UI work; the only cost found is the page glow's mip chain while Home scrolls (STATUS).* |
 | P7-4 | Headset off mid-video pauses. Headset on resumes at the same place. *Done 18 Dec 2026: `onHMDUnmounted` / `onHMDMounted`; a video you paused stays paused.* |
-| P7-5 | Release build: signed with a personal key, shrinker rules for serialization and NewPipeExtractor, debug features gone. |
-| P7-6 | `README.md` section: what to do when YouTube breaks playback. |
-| P7-7 | You sign the Premium account in. This comes last, after the agent checks below. From here on the agent sends the app no command that writes to the account without asking. |
+| P7-5 | Release build: signed with a personal key, shrinker rules for serialization and NewPipeExtractor, debug features gone. *Done 18 Dec 2026: R8 off (it broke the Spatial SDK); soak and your walk-through passed.* |
+| P7-6 | `README.md` section: what to do when YouTube breaks playback. *Done 18 Dec 2026.* |
+| P7-7 | You sign the Premium account in. This comes last, after the agent checks below. From here on the agent sends the app no command that writes to the account without asking. *Done 18 Dec 2026: the release build writes on your account; the debug build stays on the test account.* |
 
 **Agent checks**
 
@@ -300,10 +300,10 @@ After P7-7, with your go-ahead: the diagnostics page passes on your account. It 
 
 | Task | Work |
 | --- | --- |
-| P8-1 | Read projection and stereo layout from the resolver. Badge immersive videos in lists. |
-| P8-2 | 360 equirectangular, mono and top-bottom stereo. Immersive mode hides the screen, floor and glow. Controls float in front. B still toggles the menus. Back returns to the flat screen. |
-| P8-3 | VR180 spike: parse the per-eye mesh, render it with the video as texture. If that is not feasible, measure how wrong the SDK's 180 shape looks and decide. Report in `planning/spikes/P8-vr180.md`. |
-| P8-4 | Cubemap-layout 360, only if test videos turn out to need it. |
+| P8-1 | Read projection and stereo layout from the resolver. Badge immersive videos in lists. *Done 18 Dec 2026: from the signed-in TV `player` answer, which history reporting reuses.* |
+| P8-2 | 360 equirectangular, mono and top-bottom stereo. Immersive mode hides the screen, floor and glow. Controls float in front. B still toggles the menus. Back returns to the flat screen. *18 Dec 2026: 360 plays flat for the MVP, your choice; YouTube's 360 formats are cubemaps. The immersive mode described here is built for VR180 (P8-3).* |
+| P8-3 | VR180 spike: parse the per-eye mesh, render it with the video as texture. If that is not feasible, measure how wrong the SDK's 180 shape looks and decide. Report in `planning/spikes/P8-vr180.md`. *Done 18 Dec 2026: the SDK's 180 shape draws YouTube's VR180 formats correctly; now the default for VR180.* |
+| P8-4 | Cubemap-layout 360, only if test videos turn out to need it. *They do; deferred past the MVP, your choice of 18 Dec 2026.* |
 
 This phase leans on you more than any other. The agent cannot turn its head.
 

@@ -19,10 +19,10 @@ It is built in Kotlin on the Meta Spatial SDK 0.15.0, with Media3 ExoPlayer for 
 | 4. Browsing | Home, Subscriptions, Watch Later, History, Liked, Playlists, channels, search | Closed 17 Dec |
 | 5. Watching | Full-screen playback, controls, details and comments, Up next, likes, live | Closed 17 Dec |
 | 6. Floor glow | The floor lit and reflecting from the screen | Closed 18 Dec |
-| 7. Hardening | Accounts, refresh rate, diagnostics, performance, headset off, release build | P7-0 to P7-4 done. P7-5 built and installed, walk-through paused. P7-6 and P7-7 not started |
-| 8. VR180 and 360 | Optional | Not started |
+| 7. Hardening | Accounts, refresh rate, diagnostics, performance, headset off, release build | Closed 18 Dec |
+| 8. VR180 and 360 | VR180 immersive, 360 flat (your choice), immersive videos badged | Closed 18 Dec |
 
-All of Phases 0 to 6 were closed after your headset checks.
+All of Phases 0 to 8 were closed after your headset checks. The first version is done.
 
 ---
 
@@ -62,6 +62,7 @@ All of Phases 0 to 6 were closed after your headset checks.
   - Selecting the channel name opens the channel.
   - Autoplay, and next and previous within a playlist.
 - **Writes (EXT-2):** like and dislike, subscribe, Save to Watch Later. The UI updates at once and rolls back if YouTube refuses.
+- **VR180 and 360 (PLY-10):** VR180 videos play around you on a half-sphere, in stereo, with the screen and floor gone and the menus in front. 360 videos play flat on the screen for now: YouTube packs them as cubemaps, which the SDK's sphere shows wrongly. Both are badged in lists.
 - **Live streams (EXT-3):** a live badge, seeking within the DVR window, and a jump back to live.
 - **History reporting:** watching a video adds it to your YouTube history.
 - **Headset off:** taking the headset off pauses the video, and putting it back on resumes it. A video you paused yourself stays paused.
@@ -83,7 +84,7 @@ The main design points:
 - **Two stream sources, in order:** NewPipeExtractor first, then YouTube's Android VR client. A source that fails is moved to the back for 10 minutes, but only when the other one plays the same video. A bot check pauses that source.
 - **The video panel is a compositor layer.** Decoded frames go straight to the surface, behind the UI panels.
 - **Tokens stay out of the repo.** They are encrypted with an Android Keystore key on the headset, and kept under `.questtube` in your home folder on the PC.
-- **A guard on writes:** until P7-7, the app sends likes, subscribes, saves and history reports only on the named test account. It refuses them before sending on any other account.
+- **A guard on writes:** the debug build, which the agent drives, sends likes, subscribes, saves and history reports only on the named test account, and refuses them before sending on any other. The release build writes on your account.
 
 ---
 
@@ -111,38 +112,7 @@ The main design points:
 1. **R29: YouTube sometimes refuses a stream about a minute in.** It is caused by fast forward seeks in a video's first minute.
    - **Reduced:** the app now fetches streams the way NewPipe's own player does, in requests of 10 MiB or less. 6 of 8 test runs then played on, against 7 of 10 failing before.
    - **When it happens:** the screen shows a countdown ("Resuming at 1:12 in 23 s"), and you can still move the resume point. Sometimes YouTube keeps refusing that video on the headset for a few minutes, and the app ends on "Couldn't continue this video." with Try again and Play next.
-   - **An untried idea:** switch to another format of the same video instead of giving up.
-2. **Your main account cannot write yet.** It is saved in the release app. Likes, subscribes, saves and history reports are refused on it until P7-7 lifts the test-account guard.
+   - **Since then:** if the fresh lookup is refused too, the app falls back once to a lower quality (another format) from the same lookup, before giving up. Tested with a simulated refusal, not yet with a real one.
+2. **Writes:** the release build writes on your account. The debug build, which the agent drives, writes only to the test account.
 3. **The Android VR stream source is weak.** yt-dlp reports that YouTube has refused these streams since August 2026, which matches the 403s we saw at about a minute. NewPipe carries almost all playback.
 4. **R8 shrinking is off.** The Spatial SDK crashed under it, and none of Meta's own samples use it. The release APK is 92 MB, mostly the SDK's native libraries.
-5. **Not done in Phase 7:**
-   - The release walk-through (P7-5's check).
-   - The README section "When YouTube breaks playback" (P7-6). The README still describes Phase 0.
-   - Signing in the Premium account with writes allowed (P7-7).
-   - The 30-minute soak test.
-6. **Polish list:**
-   - The search box's height.
-   - History tiles show no age.
-7. **Phase 8** (VR180 and 360) is not started.
-
----
-
-## Using it
-
-- **Two apps on the headset:**
-  - **QuestTube** is the release build, for everyday use.
-  - **QuestTube debug** is for testing on the test account; it takes debug commands.
-- **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update means uninstalling the app and signing in again.
-- **Build and install:** `gradlew.bat :app:assembleRelease`, then install `app\build\outputs\apk\release\app-release.apk`. `SETUP.md` covers both builds.
-- **If playback breaks:**
-  - Open Diagnostics on the headset, or run `gradlew :youtube-cli:run --args="doctor"` on the PC.
-  - The stream lookup depends on NewPipeExtractor, pinned at v0.27.1. When YouTube changes, a newer release is usually the fix.
-
-## Where things are
-
-| What | Where |
-| --- | --- |
-| The plan, decisions and risks | `planning/` |
-| Each task's evidence, and what is waiting on you | `planning/STATUS.md` |
-| Rules for anyone changing the code | `AGENTS.md` |
-| First-run setup, build and install | `SETUP.md` |

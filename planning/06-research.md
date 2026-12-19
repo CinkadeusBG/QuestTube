@@ -86,6 +86,7 @@ Take exact values from current reference source at build time, never from memory
 | YouTube marks formats with a projection type. `EQUIRECTANGULAR` and `MESH` both occur. | [Invidious commit](https://git.linux.ucla.edu/lug/invidious/commit/50c8afb525429dcdb5a9b9bb4cf798ee9f62da2a) |
 | VR180 uses a mesh projection: the file carries two meshes, one per eye, so it suits fisheye lenses. It is not plain 180° equirectangular. | [Google spatial-media VR180 spec](https://github.com/google/spatial-media/blob/master/docs/vr180.md) |
 | A WebXR project gets unencrypted MESH and EQUIRECTANGULAR streams up to 4320p from a VR-capable client and parses the mesh boxes itself. Good reference for Phase 8. | [youtubeWebXr](https://github.com/mmis1000/youtubeWebXr) |
+| Seen 18 Dec 2026 (STATUS, P8-2): YouTube labels all of a 360 video's formats `EQUIRECTANGULAR` (or `…_THREED_TOP_BOTTOM`), but below 8K they are 16:9 and drawn on the SDK's equirect shape they show a seam at half height and a rotated bottom row: a 3x2 cubemap layout. Only the mono test video's 8K AV1 (7680x3840) is 2:1. VR180 is labelled `RECTANGULAR` on TV with `playerConfig.vrConfig.partialSpherical: true`. Tiles carry "360°" and "VR180" badges. | STATUS |
 
 **(unverified)**: Media3 ships a parser for the mesh box (`androidx.media3.exoplayer.video.spherical.ProjectionDecoder`). Some 360 videos are served in an equi-angular cubemap layout, which neither SDK shape handles.
 

@@ -393,13 +393,14 @@ The floor and glow are hidden in immersive 360 and VR180 playback.
 
 ## 10. VR180 and 360
 
-Nice to have, last phase, and the architecture leaves room: `StreamResolver` already returns projection and stereo layout, and `Watching` already has an immersive mode.
+Nice to have, last phase.
 
 | Kind | Approach | Confidence |
 | --- | --- | --- |
-| 360, equirectangular, mono or top-bottom stereo | Swap the quad for `Equirect360ShapeOptions` with the matching stereo mode. Controls detach and float in front. | High |
-| VR180 | YouTube delivers a per-eye mesh, not plain 180° equirectangular, so the SDK's 180 shape will not be exact. Needs the mesh parsed from the stream and drawn as custom geometry with the video as its texture. | Low until spiked, decision D5 |
-| 360 in cubemap layout | Needs a custom shader. Prefer an equirectangular format whenever one is offered. | Low |
+| VR180 | **Built (P8-3).** `Equirect180ShapeOptions` with `StereoMode.LeftRight`, its own direct-to-surface panel (`ImmersiveVideo`) built at the head when the video starts. Its layer is at `zIndex` 1 and the UI panels' layers at 2, so it sits above the eye buffer and below the menus. The screen, floor and glow hide. YouTube's 16:9 VR180 formats draw correctly on it; no mesh parsing needed. | Seen on the headset; stereo awaits your check (D5) |
+| 360 | **Flat on the screen, your choice for the MVP (18 Dec 2026).** YouTube's 16:9 360 formats are cubemaps labelled `EQUIRECTANGULAR`, which the SDK's 360 shape draws wrongly (`planning/spikes/P8-vr180.md`). A correct 360 needs our own mesh and a cubemap shader in the scene. | Deferred |
+
+The projection comes from the signed-in TV `player` answer, fetched once before playback (P8-1); NewPipe gives none. The SDK's equirect shapes have no hole mesh, so as underlays (negative `zIndex`) the eye buffer hides them.
 
 ## 11. Storage, security, privacy
 

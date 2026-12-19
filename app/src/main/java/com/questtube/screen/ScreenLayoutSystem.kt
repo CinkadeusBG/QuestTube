@@ -18,6 +18,8 @@ class ScreenLayoutSystem(
     private val videoReady: () -> Boolean = { true },
     /** True for a moment after a seek with the menus hidden: the transport bar shows as a seek readout. */
     private val transportPeek: () -> Boolean = { false },
+    /** True while a 360 video shows on its sphere (P8-2): the flat picture stays hidden. */
+    private val immersive: () -> Boolean = { false },
 ) : SystemBase() {
     private var shown: Set<PanelId>? = null
     private var layoutDirty = true
@@ -32,6 +34,7 @@ class ScreenLayoutSystem(
         val s = state.value
         var visible = PanelVisibility.visible(s, videoReady(), transportPeek())
         if (directPlayback() && s !is AppState.Watching) visible = visible - PanelId.SCREEN_UI + PanelId.SCREEN_VIDEO
+        if (immersive()) visible = visible - PanelId.SCREEN_VIDEO
         if (visible != shown) {
             shown = visible
             rig.applyVisibility(visible)
