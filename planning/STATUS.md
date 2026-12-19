@@ -4,7 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Phases 0 to 8 closed.** Phase 7 and Phase 8 closed on 18 Dec 2026 at your word: "All items check out, works great". That covers the VR180 check (D5), the release walk-through (P7-5), your own account signed in (P7-7, the last word on D2), and the earlier headset items (P7-1 smoothness, P7-4 headset off, the key backup). All on branch `phase-7`, not yet merged to `main`.
+- **Phases 0 to 8 closed.** Phase 7 and Phase 8 closed on 18 Dec 2026 at your word: "All items check out, works great". That covers the VR180 check (D5), the release walk-through (P7-5), your own account signed in (P7-7, the last word on D2), and the earlier headset items (P7-1 smoothness, P7-4 headset off, the key backup). Merged to `main` in pull request #4.
 - **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
 - **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
 - **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): done. Your word, 18 Dec 2026: "works as desired. All tasks can be closed and this can be PR'd". Issues closed; `phase-7` goes to `main` as a pull request.
@@ -16,7 +16,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 - **A week of normal use.** Keep a list of annoyances; they become the next tasks.
 - **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
-- **Merging:** the pull request from `phase-7` (Phases 7 and 8, issues #6 to #10) to `main` is yours to review and merge.
+- **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
 
