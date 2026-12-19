@@ -26,6 +26,7 @@ import com.questtube.input.ControllerInputSystem
 import com.questtube.input.ListFocus
 import com.questtube.ui.PlaceholderList
 import com.questtube.ui.FeedGrid
+import com.questtube.ui.PlaylistDialogView
 import com.questtube.ui.SearchPage
 import com.questtube.ui.ChannelHeader
 import com.questtube.youtube.feeds.ChannelItem
@@ -63,6 +64,7 @@ import kotlinx.coroutines.launch
 import com.questtube.scene.GlowFloor
 import com.questtube.scene.GlowFloorSystem
 import com.questtube.scene.GlowSource
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -135,6 +137,7 @@ class QuestTubeActivity : AppSystemActivity() {
         pagers.clear()
         grids.clear()
         channelPages.clear()
+        playlistEdits.forget()
         feeds.invalidate()
         accountEpoch.value++
     }
@@ -153,6 +156,23 @@ class QuestTubeActivity : AppSystemActivity() {
     private val feeds by lazy { TvYouTubeFeeds(innerTube) }
     private val watchApi by lazy { com.questtube.youtube.watch.TvYouTubeWatch(innerTube) }
     private val actionsApi by lazy { com.questtube.youtube.actions.TvYouTubeActions(innerTube, writeGuard) }
+    /** The thumbnails' Watch later and playlist buttons, and their dialog (issues #6, #7). */
+    private val playlistEdits by lazy {
+        com.questtube.browse.PlaylistEdits(scope, { actionsApi }, log = { Log.i(QuestLog.tag("Actions"), it) },
+            onChanged = ::playlistChanged, onError = ::onBrowseError)
+    }
+
+    /** A playlist was written: its page loads fresh next time, unless it is being played through. */
+    private fun playlistChanged(playlistId: String) {
+        feeds.invalidate()
+        val key = if (playlistId == com.questtube.youtube.actions.YouTubeActions.WATCH_LATER) WATCH_LATER_KEY else "playlist:$playlistId"
+        if (playQueue.value?.sourceKey != key) { pagers.remove(key); grids.remove(key) }
+    }
+
+    /** B or Back: closes the playlist dialog when it is open, else goes to the store. */
+    private fun back(i: Intent) {
+        if (playlistEdits.closeDialog()) Log.i(QuestLog.tag("Actions"), "playlist dialog closed") else store.dispatch(i)
+    }
     /** Debug: the next write is refused before anything is sent, to show the rollback (P5-6). */
     @Volatile private var failNextWrite = false
 
@@ -312,6 +332,7 @@ class QuestTubeActivity : AppSystemActivity() {
             val feed by pager.state.collectAsState()
             LaunchedEffect(pager) { pager.start() }
             val channel = (page as? Page.Channel)?.let { channelPages[it.id] }
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             FeedGrid(
                 title = when (page) { is Page.Channel, is Page.Search -> null; else -> src.title ?: feed.title ?: "Playlist" },
                 feed = feed,
@@ -322,9 +343,26 @@ class QuestTubeActivity : AppSystemActivity() {
                 header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
                 onRefresh = if (page is Page.Search) null else ({ refresh(src) }),
                 emptyText = src.emptyText,
+                tileActions = tileActions(src.key),
+                notice = playlistEdits.notice.value,
             )
+            playlistEdits.dialog.value?.let { d ->
+                PlaylistDialogView(d, onToggle = playlistEdits::toggle, onClose = { playlistEdits.closeDialog() })
+            }
+            }
         }
     }
+
+    /** Thumbnail buttons for a grid page. On Watch later itself, every loaded video is known to be saved. */
+    private fun tileActions(key: String) = com.questtube.ui.TileActions(
+        saved = { id -> playlistEdits.watchLater[id] ?: if (key == WATCH_LATER_KEY) true else null },
+        busy = playlistEdits::busy,
+        onWatchLater = { v ->
+            if (key == WATCH_LATER_KEY && v.id !in playlistEdits.watchLater) playlistEdits.know(v.id, true)
+            playlistEdits.toggleWatchLater(v.id)
+        },
+        onPlaylists = { v -> playlistEdits.openDialog(v.id, v.title) },
+    )
 
     private fun select(item: FeedItem) {
         if (item is VideoItem) {
@@ -520,7 +558,7 @@ class QuestTubeActivity : AppSystemActivity() {
             ControllerInputSystem(
                 ::dispatch,
                 onDepth = { motionSystem.depth = it },
-                onB = { e -> store.dispatch(if (e == BButton.Event.HOLD) Intent.HoldB else Intent.PressB) },
+                onB = { e -> if (e == BButton.Event.HOLD) store.dispatch(Intent.HoldB) else back(Intent.PressB) },
                 onGrip = { held, pose ->
                     val f = pose.forward()
                     motionSystem.grabInput(held, pose.t.x, pose.t.y, pose.t.z, f.x, f.y, f.z)
@@ -575,6 +613,7 @@ class QuestTubeActivity : AppSystemActivity() {
         // Another account is next: drop what this one saw.
         if (to is AppState.SignedOut && from !is AppState.SignedOut) forgetAccountData()
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
+        if (to !is AppState.Browsing || (from as? AppState.Browsing)?.page != to.page) playlistEdits.closeDialog()
         transportPinned = false
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
@@ -704,9 +743,10 @@ class QuestTubeActivity : AppSystemActivity() {
                     }
                     is Engagement.Write.Subscribe -> if (w.on) actionsApi.subscribe(channelId!!) else actionsApi.unsubscribe(channelId!!)
                     is Engagement.Write.Save -> if (w.on) actionsApi.saveToWatchLater(videoId)
-                        else check(actionsApi.removeFromWatchLater(videoId)) { "not on the first page of Watch later" }
+                        else actionsApi.removeFromWatchLater(videoId)
                 }
                 Log.i(tag, "$w done")
+                if (w is Engagement.Write.Save) playlistEdits.wrote(videoId, w.on)
                 if (still()) engagement.value = engagement.value.done(w)
                 // The library pages it changes load fresh next time (not the playlist being played through).
                 feeds.invalidate()
@@ -877,7 +917,8 @@ class QuestTubeActivity : AppSystemActivity() {
                     keep = { it is VideoItem }, log = { line -> Log.i(tag, line) }, onError = ::onBrowseError).also { it.start() }
                 watchInfo.value = WatchInfo(videoId, page, comments = comments, related = related)
                 // Saved is known only when Watch later has been loaded and holds the video.
-                val saved = pagers[WATCH_LATER_KEY]?.state?.value?.items?.any { it.id == videoId }?.takeIf { it }
+                val saved = playlistEdits.watchLater[videoId]
+                    ?: pagers[WATCH_LATER_KEY]?.state?.value?.items?.any { it.id == videoId }?.takeIf { it }
                 engagement.value = Engagement(rating = page.details.rating, subscribed = page.details.subscribed, saved = saved)
                 Log.i(tag, "details loaded: comments ${if (comments != null) "on" else "off"}, related ${page.related.items.size}")
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1212,7 +1253,7 @@ class QuestTubeActivity : AppSystemActivity() {
                         val s by store.state.collectAsState()
                         TopBar(
                             canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
-                            onBack = { store.dispatch(Intent.Back) },
+                            onBack = { back(Intent.Back) },
                             onSearch = { store.dispatch(Intent.Navigate(Page.Search(""))) },
                             onHome = { store.dispatch(Intent.GoHome) },
                             onAccount = { store.dispatch(Intent.Navigate(Page.Settings)) },
@@ -1407,7 +1448,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "run-tests" -> { runPlaybackTests(); "playback tests started" }
         "stop" -> { testJob?.cancel(); playback.stop(); directPlayback = false; "stopped" }
         "state" -> describe(store.state.value)
-        "b" -> intent(Intent.PressB)
+        "b" -> { back(Intent.PressB); describe(store.state.value) }
         "trigger" -> onTrigger()
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
@@ -1443,7 +1484,7 @@ class QuestTubeActivity : AppSystemActivity() {
         // Store intents, the same ones real input sends (03-architecture.md section 7).
         "menus" -> intent(Intent.PressB)
         "hold-b" -> intent(Intent.HoldB)
-        "back" -> intent(Intent.Back)
+        "back" -> { back(Intent.Back); describe(store.state.value) }
         "home" -> intent(Intent.GoHome)
         "signout" -> intent(Intent.SignOut)
         // P7-0: saved accounts. `accounts` lists them (numbered from 1); `switch <n>` uses one; `add-account` asks for a code.
@@ -1451,7 +1492,20 @@ class QuestTubeActivity : AppSystemActivity() {
             "in use ${auth.storedHandle() ?: "none"}; saved " + saved.mapIndexed { i, a -> "${i + 1} ${a.handle ?: "?"}" }.ifEmpty { listOf("none") }.joinToString(", ")
         }
         "add-account" -> intent(Intent.AddAccount)
-        else -> if (command.startsWith("seekto ")) {
+        // Issues #6, #7: the thumbnail buttons, by video ID. Writes go through the same guard as a press.
+        "playlist-dialog" -> playlistEdits.dialog.value?.let { d ->
+            "${d.videoId}: " + (d.options?.joinToString(", ") { o -> "${o.playlistId}${if (o.contains) " [x]" else ""}${if (o.playlistId in d.pending) " (busy)" else ""}" }
+                ?: if (d.failed) "failed" else "loading") + (d.notice?.let { n -> "; $n" } ?: "")
+        } ?: "no playlist dialog"
+        else -> if (command.startsWith("wl ")) {
+            val id = command.removePrefix("wl ").trim()
+            playlistEdits.toggleWatchLater(id); "Watch later toggle sent for $id, known ${playlistEdits.watchLater[id]}"
+        } else if (command.startsWith("playlists ")) {
+            val id = command.removePrefix("playlists ").trim()
+            playlistEdits.openDialog(id, id); "playlist dialog opening for $id"
+        } else if (command.startsWith("playlist-toggle ")) {
+            playlistEdits.toggle(command.removePrefix("playlist-toggle ").trim()); "toggle sent"
+        } else if (command.startsWith("seekto ")) {
             val seconds = command.removePrefix("seekto ").trim().toLongOrNull()
             if (seconds == null) "seekto takes seconds"
             else { dispatch(PlayerIntent.SeekTo(seconds * 1000)); "position ${playback.positionMs} ms" }

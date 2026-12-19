@@ -7,17 +7,40 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phases 0 to 8 closed.** Phase 7 and Phase 8 closed on 18 Dec 2026 at your word: "All items check out, works great". That covers the VR180 check (D5), the release walk-through (P7-5), your own account signed in (P7-7, the last word on D2), and the earlier headset items (P7-1 smoothness, P7-4 headset off, the key backup). All on branch `phase-7`, not yet merged to `main`.
 - **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
 - **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
+- **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): fixed or built on `phase-7`, agent checks passed. Your headset checks are under "Waiting on you".
 - **What is next:** the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last. The polish list is clear; add to it as you use the app.
 - **Blocked on:** nothing.
 
 ## Waiting on you
 
+- **Issues #6 to #10, in the headset.** Build and install the release APK; the agent did not replace your release app. Then:
+  - #8: on a video deep in your Watch later, press "Saved to Watch later" on the left card. It should change with no error.
+  - #6, #7: point at a video's thumbnail. A clock (Watch later) and a list-plus (Save to…) appear top right. The clock turns to a tick and back. The list-plus opens "Save to…" with your playlists; pressing one adds or removes the video. B or Close shuts it. Check the buttons' size and place, and whether the dialog reads well (its text size was fixed after the last screenshot, which the agent could not retake).
+  - #9: no reflection on the floor while browsing; it comes back while a video plays.
+  - #10: grab the screen and pull it down into the floor. The floor goes, and comes back as you lift the screen.
+- **The headset's Meta account** asked to log in again ("You've been logged out", 18 Dec 2026, 19:17). That is Meta's, not the app's. Your release app also showed "This video can't play here." on a video at 0:59 then; it may be the same cause. Say if it happens again once you are logged back in.
+
 - **A week of normal use.** Keep a list of annoyances; they become the next tasks.
 - **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - **Merging:** `phase-7` holds Phases 7 and 8. Say if you want it merged to `main` and pushed.
 
 ## Log
+
+### 2026-12-18 — Issues #6 to #10
+- **#8, removing from Watch later failed:** the app found the entry to remove by reading the first page of Watch later, so a video further down could not be removed and the panel showed "Couldn't change Watch later." Removing now goes by video ID in one write (`ACTION_REMOVE_VIDEO_BY_VIDEO_ID`, as TizenTube and the Kodi add-on do on the TV client; `06-research.md`). `WatchLaterParser` is gone.
+- **#6, #7, thumbnail buttons:** `YouTubeActions` gains `addToPlaylist`, `removeFromPlaylist` and `playlistOptions` (`playlist/get_add_to_playlist`). Pointing at a video tile shows two buttons top right: Watch later on or off, and "Save to…", a dialog listing your playlists, each a toggle (`ui/PlaylistDialogView.kt`, `browse/PlaylistEdits.kt`). When the app does not know whether a video is saved, the clock reads the playlist list first, so a saved video is never added twice. That list lags a write by some seconds, so what the app wrote this session wins over it. B, Close, a press outside the card, or changing page closes the dialog.
+- **#9:** the floor reflects only a playing video; while browsing it shows the light pool alone (`GlowFloor.reflecting`).
+- **#10:** the floor hides while the screen's lowest edge is below it, and comes back 5 cm above it (`GlowFloor.screenThrough`).
+- **Bench:** `playlist-options VIDEO_ID` (read-only), and `playlist-add PLAYLIST_ID VIDEO_ID` (a round trip on the test account, undone). `doctor` has a "playlist options" line.
+- **Evidence, test account only:**
+  - `save 9bZkp7q19f0`: before not in, after write in, after undo not in; 2 writes. `playlist-add PLbygaAp1O5sE 9bZkp7q19f0`: the same, OK. The first try read back from the playlist list, which still showed the video a few seconds after the undo; the round trip now reads the playlist itself.
+  - `doctor`: all 19 lines pass, 0 writes; "playlist options: 3 playlists, 0 hold the video". Afterwards `playlist-options 9bZkp7q19f0` shows it in none, so the account is as it was.
+  - `:youtube` and `:app` tests pass. New tests: remove by video ID in one request, the `VL` prefix dropped, the playlist list parsed.
+  - Headset, debug build: `wl 9bZkp7q19f0` twice logged "Watch later on" then "off". `playlists`, then `playlist-toggle PLbygaAp1O5sE` twice: the dialog showed test23 ticked, then not. Before the fix for the lag, the dialog showed Watch later ticked 6 s after the removal. On the video, `save` twice: `Save(on=true) done`, `Save(on=false) done`.
+  - Headset: `drag 0 -60` (pitch −30°, screen centre at −0.25 m): "floor hidden, screen through it". `drag 0 60`: "floor shown". Put back to pitch 0. `floor` while browsing: "reflecting false"; playing `9bZkp7q19f0`: "reflecting true".
+  - A screenshot of the dialog showed its text far too small: it was drawn outside the app's theme. Fixed; the next screenshot could not be taken because your release app came to the front (see "Waiting on you").
+- **Not checked by the agent:** how the thumbnail buttons look and feel under the pointer (no debug command hovers a tile), and #8 on a video beyond the first page (the test account's Watch later has 8 videos, one page). Removing by ID does not depend on where the video sits.
 
 ### 2026-12-18 — P7-7 done; Phases 7 and 8 closed
 - **Your word, 18 Dec 2026:** "I am BEYOND pleased with these results. It even does the transition to and from vr180 seamlessly and better than the old Youtube app did. All items check out, works great carry on." Taken as passing every item then on your list:

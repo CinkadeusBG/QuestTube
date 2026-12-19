@@ -23,7 +23,8 @@ private class RoundTrip(
 )
 
 /**
- * `like VIDEO_ID`, `dislike VIDEO_ID` (P5-6), `subscribe CHANNEL_ID`, `save VIDEO_ID` (P1-8).
+ * `like VIDEO_ID`, `dislike VIDEO_ID` (P5-6), `subscribe CHANNEL_ID`, `save VIDEO_ID` (P1-8),
+ * `playlist-add PLAYLIST_ID VIDEO_ID` (issue #6).
  *
  * Each is a round trip on the test account: read, write, read back, undo, read back. The undo runs even
  * when the first read-back fails. The guard is asked before anything else, so on any account but the
@@ -31,7 +32,8 @@ private class RoundTrip(
  * A state that is already set is left alone, since undoing it would change the account.
  */
 internal fun writeCommand(cmd: String, args: List<String>): Int = runBlocking {
-    val target = args.firstOrNull { !it.startsWith("--") }
+    val ids = args.filter { !it.startsWith("--") }
+    val target = (if (cmd == "playlist-add") ids.takeIf { it.size == 2 }?.joinToString(" ") else ids.firstOrNull())
         ?: run { System.err.println("$cmd needs an ID"); return@runBlocking 2 }
     val code = roundTrip(cmd, target)
     println("-- InnerTube requests sent: $innerTubeRequests, of them writes: $innerTubeWrites")
@@ -60,7 +62,14 @@ internal suspend fun roundTrip(cmd: String, target: String): Int {
         "subscribe" -> RoundTrip("subscribed", { feeds.channel(target).subscribed == true },
             { actions.subscribe(target) }, { actions.unsubscribe(target) })
         "save" -> RoundTrip("in Watch later", { firstPageHas(Feed.WATCH_LATER, target) },
-            { actions.saveToWatchLater(target) }, { check(actions.removeFromWatchLater(target)) { "not found in Watch later" } })
+            { actions.saveToWatchLater(target) }, { actions.removeFromWatchLater(target) })
+        // `playlist-add PLAYLIST_ID VIDEO_ID`: the target is "PLAYLIST_ID VIDEO_ID".
+        "playlist-add" -> {
+            val (list, video) = target.split(' ')
+            // Read from the playlist itself: the dialog's "holds it" flag lags a removal by some seconds.
+            RoundTrip("in $list", { feeds.playlist(list).items.any { item -> item is VideoItem && item.id == video } },
+                { actions.addToPlaylist(list, video) }, { actions.removeFromPlaylist(list, video) })
+        }
         else -> error(cmd)
     }
 
@@ -96,3 +105,13 @@ private suspend fun readBack(trip: RoundTrip, expected: Boolean): Boolean {
 }
 
 private suspend fun pause() = delay(1500)
+
+/** `playlist-options VIDEO_ID`: the "Save to playlist" list, read-only. */
+internal fun playlistOptionsCommand(args: List<String>): Int = runBlocking {
+    val video = args.firstOrNull { !it.startsWith("--") } ?: run { System.err.println("needs a VIDEO_ID"); return@runBlocking 2 }
+    val actions = TvYouTubeActions(innerTube(), com.questtube.youtube.actions.WriteGuard { throw WriteRefusedException("read-only command") })
+    val options = actions.playlistOptions(video)
+    options.forEach { o -> println("  ${if (o.contains) "[x]" else "[ ]"} ${o.playlistId} | ${o.title}") }
+    println("-- ${options.size} playlists; InnerTube requests sent: $innerTubeRequests, of them writes: $innerTubeWrites")
+    0
+}

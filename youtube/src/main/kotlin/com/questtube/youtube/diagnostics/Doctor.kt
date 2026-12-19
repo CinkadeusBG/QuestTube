@@ -1,6 +1,8 @@
 package com.questtube.youtube.diagnostics
 
 import com.questtube.youtube.ClientProfiles
+import com.questtube.youtube.actions.TvYouTubeActions
+import com.questtube.youtube.actions.WriteGuard
 import com.questtube.youtube.auth.AccountInfoClient
 import com.questtube.youtube.auth.YouTubeAuth
 import com.questtube.youtube.feeds.Feed
@@ -79,6 +81,12 @@ class Doctor(
             val page = feeds.playlist(id)
             need(page.items.isNotEmpty()) { "playlist empty" }
             "${page.items.size} videos"
+        }
+        line("playlist options") {
+            // Read-only; the guard is never asked, since nothing is written.
+            val options = TvYouTubeActions(innerTube, WriteGuard { error("no writes in doctor") }).playlistOptions(Targets.VIDEO)
+            need(options.any { o -> o.playlistId == "WL" }) { "Watch later not offered" }
+            "${options.size} playlists, ${options.count { o -> o.contains }} hold the video"
         }
         var commentsToken: String? = null
         line("watch") {

@@ -63,6 +63,10 @@ fun FeedGrid(
     /** Shows a Refresh button beside the title. */
     onRefresh: (() -> Unit)? = null,
     emptyText: String = "Nothing here yet.",
+    /** The Watch later and playlist buttons on video thumbnails (issues #6, #7). */
+    tileActions: TileActions? = null,
+    /** A failed thumbnail press, shown under the title. */
+    notice: String? = null,
 ) {
     // Near the end: ask for more. The pager ignores the call while a page is in flight or after the last.
     LaunchedEffect(state, feed.items.size) {
@@ -88,8 +92,11 @@ fun FeedGrid(
                         if (onRefresh != null) QtButton("Refresh", enabled = !feed.loading, onClick = onRefresh)
                     }
                 }
+                if (notice != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(notice, style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
+                }
                 if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                items(feed.items, key = { it.id }) { item -> FeedTile(item) { onSelect(item) } }
+                items(feed.items, key = { it.id }) { item -> FeedTile(item, tileActions) { onSelect(item) } }
                 item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText) }
             }
         }
@@ -115,9 +122,9 @@ private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String) {
     }
 }
 
-/** A tile that lightens under the pointer. */
+/** A tile that lightens under the pointer. [content] is told whether the pointer is over it. */
 @Composable
-fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable (hovered: Boolean) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Column(
@@ -127,15 +134,24 @@ fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(10.dp),
-    ) { content() }
+    ) { content(hovered) }
 }
 
 @Composable
-fun FeedTile(item: FeedItem, onClick: () -> Unit) {
-    HoverTile(onClick) {
+fun FeedTile(item: FeedItem, actions: TileActions? = null, onClick: () -> Unit) {
+    HoverTile(onClick) { hovered ->
         when (item) {
             is VideoItem -> {
-                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item))
+                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item)) {
+                    // As on the website: the buttons show while the pointer is over the tile, top right.
+                    if (actions != null && (hovered || actions.busy(item.id))) {
+                        val saved = actions.saved(item.id) == true
+                        Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ThumbButton(if (saved) TileIcon.CHECK else TileIcon.CLOCK, dim = actions.busy(item.id)) { actions.onWatchLater(item) }
+                            ThumbButton(TileIcon.PLAYLIST_ADD) { actions.onPlaylists(item) }
+                        }
+                    }
+                }
                 Lines(item.title, item.channel, listOfNotNull(item.views, item.published).joinToString(" · "))
             }
             is PlaylistItem -> {
@@ -154,7 +170,8 @@ fun FeedTile(item: FeedItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: String? = null) {
+private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: String? = null,
+                      overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Qt.Panel)) {
         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (immersive != null) {
@@ -180,6 +197,7 @@ private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: St
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
+        overlay()
     }
 }
 

@@ -95,32 +95,34 @@ class YouTubeActionsTest {
         assertEquals("ACTION_ADD_VIDEO", save["action"]!!.jsonPrimitive.content)
     }
 
-    private val watchLater = """
-        {"contents":{"tvBrowseRenderer":{"content":{"tvSurfaceContentRenderer":{"content":{"twoColumnRenderer":{"rightColumn":{"playlistVideoListRenderer":{"contents":[
-          {"tileRenderer":{"contentId":"aaaaaaaaaaa","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"serviceEndpoint":{"playlistEditEndpoint":{"playlistId":"WL","actions":[{"setVideoId":"SET_A","action":"ACTION_REMOVE_VIDEO"}],"params":"CAFAAQ%3D%3D"}}}}]}}}},
-          {"tileRenderer":{"contentId":"bbbbbbbbbbb","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"serviceEndpoint":{"playlistEditEndpoint":{"playlistId":"WL","actions":[{"setVideoId":"SET_B","action":"ACTION_REMOVE_VIDEO"}],"params":"CAFAAQ%3D%3D"}}}}]}}}}
-        ]}}}}}}}}}
-    """.trimIndent()
-
     @Test
-    fun removeFromWatchLaterUsesTheTilesEntryId() = runBlocking {
-        val fake = Fake(watchLater, "{}")
+    fun removeFromWatchLaterIsOneWriteByVideoId() = runBlocking {
+        val fake = Fake("{}")
         val actions = TvYouTubeActions(innerTube(fake), guard("@test", true, "@test"))
-        assertTrue(actions.removeFromWatchLater("bbbbbbbbbbb"))
-        val body = fake.sent[1].second
-        assertTrue(fake.sent[1].first.url.encodedPath.endsWith("/browse/edit_playlist"))
+        actions.removeFromWatchLater("bbbbbbbbbbb")
+        assertEquals(1, fake.sent.size) // no list lookup first (issue #8)
+        val (req, body) = fake.sent[0]
+        assertTrue(req.url.encodedPath.endsWith("/browse/edit_playlist"))
+        assertEquals("WL", body["playlistId"]!!.jsonPrimitive.content)
         val action = body["actions"]!!.jsonArray[0].jsonObject
-        assertEquals("ACTION_REMOVE_VIDEO", action["action"]!!.jsonPrimitive.content)
-        assertEquals("SET_B", action["setVideoId"]!!.jsonPrimitive.content)
-        assertEquals("CAFAAQ%3D%3D", body["params"]!!.jsonPrimitive.content)
+        assertEquals("ACTION_REMOVE_VIDEO_BY_VIDEO_ID", action["action"]!!.jsonPrimitive.content)
+        assertEquals("bbbbbbbbbbb", action["removedVideoId"]!!.jsonPrimitive.content)
     }
 
     @Test
-    fun removeFromWatchLaterSendsNothingWhenAbsent() = runBlocking {
-        val fake = Fake(watchLater)
-        val actions = TvYouTubeActions(innerTube(fake), guard("@test", true, "@test"))
-        assertFalse(actions.removeFromWatchLater("ccccccccccc"))
-        assertEquals(1, fake.sent.size) // the read only
-        assertNull(WatchLaterParser.removeEndpoint(Json.parseToJsonElement(watchLater), "ccccccccccc"))
+    fun playlistIdsLoseTheirBrowsePrefix() = runBlocking {
+        val fake = Fake("{}")
+        TvYouTubeActions(innerTube(fake), guard("@test", true, "@test")).addToPlaylist("VLPLxyz", "aaaaaaaaaaa")
+        assertEquals("PLxyz", fake.sent[0].second["playlistId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun playlistOptionsSayWhichHoldTheVideo() {
+        val raw = """{"contents":[{"addToPlaylistRenderer":{"playlists":[
+            {"playlistAddToOptionRenderer":{"playlistId":"WL","title":{"simpleText":"Watch later"},"containsSelectedVideos":"ALL"}},
+            {"playlistAddToOptionRenderer":{"playlistId":"PLabc","title":{"runs":[{"text":"Mu"},{"text":"sic"}]},"containsSelectedVideos":"NONE"}}
+        ]}}]}"""
+        assertEquals(listOf(PlaylistOption("WL", "Watch later", true), PlaylistOption("PLabc", "Music", false)),
+            PlaylistOptionsParser.parse(Json.parseToJsonElement(raw)))
     }
 }
