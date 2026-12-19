@@ -7,24 +7,16 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phases 0 to 8 closed.** Phase 7 and Phase 8 closed on 18 Dec 2026 at your word: "All items check out, works great". That covers the VR180 check (D5), the release walk-through (P7-5), your own account signed in (P7-7, the last word on D2), and the earlier headset items (P7-1 smoothness, P7-4 headset off, the key backup). All on branch `phase-7`, not yet merged to `main`.
 - **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
 - **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
-- **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): fixed or built on `phase-7`, agent checks passed. Your headset checks are under "Waiting on you".
+- **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): done. Your word, 18 Dec 2026: "works as desired. All tasks can be closed and this can be PR'd". Issues closed; `phase-7` goes to `main` as a pull request.
 - **What is next:** the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last. The polish list is clear; add to it as you use the app.
 - **Blocked on:** nothing.
 
 ## Waiting on you
 
-- **Issues #6 to #10, in the headset.** The new release build is installed (18 Dec 2026, 19:21, over the old one with the same key, so your sign-in stays). It could not be started while the headset's Meta log-in screen was up. Log back in, then open QuestTube and:
-  - #8: on a video deep in your Watch later, press "Saved to Watch later" on the left card. It should change with no error.
-  - #6, #7: point at a video's thumbnail. A clock (Watch later) and a list-plus (Save to…) appear top right. The clock turns to a tick and back. The list-plus opens "Save to…" with your playlists; pressing one adds or removes the video. B or Close shuts it. Check the buttons' size and place, and whether the dialog reads well (its text size was fixed after the last screenshot, which the agent could not retake).
-  - #9: no reflection on the floor while browsing; it comes back while a video plays.
-  - #10: grab the screen and pull it down into the floor. The floor goes, and comes back as you lift the screen.
-  - On Watch later or a playlist, remove a video with its clock or from "Save to…": it leaves the grid at once.
-- **The headset's Meta account** asked to log in again ("You've been logged out", 18 Dec 2026, 19:17). That is Meta's, not the app's. Your release app also showed "This video can't play here." on a video at 0:59 then; it may be the same cause. Say if it happens again once you are logged back in.
-
 - **A week of normal use.** Keep a list of annoyances; they become the next tasks.
 - **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
-- **Merging:** `phase-7` holds Phases 7 and 8. Say if you want it merged to `main` and pushed.
+- **Merging:** the pull request from `phase-7` (Phases 7 and 8, issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
 
