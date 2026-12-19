@@ -5,6 +5,7 @@ import com.questtube.youtube.actions.TvYouTubeActions
 import com.questtube.youtube.actions.WriteGuard
 import com.questtube.youtube.auth.AccountInfoClient
 import com.questtube.youtube.auth.YouTubeAuth
+import com.questtube.youtube.feeds.ChannelItem
 import com.questtube.youtube.feeds.Feed
 import com.questtube.youtube.feeds.PlaylistItem
 import com.questtube.youtube.feeds.TvYouTubeFeeds
@@ -68,6 +69,11 @@ class Doctor(
                 need(page.items.isNotEmpty()) { "no items" }
                 "${page.items.size} items${if (page.continuation != null) ", has a next page" else ""}"
             }
+        }
+        line("channels") {
+            val channels = feeds.feed(Feed.CHANNELS).items.filterIsInstance<ChannelItem>()
+            need(channels.isNotEmpty()) { "no subscribed channels" }
+            "${channels.size} channels"
         }
         var firstPlaylist: String? = null
         line("playlists") {

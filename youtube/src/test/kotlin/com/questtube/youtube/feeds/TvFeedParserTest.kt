@@ -61,6 +61,33 @@ class TvFeedParserTest {
     private fun tile(id: String, type: String = "TILE_CONTENT_TYPE_VIDEO", select: String = """{"watchEndpoint":{"videoId":"$id"}}""") =
         """{"tileRenderer":{"contentType":"$type","contentId":"$id","metadata":{"tileMetadataRenderer":{"title":{"simpleText":"T $id"}}},"onSelectCommand":$select}}"""
 
+    /** `FEchannels` (TV): one selected tab holding a shelf of round channel tiles, with the handle and subscriber lines. */
+    @Test
+    fun channelsListReadsEachSubscribedChannel() {
+        fun channel(id: String, name: String, handle: String, subs: String) =
+            """{"tileRenderer":{"style":"TILE_STYLE_YTLR_ROUND","contentType":"TILE_CONTENT_TYPE_CHANNEL","contentId":"$id",
+              "header":{"tileHeaderRenderer":{"thumbnail":{"thumbnails":[{"url":"//yt3.example/$id=s88","width":88,"height":88},{"url":"//yt3.example/$id=s176","width":176,"height":176}]}}},
+              "metadata":{"tileMetadataRenderer":{"title":{"simpleText":"$name"},"lines":[
+                {"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"simpleText":"$handle"}}}]}},
+                {"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"simpleText":"$subs"}}}]}}]}},
+              "onSelectCommand":{"browseEndpoint":{"browseId":"$id"}}}}"""
+        val root = json(
+            """{"contents":{"tvBrowseRenderer":{"content":{"tvSecondaryNavRenderer":{"sections":[{"tvSecondaryNavSectionRenderer":{"tabs":[
+              {"tabRenderer":{"selected":true,"content":{"tvSurfaceContentRenderer":{"content":{"sectionListRenderer":{"contents":[
+                {"shelfRenderer":{"content":{"horizontalListRenderer":{"items":[
+                  ${channel("UCaaaaaaaaaaaaaaaaaaaaaa", "Channel A", "@channelA", "567 subscribers")},
+                  ${channel("UCbbbbbbbbbbbbbbbbbbbbbb", "Channel B", "@channelB", "12.6K subscribers")}
+                ]}}}}]}}}}}}]}}]}}}}}"""
+        )
+        val page = TvFeedParser.parse(root)
+        assertEquals(listOf("UCaaaaaaaaaaaaaaaaaaaaaa", "UCbbbbbbbbbbbbbbbbbbbbbb"), page.items.map { it.id })
+        val a = page.items[0] as ChannelItem
+        assertEquals("Channel A", a.title)
+        assertEquals("@channelA", a.subtitle)
+        assertEquals("https://yt3.example/UCaaaaaaaaaaaaaaaaaaaaaa=s176", a.thumbnailUrl)
+        assertNull(page.continuation)
+    }
+
     @Test
     fun subscriptionsReadsOnlyTheSelectedTab() {
         val root = json(
