@@ -21,8 +21,11 @@ android {
         minSdk = 34
         //noinspection OldTargetApi,ExpiredTargetSdkVersion
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // Issue #24: one number, shown as "v1" on Settings' Account card. Raised by one with each pull
+        // request to main that changes the app (AGENTS.md). It is the versionCode too, so it only goes up.
+        val appVersion = 1
+        versionCode = appVersion
+        versionName = "$appVersion"
         // Until your own account signs in (end of Phase 7), the app writes (like, subscribe, save) only on
         // the test account named in the bench config outside the repo, as the bench does. Empty: no writes.
         val benchConfig = File(System.getProperty("user.home"), ".questtube/config.json")

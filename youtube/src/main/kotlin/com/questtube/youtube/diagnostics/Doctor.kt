@@ -70,6 +70,11 @@ class Doctor(
                 "${page.items.size} items${if (page.continuation != null) ", has a next page" else ""}"
             }
         }
+        line("shorts") {
+            val page = feeds.shorts()
+            need(page.items.isNotEmpty()) { "no Shorts" }
+            "${page.items.size} Shorts${if (page.continuation != null) ", has a next page" else ""}"
+        }
         line("channels") {
             val channels = feeds.feed(Feed.CHANNELS).items.filterIsInstance<ChannelItem>()
             need(channels.isNotEmpty()) { "no subscribed channels" }

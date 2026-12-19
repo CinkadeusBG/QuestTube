@@ -73,7 +73,7 @@ Used unless you say otherwise. Any of these is cheap to change before its phase 
 - The left thumbstick does what the right one does, but nothing ever needs it.
 - Trigger selects. A is play/pause while watching. B toggles the menus while watching and goes back a page while browsing.
 - B acts when it is released, so holding it to leave a video (D7) does not flash the menus first. On the first page B does nothing. Leaving the app is the Meta button's job.
-- Shorts shelves are left out of the home grid. A Short reached any other way plays as an ordinary vertical video.
+- Shorts shelves are left out of the home grid. A Short reached any other way plays as an ordinary vertical video. Since issue #25 (19 Dec 2026) Shorts have their own page in the left menu, fed by YouTube's Shorts sequence (`reel/reel_watch_sequence`, TV client, signed in); the home grid still leaves them out.
 - Feed items that are not videos, playlists or channels (posts, promotions, games) are skipped.
 - The test account is a secondary Google account that has been used enough to have feeds: a few subscriptions, some watch history, a playlist. Everything is built and checked on it. Your own account signs in at the end of Phase 7.
 - Selecting a channel name during playback stops the video and shows the channel on the screen.

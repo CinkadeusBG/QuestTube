@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,22 +28,58 @@ import com.questtube.input.stickScrollable
 import com.questtube.scene.FloorAdjust
 
 /**
- * Settings and the account menu (P4-7): the account and signing out, the screen's shape and position,
- * autoplay, and the floor (issue #19). Signing out asks once more, since it revokes the sign-in and a stray
- * click is easy at 3 m. P7-0: a button for each other saved account switches to it at once; "Add another
- * account" keeps this one and asks for a code.
- *
- * Laid out as three cards side by side (19 Dec 2026: the two-column page ran off the bottom once the floor
- * settings came in, and it scrolled only by drag). Everything fits on one screen; if a long list of saved
- * accounts ever makes it taller, the stick scrolls it like any list.
- * [confirmingSignOut] is hoisted so the debug command can drive it.
+ * The account page (P4-7, P7-0; split from Settings on 19 Dec 2026, "the account page is a jumbled mess"):
+ * who is signed in, switching to another saved account, adding one, and signing out, which asks once more
+ * since it revokes the sign-in and a stray click is easy at 3 m. Help sits beside it, and the app's version
+ * (issue #24) at the foot of the account card. [confirmingSignOut] is hoisted so the debug command can drive it.
  */
 @Composable
-fun SettingsScreen(
+fun AccountScreen(
     accountHandle: String?,
     otherAccounts: List<Pair<String, String?>>,
     onSwitchAccount: (String) -> Unit,
     onAddAccount: () -> Unit,
+    confirmingSignOut: MutableState<Boolean>,
+    onSignOut: () -> Unit,
+    onDiagnostics: () -> Unit = {},
+    /** Issue #24: "v1", shown small at the foot of the account card. */
+    version: String = "",
+) = Page("Account", "account") {
+    Card("Signed in", QtIcons.Account, Modifier.weight(1.3f)) {
+        Text(accountHandle ?: "your account", style = MaterialTheme.typography.titleLarge, color = Qt.Text)
+        if (confirmingSignOut.value) {
+            Text("Sign out of ${accountHandle ?: "this account"} on this headset?",
+                style = MaterialTheme.typography.bodyLarge, color = Qt.Text)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                QtButton("Sign out", Modifier.weight(1f), onClick = { confirmingSignOut.value = false; onSignOut() })
+                QtButton("Cancel", Modifier.weight(1f), onClick = { confirmingSignOut.value = false })
+            }
+        } else {
+            if (otherAccounts.isNotEmpty()) Note("Other accounts on this headset")
+            for ((id, handle) in otherAccounts) {
+                QtButton("Switch to ${handle ?: "a saved account"}", Modifier.fillMaxWidth(), alignStart = true,
+                    icon = QtIcons.Channels, onClick = { onSwitchAccount(id) })
+            }
+            QtButton("Add another account", Modifier.fillMaxWidth(), alignStart = true, onClick = onAddAccount)
+            QtButton("Sign out…", Modifier.fillMaxWidth(), alignStart = true, quiet = true,
+                onClick = { confirmingSignOut.value = true })
+        }
+        // Issue #24: the version, discreetly.
+        Text(version, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim.copy(alpha = 0.6f),
+            modifier = Modifier.align(Alignment.End))
+    }
+    Card("Help", QtIcons.Help, Modifier.weight(1f)) {
+        QtButton("Is YouTube working?", Modifier.fillMaxWidth(), alignStart = true, onClick = onDiagnostics)
+        Note("Runs the same checks as the bench's doctor.")
+    }
+}
+
+/**
+ * Settings (P4-7, issue #19, issue #26): the screen, playback, and the floor, as cards side by side. The page
+ * scrolls, by drag or by the stick ("settings"), whenever it is taller than the screen.
+ */
+@Composable
+fun SettingsScreen(
     curved: Boolean,
     onCurved: (Boolean) -> Unit,
     autoplay: Boolean,
@@ -51,72 +88,46 @@ fun SettingsScreen(
     /** Issue #19: the floor's height and tilt, for watching lying down. */
     floor: FloorAdjust = FloorAdjust(),
     onFloor: (FloorAdjust) -> Unit = {},
-    confirmingSignOut: MutableState<Boolean>,
-    onSignOut: () -> Unit,
-    onDiagnostics: () -> Unit = {},
-) {
+    /** Issue #26: show the top bar whenever the progress bar shows. */
+    topWithTransport: Boolean = false,
+    onTopWithTransport: (Boolean) -> Unit = {},
+) = Page("Settings", "settings") {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
+        Card("Screen", QtIcons.Tune) {
+            QtSwitch("Curved screen", curved, Modifier.fillMaxWidth(), onChange = onCurved)
+            QtButton("Recenter screen", Modifier.fillMaxWidth(), alignStart = true, icon = QtIcons.Home, onClick = onResetScreen)
+        }
+        Card("Playback", QtIcons.Play) {
+            QtSwitch("Autoplay next video", autoplay, Modifier.fillMaxWidth(), onChange = onAutoplay)
+            QtSwitch("Show top nav with progress bar", topWithTransport, Modifier.fillMaxWidth(), onChange = onTopWithTransport)
+        }
+    }
+    // The floor (issue #19). Each press moves it one step, and it moves behind this page.
+    Card("Floor", QtIcons.Floor, Modifier.weight(1f)) {
+        Note("For watching lying down. The floor moves behind this page as you press. Tilt up raises the far side.")
+        Stepper("Height", floor.heightLabel,
+            "Lower", QtIcons.Down, { onFloor(floor.raised(-1)) },
+            "Raise", QtIcons.Up, { onFloor(floor.raised(1)) })
+        Stepper("Tilt", floor.tiltLabel,
+            "Tilt down", QtIcons.Down, { onFloor(floor.tilted(-1)) },
+            "Tilt up", QtIcons.Up, { onFloor(floor.tilted(1)) })
+        QtButton("Put the floor back", Modifier.fillMaxWidth(), enabled = !floor.isLevel,
+            icon = QtIcons.Refresh, onClick = { onFloor(FloorAdjust()) })
+    }
+}
+
+/** A titled page of cards side by side. It scrolls, by drag or by the stick ([scrollName]), when it runs long. */
+@Composable
+private fun Page(title: String, scrollName: String, cards: @Composable RowScope.() -> Unit) {
     QtTheme {
         Surface(Modifier.fillMaxSize(), color = Qt.Background) {
             val scroll = rememberScrollState()
             Column(
-                Modifier.fillMaxSize().stickScrollable("settings", scroll).verticalScroll(scroll).padding(48.dp),
+                Modifier.fillMaxSize().stickScrollable(scrollName, scroll).verticalScroll(scroll).padding(48.dp),
                 verticalArrangement = Arrangement.spacedBy(32.dp),
             ) {
-                Text("Settings", style = MaterialTheme.typography.headlineLarge, color = Qt.Text)
-                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    // Left: who you are, and help.
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
-                        Card("Account", QtIcons.Account) {
-                            Note("Signed in as")
-                            Text(accountHandle ?: "your account", style = MaterialTheme.typography.titleMedium, color = Qt.Text)
-                            if (confirmingSignOut.value) {
-                                Text("Sign out of ${accountHandle ?: "this account"} on this headset?",
-                                    style = MaterialTheme.typography.bodyLarge, color = Qt.Text)
-                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    QtButton("Sign out", Modifier.weight(1f), onClick = { confirmingSignOut.value = false; onSignOut() })
-                                    QtButton("Cancel", Modifier.weight(1f), onClick = { confirmingSignOut.value = false })
-                                }
-                            } else {
-                                for ((id, handle) in otherAccounts) {
-                                    QtButton("Switch to ${handle ?: "a saved account"}", Modifier.fillMaxWidth(), alignStart = true,
-                                        icon = QtIcons.Channels, onClick = { onSwitchAccount(id) })
-                                }
-                                QtButton("Add another account", Modifier.fillMaxWidth(), alignStart = true, onClick = onAddAccount)
-                                QtButton("Sign out…", Modifier.fillMaxWidth(), alignStart = true, quiet = true,
-                                    onClick = { confirmingSignOut.value = true })
-                            }
-                        }
-                        Card("Help", QtIcons.Help) {
-                            QtButton("Is YouTube working?", Modifier.fillMaxWidth(), alignStart = true, onClick = onDiagnostics)
-                            Note("Runs the same checks as the bench's doctor.")
-                        }
-                    }
-                    // Middle: the screen and playback.
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
-                        Card("Screen", QtIcons.Tune) {
-                            QtSwitch("Curved screen", curved, Modifier.fillMaxWidth(), onChange = onCurved)
-                            QtButton("Recenter screen", Modifier.fillMaxWidth(), alignStart = true,
-                                icon = QtIcons.Home, onClick = onResetScreen)
-                        }
-                        Card("Playback", QtIcons.Play) {
-                            QtSwitch("Autoplay next video", autoplay, Modifier.fillMaxWidth(), onChange = onAutoplay)
-                        }
-                    }
-                    // Right: the floor (issue #19). Each press moves it one step, and it moves behind this page.
-                    Column(Modifier.weight(1.25f)) {
-                        Card("Floor", QtIcons.Floor) {
-                            Note("For watching lying down. The floor moves behind this page as you press. Tilt up raises the far side.")
-                            Stepper("Height", floor.heightLabel,
-                                "Lower", QtIcons.Down, { onFloor(floor.raised(-1)) },
-                                "Raise", QtIcons.Up, { onFloor(floor.raised(1)) })
-                            Stepper("Tilt", floor.tiltLabel,
-                                "Tilt down", QtIcons.Down, { onFloor(floor.tilted(-1)) },
-                                "Tilt up", QtIcons.Up, { onFloor(floor.tilted(1)) })
-                            QtButton("Put the floor back", Modifier.fillMaxWidth(), enabled = !floor.isLevel,
-                                icon = QtIcons.Refresh, onClick = { onFloor(FloorAdjust()) })
-                        }
-                    }
-                }
+                Text(title, style = MaterialTheme.typography.headlineLarge, color = Qt.Text)
+                Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.Top, content = cards)
             }
         }
     }
@@ -124,9 +135,9 @@ fun SettingsScreen(
 
 /** One group of settings: a rounded card with a heading. */
 @Composable
-private fun Card(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+private fun Card(title: String, icon: ImageVector, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(Qt.Card).background(Qt.Panel).border(1.dp, Qt.Line, Qt.Card).padding(32.dp),
+        modifier.fillMaxWidth().clip(Qt.Card).background(Qt.Panel).border(1.dp, Qt.Line, Qt.Card).padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

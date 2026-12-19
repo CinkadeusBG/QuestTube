@@ -21,6 +21,8 @@ class ScreenLayoutSystem(
     private val transportPeek: () -> Boolean = { false },
     /** True while a 360 video shows on its sphere (P8-2): the flat picture stays hidden. */
     private val immersive: () -> Boolean = { false },
+    /** Issue #26: the setting "Show top nav with progress bar". */
+    private val topWithTransport: () -> Boolean = { false },
 ) : SystemBase() {
     private var shown: Set<PanelId>? = null
     private var wanted: Set<PanelId>? = null
@@ -35,7 +37,7 @@ class ScreenLayoutSystem(
             rig.applyLayout()
         }
         val s = state.value
-        var visible = PanelVisibility.visible(s, videoReady(), transportPeek())
+        var visible = PanelVisibility.visible(s, videoReady(), transportPeek(), topWithTransport())
         if (directPlayback() && s !is AppState.Watching) visible = visible - PanelId.SCREEN_UI + PanelId.SCREEN_VIDEO
         if (immersive()) visible = visible - PanelId.SCREEN_VIDEO
         // What each panel should show goes to the panels, which fade toward it; an entity that is going

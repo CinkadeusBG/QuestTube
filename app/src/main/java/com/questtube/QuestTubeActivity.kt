@@ -76,6 +76,7 @@ import com.meta.spatial.toolkit.CylinderShapeOptions
 import com.questtube.screen.ScreenLayout
 import com.questtube.screen.ScreenLayoutSystem
 import com.questtube.screen.ScreenMotionSystem
+import com.questtube.ui.AccountScreen
 import com.questtube.ui.SettingsScreen
 import com.questtube.ui.DiagnosticsScreen
 import com.questtube.screen.ScreenPlacement
@@ -344,6 +345,7 @@ class QuestTubeActivity : AppSystemActivity() {
         Page.Liked -> library(Feed.LIKED, "Liked videos", "No liked videos yet.")
         Page.Playlists -> library(Feed.PLAYLISTS, "Playlists", "No playlists yet.") { it is PlaylistItem }
         Page.Channels -> library(Feed.CHANNELS, "Channels", "You aren't subscribed to any channels.") { it is ChannelItem }
+        Page.Shorts -> PageSource(SHORTS_KEY, "Shorts", pager(SHORTS_KEY, { it is VideoItem }) { c -> feeds.shorts(c) }, "No Shorts right now.")
         is Page.Playlist -> "playlist:${page.id}".let { key ->
             // The playlist's own name comes with its first page.
             PageSource(key, null, pager(key, { it is VideoItem }) { c -> feeds.playlist(page.id, c) }, "This playlist is empty.")
@@ -377,6 +379,17 @@ class QuestTubeActivity : AppSystemActivity() {
             val pager = src.pager
             val feed by pager.state.collectAsState()
             LaunchedEffect(pager) { pager.start() }
+            // Issue #25: arriving at Shorts from the left menu plays the run's first Short as soon as it loads.
+            if (page == Page.Shorts) {
+                val first = feed.items.firstOrNull()
+                LaunchedEffect(first?.id) {
+                    if (shortsAutoplay && first != null && store.state.value.let { it is AppState.Browsing && it.page == Page.Shorts }) {
+                        shortsAutoplay = false
+                        Log.i(QuestLog.tag("Browse"), "shorts: playing the run's first, ${first.id}")
+                        select(first)
+                    }
+                }
+            }
             val channel = (page as? Page.Channel)?.let { channelPages[it.id] }
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             FeedGrid(
@@ -421,11 +434,26 @@ class QuestTubeActivity : AppSystemActivity() {
         onHide = { v -> playlistEdits.closeDialog(); tileFeedback.open(v) },
     )
 
+    /**
+     * A page from the left menu or the debug `goto`. Shorts starts a fresh run each time, and its page plays
+     * the run's first Short as soon as it arrives (issue #25).
+     */
+    private fun navigate(page: Page) {
+        if (page == Page.Shorts) {
+            shortsAutoplay = true
+            pagers[SHORTS_KEY]?.refresh()
+        }
+        store.dispatch(Intent.Navigate(page))
+    }
+
+    /** Set by [navigate] to Shorts; the page's first loaded Short then plays, once. Back finds the grid. */
+    private var shortsAutoplay = false
+
     private fun select(item: FeedItem) {
         if (item is VideoItem) {
-            // Playlists, Watch later and Liked play on in order; any other page starts no queue.
+            // Playlists, Watch later, Liked and Shorts play on in order; any other page starts no queue.
             val page = (store.state.value as? AppState.Browsing)?.page
-            val queued = page is Page.Playlist || page == Page.WatchLater || page == Page.Liked
+            val queued = page is Page.Playlist || page == Page.WatchLater || page == Page.Liked || page == Page.Shorts
             playQueue.value = if (queued) page?.let(::sourceFor)?.let { PlayQueue(it.key, it.pager.state.value.title ?: it.title, item.id) } else null
         }
         selectItem(item)
@@ -455,6 +483,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
     /** Autoplay the next video (P4-7; used by the Up next panel in Phase 5). On by default, as on YouTube. */
     private val autoplaySetting = androidx.compose.runtime.mutableStateOf(true)
+    /** Issue #26: the top bar shows whenever the progress bar does. Off by default (the old behaviour). */
+    private val topWithTransportSetting = androidx.compose.runtime.mutableStateOf(false)
     /** The floor's glow and reflection as Settings shows them, 0..1 of their ranges (P6-3). Saved. */
     private val floorGlowSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.LIGHT / FLOOR_LIGHT_MAX)
     private val floorReflectionSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.REFLECTION / FLOOR_REFLECTION_MAX)
@@ -471,6 +501,8 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var transportPinned = false
     /** The pointer is on the transport bar or its open menu, so a trigger press there is a click, not a toggle. */
     @Volatile private var pointerOnTransport = false
+    /** The pointer is on the top bar's icons: with issue #26's setting on, a trigger press there is a click too. */
+    @Volatile private var pointerOnTop = false
     /** The video already resolved a second time after a 403 (R29). Reset when another video starts. */
     private var reResolved: String? = null
     /** The video that already fell back to a lower quality after a second 403 (R29), once per video. */
@@ -585,6 +617,7 @@ class QuestTubeActivity : AppSystemActivity() {
         ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
         curvedSetting.value = ScreenRig.startCurved
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
+        topWithTransportSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("top_with_transport", false)
         getSharedPreferences("settings", MODE_PRIVATE).let { p ->
             setFloorGlow(p.getFloat("floor_glow", floorGlowSetting.value))
             setFloorReflection(p.getFloat("floor_reflection", floorReflectionSetting.value))
@@ -635,7 +668,7 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }, { immersive.active }))
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }, { immersive.active }, { topWithTransportSetting.value }))
         store.onTransition = ::onTransition
         account.start()
         playback.onError = ::onPlaybackError
@@ -1309,6 +1342,12 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Settings"), "autoplay ${if (on) "on" else "off"}")
     }
 
+    private fun setTopWithTransport(on: Boolean) {
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("top_with_transport", on).apply()
+        topWithTransportSetting.value = on
+        Log.i(QuestLog.tag("Settings"), "top nav with progress bar ${if (on) "on" else "off"}")
+    }
+
     private fun setCurved(on: Boolean) {
         rig?.setCurved(on)
         setUiLayerZ(UI_Z_INDEX) // the screen page is built again
@@ -1355,7 +1394,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onSave = { press(engagement.value.pressSave()) },
                                 ),
                             )
-                            is AppState.Browsing -> LeftNav(st.page) { store.dispatch(Intent.Navigate(it)) }
+                            is AppState.Browsing -> LeftNav(st.page, ::navigate)
                             is AppState.SignedOut -> PanelPlaceholder("")
                         }
                         }
@@ -1386,7 +1425,9 @@ class QuestTubeActivity : AppSystemActivity() {
                             onBack = { back(Intent.Back) },
                             onSearch = { store.dispatch(Intent.Navigate(Page.Search(""))) },
                             onHome = { store.dispatch(Intent.GoHome) },
-                            onAccount = { store.dispatch(Intent.Navigate(Page.Settings)) },
+                            onAccount = { store.dispatch(Intent.Navigate(Page.Account)) },
+                            onSettings = { store.dispatch(Intent.Navigate(Page.Settings)) },
+                            onPointerOver = { pointerOnTop = it },
                         )
                     }
                 }
@@ -1487,7 +1528,7 @@ class QuestTubeActivity : AppSystemActivity() {
         if (s.menusVisible) return "menus are up"
         if (!showTransportAlone()) {
             transportPinned = true
-        } else if (!pointerOnTransport) {
+        } else if (!pointerOnTransport && !(topWithTransportSetting.value && pointerOnTop)) {
             transportPinned = false
             transportPeekUntil = 0L
             transportMenu.value = false
@@ -1612,7 +1653,10 @@ class QuestTubeActivity : AppSystemActivity() {
         "curved off" -> { setCurved(false); "curved off" }
         "autoplay on" -> { setAutoplay(true); "autoplay on" }
         "autoplay off" -> { setAutoplay(false); "autoplay off" }
-        "settings" -> "curved ${curvedSetting.value}, autoplay ${autoplaySetting.value}, sign-out asking ${confirmingSignOut.value}"
+        "top-with-bar on" -> { setTopWithTransport(true); "top nav with progress bar on" }
+        "top-with-bar off" -> { setTopWithTransport(false); "top nav with progress bar off" }
+        "settings" -> "curved ${curvedSetting.value}, autoplay ${autoplaySetting.value}, top with bar ${topWithTransportSetting.value}, " +
+            "version ${BuildConfig.VERSION_NAME}, sign-out asking ${confirmingSignOut.value}"
         "signout-ask" -> { confirmingSignOut.value = true; "sign-out confirmation showing" }
         // Store intents, the same ones real input sends (03-architecture.md section 7).
         "menus" -> intent(Intent.PressB)
@@ -1772,7 +1816,7 @@ class QuestTubeActivity : AppSystemActivity() {
             if (d == null) "depth takes -1, 0 or +1" else { motion?.depth = d; "depth $d" }
         } else if (command.startsWith("goto ")) {
             val page = pageFor(command.removePrefix("goto ").trim())
-            if (page == null) "unknown page" else intent(Intent.Navigate(page))
+            if (page == null) "unknown page" else { navigate(page); describe(store.state.value) }
         } else if (command.startsWith("select ")) {
             intent(Intent.SelectVideo(command.removePrefix("select ").trim()))
         } else if (command.startsWith("channel ")) {
@@ -1811,7 +1855,9 @@ class QuestTubeActivity : AppSystemActivity() {
         "liked" -> Page.Liked
         "playlists" -> Page.Playlists
         "channels" -> Page.Channels
+        "shorts" -> Page.Shorts
         "settings" -> Page.Settings
+        "account" -> Page.Account
         "diagnostics" -> Page.Diagnostics
         "search" -> Page.Search(name.substringAfter(' ', ""))
         "playlist" -> name.substringAfter(' ', "").takeIf { it.isNotBlank() }?.let { Page.Playlist(it) }
@@ -1879,15 +1925,22 @@ class QuestTubeActivity : AppSystemActivity() {
                                 savedAccounts = savedAccounts.value.map { it.id to it.handle },
                                 onUseSaved = { account.switchTo(it) },
                             )
-                            is AppState.Browsing -> if (st.page == Page.Settings) {
-                                // Coming to Settings never finds a half-finished sign-out.
+                            is AppState.Browsing -> if (st.page == Page.Account) {
+                                // Coming to the account page never finds a half-finished sign-out.
                                 LaunchedEffect(Unit) { confirmingSignOut.value = false }
                                 LaunchedEffect(Unit) { refreshAccounts() }
-                                SettingsScreen(
+                                AccountScreen(
                                     accountHandle = activeHandle.value,
                                     otherAccounts = savedAccounts.value.map { it.id to it.handle },
                                     onSwitchAccount = { account.switchTo(it) },
                                     onAddAccount = { store.dispatch(Intent.AddAccount) },
+                                    confirmingSignOut = confirmingSignOut,
+                                    onSignOut = { store.dispatch(Intent.SignOut) },
+                                    onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
+                                    version = "v${BuildConfig.VERSION_NAME}" + if (BuildConfig.DEBUG) " debug" else "",
+                                )
+                            } else if (st.page == Page.Settings) {
+                                SettingsScreen(
                                     curved = curvedSetting.value,
                                     onCurved = ::setCurved,
                                     autoplay = autoplaySetting.value,
@@ -1895,9 +1948,8 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onResetScreen = { motion?.reset() },
                                     floor = floorAdjustSetting.value,
                                     onFloor = ::setFloorAdjust,
-                                    confirmingSignOut = confirmingSignOut,
-                                    onSignOut = { store.dispatch(Intent.SignOut) },
-                                    onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
+                                    topWithTransport = topWithTransportSetting.value,
+                                    onTopWithTransport = ::setTopWithTransport,
                                 )
                             } else if (st.page == Page.Diagnostics) {
                                 // The resolvers' state is read on arrival and again after each check run.
@@ -1977,6 +2029,8 @@ class QuestTubeActivity : AppSystemActivity() {
         const val FLOOR_REFLECTION_MAX = 1.5f
         /** The Watch later page's pager key, `library(Feed.WATCH_LATER, …)`. */
         const val WATCH_LATER_KEY = "watch_later"
+        /** The Shorts run's pager (issue #25). */
+        const val SHORTS_KEY = "shorts"
 
         /** Public Media3 test media, from the Media3 demo app's sample list. */
         const val TEST_STREAM = "https://storage.googleapis.com/exoplayer-test-media-1/mp4/frame-counter-one-hour.mp4"

@@ -49,6 +49,11 @@ object QtIcons {
     )
     val Refresh = icon(line("M20 12 A8 8 0 1 1 17.66 6.34 L20 8.7"), line("M20 3.7 V8.7 H15"))
     val Play = icon(solid("M8 5.5 L18.5 12 L8 18.5 Z"))
+    /** A cog: Settings, in the top bar (19 Dec 2026). Eight teeth round a hub. */
+    val Cog = icon(line(gearPath()), line("M12 9 a3 3 0 1 0 0 6 a3 3 0 1 0 0 -6 Z"))
+    /** A tall rounded screen with a play mark: Shorts (issue #25). */
+    val Shorts = icon(line("M8.5 2.5 H15.5 a2.5 2.5 0 0 1 2.5 2.5 V19 a2.5 2.5 0 0 1 -2.5 2.5 H8.5 a2.5 2.5 0 0 1 -2.5 -2.5 V5 a2.5 2.5 0 0 1 2.5 -2.5 Z"),
+        solid("M10.5 9 L15 12 L10.5 15 Z"))
     val Pause = icon(solid("M7 5.5 H9.5 V18.5 H7 Z"), solid("M14.5 5.5 H17 V18.5 H14.5 Z"))
     val Check = icon(line("M5 12.5 L10 17.5 L19 7"))
     val Close = icon(line("M6 6 L18 18"), line("M18 6 L6 18"))
@@ -79,6 +84,17 @@ private const val HANDS = "M12 7.5 V12 L15.2 14"
 private const val THUMB = "M7 10.5 L11 3 a2.5 2.5 0 0 1 2.5 2.5 V9 H18.5 a2 2 0 0 1 1.97 2.35 l-1.2 7 a2 2 0 0 1 -1.97 1.65 " +
     "H4.5 a1.5 1.5 0 0 1 -1.5 -1.5 V12 a1.5 1.5 0 0 1 1.5 -1.5 Z"
 private const val BELL = "M6 16.5 V11 a6 6 0 0 1 12 0 V16.5 l1.5 2 H4.5 Z"
+
+/** A cog's outline: eight square-ish teeth between radius 7 (root) and 9.5 (tip), centred in the 24 grid. */
+private fun gearPath(teeth: Int = 8, root: Double = 7.0, tip: Double = 9.5): String {
+    val step = 2 * Math.PI / teeth
+    fun pt(r: Double, a: Double) = "%.2f %.2f".format(java.util.Locale.US, 12 + r * Math.cos(a), 12 + r * Math.sin(a))
+    val pts = (0 until teeth).flatMap { i ->
+        val a = i * step
+        listOf(pt(root, a - step * 0.30), pt(tip, a - step * 0.17), pt(tip, a + step * 0.17), pt(root, a + step * 0.30))
+    }
+    return "M" + pts.joinToString(" L") + " Z"
+}
 
 private class Part(val data: String, val solid: Boolean)
 

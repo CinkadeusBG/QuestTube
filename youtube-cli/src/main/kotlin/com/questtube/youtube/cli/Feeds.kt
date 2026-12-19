@@ -59,6 +59,26 @@ internal fun feedCommand(cmd: String, args: List<String>): Int {
     return if (total > 0) 0 else 1
 }
 
+/** `shorts [--pages N]`: the Shorts sequence (issue #25), pages one after another, at most 3. Read-only. */
+internal fun shortsCommand(args: List<String>): Int {
+    val pages = (args.indexOf("--pages").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toIntOrNull() } ?: 1).coerceIn(1, 3)
+    val feeds = TvYouTubeFeeds(innerTube())
+    val seen = HashSet<String>()
+    var continuation: String? = null
+    var total = 0
+    for (n in 1..pages) {
+        if (n > 1 && continuation == null) { println("-- no page $n: the sequence has no more"); break }
+        val page = kotlinx.coroutines.runBlocking { feeds.shorts(continuation) }
+        val repeats = page.items.count { !seen.add(it.id) }
+        total += page.items.size
+        println("-- page $n: ${page.items.size} Shorts, $repeats repeated, next page ${if (page.continuation != null) "available" else "none"}")
+        page.items.forEachIndexed { i, item -> println("%3d %s".format(i + 1, describeItem(item))) }
+        continuation = page.continuation
+    }
+    println("-- total $total Shorts, $innerTubeRequests requests, $innerTubeWrites writes")
+    return if (total > 0) 0 else 1
+}
+
 internal fun describeItem(item: FeedItem): String = when (item) {
     is VideoItem -> listOfNotNull(
         if (item.isLive) "LIVE" else "video",

@@ -26,6 +26,7 @@ fun main(args: Array<String>) {
         println("  raw ENDPOINT [key=value ...] [--profile P]   (read-only endpoints, saves to captures/)")
         println("  home | subs | history | watchlater | liked | playlists [--pages N] [--capture]")
         println("  playlist ID [--pages N] [--capture]")
+        println("  shorts [--pages N]      the account's Shorts sequence (read-only; page 1 is two requests)")
         println("  watch VIDEO_ID          details and related videos")
         println("  comments VIDEO_ID [--pages N]")
         println("  channel CHANNEL_ID [--more]")
@@ -61,6 +62,7 @@ fun main(args: Array<String>) {
             "not-interested", "dont-recommend" -> feedbackWriteCommand(cmd, args.drop(1))
             "report-play" -> reportPlayCommand(args.drop(1))
             "doctor" -> doctorCommand(args.drop(1))
+            "shorts" -> shortsCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
