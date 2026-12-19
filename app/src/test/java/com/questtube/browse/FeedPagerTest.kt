@@ -34,6 +34,20 @@ class FeedPagerTest {
         assertEquals("Home", s.title)
     }
 
+    @Test fun aRemovedItemLeavesAndALaterPageCannotBringItBack() = runBlocking {
+        val pages = mapOf<String?, FeedPage>(
+            null to FeedPage(listOf(v("a"), v("b")), "c1"),
+            "c1" to FeedPage(listOf(v("a"), v("c")), null),
+        )
+        val p = FeedPager(this, "watch later", { c -> pages.getValue(c) })
+        p.start(); yield(); yield()
+        assertTrue(p.remove("a"))
+        assertFalse(p.remove("zz"))
+        assertEquals(listOf("b"), p.state.value.items.map(FeedItem::id))
+        p.loadMore(); yield(); yield()
+        assertEquals(listOf("b", "c"), p.state.value.items.map(FeedItem::id))
+    }
+
     @Test fun oneRequestAtATime() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         var calls = 0

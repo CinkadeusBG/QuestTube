@@ -81,6 +81,13 @@ class GlowFloor(activity: AppSystemActivity) {
     var debugView: Boolean = false
         set(value) { field = value; applyMatParams() }
 
+    /**
+     * False while browsing (issue #9): the page scrolling in the floor's reflection made you feel sick, so
+     * only the picture of a playing video is reflected. The light pool stays.
+     */
+    var reflecting: Boolean = true
+        set(value) { if (field != value) { field = value; applyMatParams() } }
+
     /** False while there is no picture to glow from: the plain floor. */
     var lit: Boolean = false
         set(value) { if (field != value) { field = value; applyMatParams() } }
@@ -96,7 +103,16 @@ class GlowFloor(activity: AppSystemActivity) {
 
     /** False while a 360 video surrounds the viewer (P8-2): no floor in the picture. */
     var visible: Boolean = true
-        set(value) { if (field != value) { field = value; entity.setComponent(com.meta.spatial.toolkit.Visible(value)) } }
+        set(value) { if (field != value) { field = value; applyVisible() } }
+
+    /**
+     * True while the screen reaches down through the floor (issue #10). The floor is drawn over the video's
+     * layer, so it would cut the bottom off the picture; it goes until the screen is back above it.
+     */
+    var screenThrough: Boolean = false
+        set(value) { if (field != value) { field = value; applyVisible() } }
+
+    private fun applyVisible() = entity.setComponent(com.meta.spatial.toolkit.Visible(visible && !screenThrough))
 
     fun setPicture(texture: SceneTexture) = material.setTexture("emissive", texture)
 
@@ -124,13 +140,13 @@ class GlowFloor(activity: AppSystemActivity) {
     private var lastScreen: Pose? = null
     private var lastViewer: Vector3? = null
 
-    fun describe() = "floor base ${"%.3f".format(base)}, glow strength ${"%.2f".format(strength)}, light ${"%.2f".format(light)}, reflection ${"%.2f".format(reflection)}, gain ${"%.2f".format(gain)}, lit $lit, screen at ${lastScreen?.t}, right ${lastScreen?.q?.times(Vector3(1f, 0f, 0f))}, viewer at $lastViewer"
+    fun describe() = "floor ${if (visible && !screenThrough) "shown" else if (screenThrough) "hidden, screen through it" else "hidden"}, reflecting $reflecting, base ${"%.3f".format(base)}, glow strength ${"%.2f".format(strength)}, light ${"%.2f".format(light)}, reflection ${"%.2f".format(reflection)}, gain ${"%.2f".format(gain)}, lit $lit, screen at ${lastScreen?.t}, right ${lastScreen?.q?.times(Vector3(1f, 0f, 0f))}, viewer at $lastViewer"
 
     private fun applyFloorParams() =
         // A hint of blue keeps the dark grey from reading as brown.
         material.setAttribute("floorParams", Vector4(base, base, base * 1.08f, gain))
 
-    private fun applyMatParams() = material.setAttribute("matParams", Vector4(if (lit) strength else 0f, if (debugView) 1f else 0f, light, reflection))
+    private fun applyMatParams() = material.setAttribute("matParams", Vector4(if (lit) strength else 0f, if (debugView) 1f else 0f, light, if (reflecting) reflection else 0f))
 
     companion object {
         const val SHADER = "questtube_floor"
@@ -151,6 +167,16 @@ class GlowFloor(activity: AppSystemActivity) {
         const val LIGHT = 0.05f
         /** The reflection, 15% down from hero lighting's (you, 18 Dec 2026). */
         const val REFLECTION = 0.85f
+        /** The floor goes when the screen's lowest edge is below this height, and comes back above [SHOW_ABOVE_METERS]. */
+        const val HIDE_BELOW_METERS = 0f
+        const val SHOW_ABOVE_METERS = 0.05f
+
+        /** The lowest point of a flat screen of [width] by [height] metres, centred at [pose]. */
+        fun lowestPoint(pose: Pose, width: Float, height: Float): Float {
+            val right = pose.q.times(Vector3(1f, 0f, 0f))
+            val up = pose.q.times(Vector3(0f, 1f, 0f))
+            return pose.t.y - kotlin.math.abs(right.y) * width / 2 - kotlin.math.abs(up.y) * height / 2
+        }
 
         /**
          * A flat square on the floor, facing up, centred on the origin. Built as Meta's sample builds its
@@ -218,6 +244,8 @@ class GlowFloorSystem(
         if (now != last) {
             last = now
             floor.setScreen(pose, now.second, now.third)
+            val low = GlowFloor.lowestPoint(pose, now.second, now.third)
+            floor.screenThrough = if (floor.screenThrough) low < GlowFloor.SHOW_ABOVE_METERS else low < GlowFloor.HIDE_BELOW_METERS
         }
         floor.setViewer(viewer().t)
         val want = source()?.takeIf { it in textures }
@@ -226,5 +254,6 @@ class GlowFloorSystem(
             shown = want
         }
         floor.lit = want != null
+        floor.reflecting = want == GlowSource.VIDEO
     }
 }

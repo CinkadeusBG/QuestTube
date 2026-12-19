@@ -25,10 +25,22 @@ interface YouTubeActions {
     suspend fun removeLike(videoId: String)
     suspend fun subscribe(channelId: String)
     suspend fun unsubscribe(channelId: String)
-    suspend fun saveToWatchLater(videoId: String)
-    /** Returns false when the video is not on the first page of Watch later, so there was nothing to remove. */
-    suspend fun removeFromWatchLater(videoId: String): Boolean
+    suspend fun saveToWatchLater(videoId: String) = addToPlaylist(WATCH_LATER, videoId)
+    suspend fun removeFromWatchLater(videoId: String) = removeFromPlaylist(WATCH_LATER, videoId)
+    /** [playlistId] without the `VL` prefix: `PL…`, or `WL` for Watch later. */
+    suspend fun addToPlaylist(playlistId: String, videoId: String)
+    /** Takes every entry of [videoId] off the playlist, wherever it sits in it. */
+    suspend fun removeFromPlaylist(playlistId: String, videoId: String)
+    /** The account's playlists, Watch later first, each saying whether it holds [videoId]. Read-only. */
+    suspend fun playlistOptions(videoId: String): List<PlaylistOption>
+
+    companion object {
+        const val WATCH_LATER = "WL"
+    }
 }
+
+/** One row of the "Save to playlist" dialog. */
+data class PlaylistOption(val playlistId: String, val title: String, val contains: Boolean)
 
 class WriteRefusedException(message: String) : Exception(message)
 
@@ -89,23 +101,26 @@ class TvYouTubeActions(
 
     override suspend fun unsubscribe(channelId: String) = write("subscription/unsubscribe", subscribeBody(channelId, UNSUBSCRIBE_PARAMS))
 
-    override suspend fun saveToWatchLater(videoId: String) = write("browse/edit_playlist", buildJsonObject {
-        put("playlistId", "WL")
+    override suspend fun addToPlaylist(playlistId: String, videoId: String) = write("browse/edit_playlist", buildJsonObject {
+        put("playlistId", playlistId.removePrefix("VL"))
         putJsonArray("actions") { addJsonObject { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) } }
     })
 
     /**
-     * Removing takes the playlist entry's own ID, not the video ID. It is read from the "Remove from Watch
-     * later" endpoint on the video's tile in the first page of Watch later, as the TV app does.
+     * By video ID, so the video need not be found in the list first (it was looked up on the first page of
+     * Watch later before, and a video further down could not be removed: issue #8). The same action the
+     * TizenTube TV client and the Kodi YouTube add-on send on the TV client (read 18 Dec 2026).
      */
-    override suspend fun removeFromWatchLater(videoId: String): Boolean {
-        guard.check()
-        val page = withContext(Dispatchers.IO) {
-            innerTube.call(ClientProfiles.TV, "browse", buildJsonObject { put("browseId", "VLWL") }).raw
-        }
-        val endpoint = WatchLaterParser.removeEndpoint(Json.parseToJsonElement(page), videoId) ?: return false
-        write("browse/edit_playlist", endpoint)
-        return true
+    override suspend fun removeFromPlaylist(playlistId: String, videoId: String) = write("browse/edit_playlist", buildJsonObject {
+        put("playlistId", playlistId.removePrefix("VL"))
+        putJsonArray("actions") { addJsonObject { put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"); put("removedVideoId", videoId) } }
+    })
+
+    /** `playlist/get_add_to_playlist`, the TV app's "Save to playlist" dialog (Kodi YouTube add-on, read 18 Dec 2026). */
+    override suspend fun playlistOptions(videoId: String): List<PlaylistOption> = withContext(Dispatchers.IO) {
+        PlaylistOptionsParser.parse(innerTube.call(ClientProfiles.TV, "playlist/get_add_to_playlist", buildJsonObject {
+            putJsonArray("videoIds") { add(videoId) }
+        }).json)
     }
 
     private suspend fun write(endpoint: String, body: JsonObject) {
@@ -127,34 +142,27 @@ class TvYouTubeActions(
     }
 }
 
-object WatchLaterParser {
-    /** The `playlistEditEndpoint` that removes [videoId] from Watch later, ready to send as a request body. */
-    fun removeEndpoint(root: JsonElement, videoId: String): JsonObject? {
-        val tile = findTile(root, videoId) ?: return null
-        val ep = findRemove(tile) ?: return null
-        val setVideoId = ((ep["actions"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("setVideoId")
-            ?.let { (it as? JsonPrimitive)?.content } ?: return null
-        return buildJsonObject {
-            put("playlistId", "WL")
-            putJsonArray("actions") { addJsonObject { put("action", "ACTION_REMOVE_VIDEO"); put("setVideoId", setVideoId) } }
-            // Sent as the response gives it, still percent-encoded, as YouTube.js does.
-            (ep["params"] as? JsonPrimitive)?.content?.let { put("params", it) }
+object PlaylistOptionsParser {
+    /** Every `playlistAddToOptionRenderer` in document order; `containsSelectedVideos` "ALL" means it holds the video. */
+    fun parse(root: JsonElement): List<PlaylistOption> = buildList { collect(root, this) }
+
+    private fun collect(e: JsonElement, out: MutableList<PlaylistOption>) {
+        when (e) {
+            is JsonObject -> {
+                val o = e["playlistAddToOptionRenderer"] as? JsonObject
+                val id = (o?.get("playlistId") as? JsonPrimitive)?.content
+                if (o != null && id != null) {
+                    out += PlaylistOption(id, text(o["title"]) ?: id, (o["containsSelectedVideos"] as? JsonPrimitive)?.content == "ALL")
+                } else e.values.forEach { collect(it, out) }
+            }
+            is JsonArray -> e.forEach { collect(it, out) }
+            else -> {}
         }
     }
 
-    private fun findTile(e: JsonElement, videoId: String): JsonObject? = when (e) {
-        is JsonObject -> (e["tileRenderer"] as? JsonObject)?.takeIf { (it["contentId"] as? JsonPrimitive)?.content == videoId }
-            ?: e.values.firstNotNullOfOrNull { findTile(it, videoId) }
-        is JsonArray -> e.firstNotNullOfOrNull { findTile(it, videoId) }
-        else -> null
-    }
-
-    private fun findRemove(e: JsonElement): JsonObject? = when (e) {
-        is JsonObject -> (e["playlistEditEndpoint"] as? JsonObject)?.takeIf { ep ->
-            ((ep["actions"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("action")
-                ?.let { (it as? JsonPrimitive)?.content } == "ACTION_REMOVE_VIDEO"
-        } ?: e.values.firstNotNullOfOrNull { findRemove(it) }
-        is JsonArray -> e.firstNotNullOfOrNull { findRemove(it) }
-        else -> null
+    private fun text(e: JsonElement?): String? {
+        val o = e as? JsonObject ?: return null
+        (o["simpleText"] as? JsonPrimitive)?.content?.let { return it }
+        return (o["runs"] as? JsonArray)?.joinToString("") { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.content ?: "" }
     }
 }

@@ -94,7 +94,7 @@ com.questtube
 | `YouTubeAuth` | Start device-code sign-in, poll for approval, hand out a fresh access token, sign out | ACC-1 |
 | `YouTubeFeeds` | Home, subscriptions, history, Watch Later, liked videos, the playlists you created and saved, a playlist's videos, a channel, search, search suggestions. All paged. | BRW-1 to BRW-4, EXT-1 |
 | `YouTubeWatch` | Video details, related videos, comments. Paged. | PLY-6, PLY-7 |
-| `YouTubeActions` | Like, dislike, remove rating, subscribe, unsubscribe, add to or remove from Watch Later, report playback to history | EXT-2 |
+| `YouTubeActions` | Like, dislike, remove rating, subscribe, unsubscribe, add a video to or remove it from Watch Later or any playlist (by video ID), the playlists that hold a video (`playlist/get_add_to_playlist`), report playback to history | EXT-2 |
 | `StreamResolver` | Turn a video ID into something playable: video and audio formats with URLs, or a live manifest, plus duration, projection, stereo layout and storyboards | PLY-1, PLY-9, PLY-10, EXT-3 |
 
 ### 4.2 Client profiles
@@ -372,7 +372,8 @@ The decision was a soft glow, like a television in a dark room: the floor in fro
 
 - The screen is treated as a rectangle of light. Each point of the floor is lit from the nearest point of that rectangle, falling off with distance, so the glow is broad and shaped like the screen, not a spot.
 - The colour comes from the picture blurred down to a few pixels (high mip levels), so the floor's tint varies from left to right with the picture.
-- A faint reflection of the picture, blurred and fading with distance from the screen and toward its edges.
+- A faint reflection of the picture, blurred and fading with distance from the screen and toward its edges. Only while a video plays: the page scrolling in the reflection made you feel sick (issue #9, 18 Dec 2026), so while browsing the floor shows the light pool alone.
+- The floor goes while the screen's lowest edge is below it (issue #10): drawn over the video's layer, it would cut the picture off. It comes back once the edge is 5 cm above it.
 - Under it all, the floor's own dark base colour.
 
 A small system (`GlowFloorSystem`) feeds the shader the screen's position, right and up vectors and size every time the screen moves, the viewer's head position every frame, and the picture's texture once it exists. The shader is compiled at build time by the Spatial Gradle plugin, which uses `glslc` from the Android NDK.

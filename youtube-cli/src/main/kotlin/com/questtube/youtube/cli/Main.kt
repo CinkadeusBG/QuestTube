@@ -34,7 +34,9 @@ fun main(args: Array<String>) {
         println("  resolve VIDEO_ID... [--resolver android_vr|newpipe|both] [--download] [--chunk-mb N] [--formats]")
         println("  tvplayer VIDEO_ID... [--solve-newpipe] [--download]   (P1-6 spike: signed-in TV player)")
         println("  projection VIDEO_ID...  flat, 360 or VR180, from the signed-in TV player (read-only)")
+        println("  playlist-options VIDEO_ID   the account's playlists, and which hold the video (read-only)")
         println("  like | dislike | save VIDEO_ID, subscribe CHANNEL_ID   (round trip on the test account only, undone)")
+        println("  playlist-add PLAYLIST_ID VIDEO_ID                      (round trip on the test account only, undone)")
         return
     }
     val code = try {
@@ -51,7 +53,8 @@ fun main(args: Array<String>) {
             "tvplayer" -> tvPlayerSpike(args.drop(1))
             "projection" -> projectionCommand(args.drop(1))
             "live" -> liveCommand(args.drop(1))
-            "like", "dislike", "subscribe", "save" -> writeCommand(cmd, args.drop(1))
+            "like", "dislike", "subscribe", "save", "playlist-add" -> writeCommand(cmd, args.drop(1))
+            "playlist-options" -> playlistOptionsCommand(args.drop(1))
             "report-play" -> reportPlayCommand(args.drop(1))
             "doctor" -> doctorCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))

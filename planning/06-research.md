@@ -30,7 +30,8 @@ Items marked **(unverified)** come from general knowledge of how these systems w
 **(unverified)** leads for Phase 1:
 
 - The `android_vr` client returns direct stream URLs that need no signature or `n` solving. This is the reason it is the default first resolver, so it is the first thing Phase 1 tests.
-- InnerTube endpoint names: `browse`, `next`, `player`, `search`, `like/like`, `like/dislike`, `like/removelike`, `subscription/subscribe`, `subscription/unsubscribe`, `browse/edit_playlist`.
+- InnerTube endpoint names: `browse`, `next`, `player`, `search`, `like/like`, `like/dislike`, `like/removelike`, `subscription/subscribe`, `subscription/unsubscribe`, `browse/edit_playlist`, `playlist/get_add_to_playlist`.
+- Taking a video off a playlist on the TV client: `browse/edit_playlist` with `{"action":"ACTION_REMOVE_VIDEO_BY_VIDEO_ID","removedVideoId":…}`, no entry ID needed. Sent this way by TizenTube (`mods/ui/ytUI.js`) and the Kodi YouTube add-on (`innertube.py`), read 18 Dec 2026; round trips on the test account passed for `WL` and a `PL…` playlist. `playlist/get_add_to_playlist` with `videoIds` lists the account's playlists as `playlistAddToOptionRenderer`, `containsSelectedVideos` "ALL" when one holds the video. Its answer lags a write by some seconds (seen 18 Dec 2026).
 - Browse IDs: `FEsubscriptions`, `FEhistory`, `FElibrary`, Watch Later as playlist `WL`, Liked as playlist `LL`. The home feed's ID differs by client.
 - Watch history is recorded by calling the tracking URLs in a signed-in `player` response (`playbackTracking`).
 - Device-code endpoints live under `https://www.youtube.com/o/oauth2/`.
