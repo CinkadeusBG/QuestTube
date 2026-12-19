@@ -2,10 +2,8 @@ package com.questtube.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -19,7 +17,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun PanelPlaceholder(title: String, lines: List<String> = emptyList()) {
     QtTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = Qt.Panel) {
+        QtCard {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, color = Qt.Text, style = MaterialTheme.typography.titleLarge)
                 for (line in lines) Text(line, color = Qt.Dim, style = MaterialTheme.typography.bodyLarge)

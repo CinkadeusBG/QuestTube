@@ -1,12 +1,16 @@
 package com.questtube.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +30,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.questtube.browse.PlaylistDialog
@@ -50,81 +54,74 @@ class TileActions(
     val onPlaylists: (VideoItem) -> Unit,
 )
 
-/** The icons a thumbnail button draws, in white on its dark disc. */
-enum class TileIcon { CLOCK, CHECK, PLAYLIST_ADD }
-
-/** A round button over a thumbnail, as large as the smallest target the panels allow. */
+/**
+ * A round button over a thumbnail. The pointer's target is as large as the smallest the panels allow; the
+ * disc drawn inside it is smaller and see-through, so it sits on the picture instead of covering it. Under
+ * the pointer it fills in, brightens its edge and grows a little, all eased (issue #12).
+ */
 @Composable
-fun ThumbButton(icon: TileIcon, modifier: Modifier = Modifier, dim: Boolean = false, onClick: () -> Unit) {
+fun ThumbButton(icon: ImageVector, modifier: Modifier = Modifier, dim: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
+    val pressed by source.collectIsPressedAsState()
+    val disc by animateColorAsState(if (hovered) Qt.Hover else Color.Black.copy(alpha = 0.6f), tween(Qt.QUICK_MS), label = "disc")
+    val edge by animateColorAsState(Qt.Text.copy(alpha = if (hovered) 0.95f else 0.2f), tween(Qt.QUICK_MS), label = "edge")
+    val scale by animateFloatAsState(if (pressed) 0.94f else if (hovered) 1.08f else 1f, tween(Qt.QUICK_MS), label = "scale")
+    val ink by animateColorAsState(if (dim) Qt.Dim else Qt.Text, tween(Qt.QUICK_MS), label = "ink")
     Box(
-        modifier
-            .size(Qt.MinTarget)
-            .background(if (hovered) Qt.Hover else Qt.Background.copy(alpha = 0.85f), CircleShape)
-            .border(3.dp, if (hovered) Qt.Text else Color.Transparent, CircleShape)
-            .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        modifier.size(Qt.MinTarget).clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(36.dp)) { drawIcon(icon, if (dim) Qt.Dim else Qt.Text) }
-    }
-}
-
-private fun DrawScope.drawIcon(icon: TileIcon, color: Color) {
-    val w = size.width
-    val stroke = w * 0.1f
-    when (icon) {
-        TileIcon.CLOCK -> {
-            drawCircle(color, radius = w * 0.44f, style = Stroke(stroke))
-            drawLine(color, center, Offset(center.x, w * 0.22f), stroke, StrokeCap.Round)
-            drawLine(color, center, Offset(w * 0.7f, w * 0.62f), stroke, StrokeCap.Round)
-        }
-        TileIcon.CHECK -> {
-            drawLine(color, Offset(w * 0.12f, w * 0.52f), Offset(w * 0.4f, w * 0.8f), stroke * 1.2f, StrokeCap.Round)
-            drawLine(color, Offset(w * 0.4f, w * 0.8f), Offset(w * 0.9f, w * 0.2f), stroke * 1.2f, StrokeCap.Round)
-        }
-        TileIcon.PLAYLIST_ADD -> {
-            for ((i, y) in listOf(0.2f, 0.45f, 0.7f).withIndex()) {
-                drawLine(color, Offset(w * 0.06f, w * y), Offset(w * if (i < 2) 0.62f else 0.4f, w * y), stroke, StrokeCap.Round)
-            }
-            drawLine(color, Offset(w * 0.56f, w * 0.75f), Offset(w * 0.94f, w * 0.75f), stroke, StrokeCap.Round)
-            drawLine(color, Offset(w * 0.75f, w * 0.56f), Offset(w * 0.75f, w * 0.94f), stroke, StrokeCap.Round)
-        }
+        Box(
+            Modifier.size(60.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+                .background(disc, CircleShape).border(1.5.dp, edge, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { QtIcon(icon, size = 30.dp, tint = ink) }
     }
 }
 
 /**
- * "Save to…" over the page: every playlist of the account, Watch later first, each a toggle that is on when
- * the playlist holds the video. Pressing outside the card, Close, or Back closes it.
+ * "Save to…" over the page: every playlist of the account, Watch later first, each a row with a tick box
+ * that is ticked when the playlist holds the video. Pressing outside the card, Close, or Back closes it.
  */
 @Composable
 fun PlaylistDialogView(dialog: PlaylistDialog, onToggle: (String) -> Unit, onClose: () -> Unit) = QtTheme {
+    // The dialog fades in and its card settles into place, so it does not snap over the page.
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(160)) }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }.background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(820.dp).heightIn(max = 820.dp).background(Qt.Panel, Qt.Corner)
+            Modifier.width(820.dp).heightIn(max = 820.dp)
+                .graphicsLayer { val s = 0.97f + 0.03f * shown.value; scaleX = s; scaleY = s }
+                .clip(Qt.Card).background(Qt.Panel).border(BorderStroke(1.dp, Qt.Line), Qt.Card)
                 // Presses on the card stay on the card.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(32.dp),
         ) {
-            Text("Save to…", style = MaterialTheme.typography.titleLarge, color = Qt.Text)
-            Text(dialog.title, style = MaterialTheme.typography.bodyLarge, color = Qt.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Save to…", style = MaterialTheme.typography.titleLarge, color = Qt.Text)
+                    Text(dialog.title, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(20.dp))
+                QtIconButton(QtIcons.Close, onClick = onClose)
+            }
+            Spacer(Modifier.height(24.dp))
             val options = dialog.options
             when {
                 dialog.failed -> Text("Couldn't load your playlists.", style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
-                options == null -> Text("Loading…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+                options == null -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { QtSpinner() }
                 options.isEmpty() -> Text("No playlists.", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
                 else -> {
                     val list = rememberLazyListState()
                     LazyColumn(Modifier.weight(1f, fill = false).stickScrollable("dialog", list), state = list,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(options, key = { it.playlistId }) { o ->
-                            QtToggle(o.title, o.contains, Modifier.fillMaxWidth(), busy = o.playlistId in dialog.pending) { onToggle(o.playlistId) }
+                            QtToggle(o.title, o.contains, Modifier.fillMaxWidth(), busy = o.playlistId in dialog.pending, check = true) { onToggle(o.playlistId) }
                         }
                     }
                 }
@@ -133,8 +130,6 @@ fun PlaylistDialogView(dialog: PlaylistDialog, onToggle: (String) -> Unit, onClo
                 Spacer(Modifier.height(12.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Qt.Error)
             }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { QtButton("Close", onClick = onClose) }
         }
     }
 }

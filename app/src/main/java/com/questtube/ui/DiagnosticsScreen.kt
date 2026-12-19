@@ -2,6 +2,7 @@ package com.questtube.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -53,7 +55,10 @@ fun DiagnosticsScreen(
                     "Runs every read-only check once: sign-in, feeds, search, a video page, and each resolver. About 25 requests, one at a time.",
                     style = MaterialTheme.typography.bodyLarge, color = Qt.Dim,
                 )
-                QtButton(if (running) "Running…" else "Run checks", onClick = { if (!running) onRun() })
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QtButton("Run checks", enabled = !running, onClick = onRun)
+                    if (running) QtSpinner(diameter = 48.dp)
+                }
                 summary?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Qt.Text) }
                 for (c in checks) {
                     Text(

@@ -25,13 +25,16 @@ data class LocalPose(val x: Float, val y: Float, val z: Float, val yawDegrees: F
  */
 object ScreenLayout {
     val SCREEN = PanelSize(ScreenPlacement.WIDTH_METERS, ScreenPlacement.HEIGHT_METERS)
-    val SIDE = PanelSize(0.9f, 1.8f)
+    /** 0.9 m wide until issue #12, which asked for about a quarter more. */
+    val SIDE = PanelSize(1.125f, 1.8f)
     val TOP = PanelSize(2.6f, 0.22f)
     /**
-     * The bar is the bottom 0.36 m (180 dp). The panel reaches 1.24 m up so the player settings menu (P5-5)
-     * opens above the bar inside it; the panel is transparent, so the extra height is invisible.
+     * The bar is the bottom 0.36 m (180 dp). The panel reaches 1.52 m up so the player settings menu (P5-5)
+     * opens above the bar inside it; the panel is transparent, so the extra height is invisible. It was
+     * 1.24 m until issue #12: a menu with four rows of qualities is 1.13 m tall, and at 1.24 m it squeezed
+     * the bar's times and buttons out of the panel.
      */
-    val TRANSPORT = PanelSize(2.8f, 1.24f)
+    val TRANSPORT = PanelSize(2.8f, 1.52f)
 
     const val SIDE_ANGLE_DEGREES = 25f
     const val GAP = 0.05f

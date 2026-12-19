@@ -267,9 +267,11 @@ Six panel entities, plus one small hidden one if the glow takes option G1 (secti
 | Left | Compose | Browsing; watching with menus | Navigation when browsing. Video details, actions and comments when watching. |
 | Right | Compose | Watching with menus | Suggested videos, autoplay toggle |
 | Top | Compose | Browsing; watching with menus | Clock and battery (STA-1). Back, search, home, account. |
-| Transport | Compose | Watching with menus; alone while paused and for 1.5 s after a seek | Seek bar, elapsed and total time, and a Settings button. No transport buttons: the owner dropped them on 17 Dec 2026 as redundant with the controller. The panel is transparent and 1.24 m tall. The bar is its bottom 0.36 m, and the settings menu (quality, speed, screen) opens in the space above, inside the same panel. |
+| Transport | Compose | Watching with menus; alone while paused and for 1.5 s after a seek | Seek bar, a play/pause button (issue #12, 18 Dec 2026), elapsed and total time, and a Settings button. The other transport buttons stay gone: the owner dropped them on 17 Dec 2026 as redundant with the controller. The panel is transparent and 1.52 m tall (1.24 m until issue #12, which was too short for a four-row quality menu). The bar is its bottom 0.36 m, and the settings menu (quality, speed, screen, floor) opens in the space above, inside the same panel. |
 
 Screen UI and Screen video occupy the same place and are never visible together.
+
+The side panels are 1.125 m wide and 1.8 m tall (0.9 m wide until issue #12). They use the SDK's transparent panel theme and draw their own card with rounded corners, as the top and transport panels draw their own buttons.
 
 Menus such as quality and speed are drawn inside the panel that opens them, as ordinary Compose content. They do not use Compose's `Popup` or `Dialog`. Those open a window of their own, and whether a window opened from a panel shows up in the scene is unverified.
 

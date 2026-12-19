@@ -1,6 +1,7 @@
 package com.questtube.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
@@ -76,9 +80,11 @@ val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 /**
  * The transport panel (P5-2): a seek bar you point at and drag, with elapsed and total time below it and a
  * Settings button that opens the player settings above the bar, inside this panel (P5-5: no Compose
- * `Popup` or `Dialog`, which a panel cannot show). The panel is transparent; only the bar, the button and
- * the open menu draw. No transport buttons: you found them redundant with the controller (17 Dec 2026).
- * [read] is polled on the main thread.
+ * `Popup` or `Dialog`, which a panel cannot show). The panel is transparent; only the bar, the buttons and
+ * the open menu draw. Left of the time is the play/pause button (issue #12), there whenever the bar is: it
+ * shows what a press does, pause while playing and play while paused, and pressing it does that through
+ * [onPlayPause], as A does. The other transport buttons stay gone: you found them redundant with the
+ * controller (17 Dec 2026). [read] is polled on the main thread.
  */
 @Composable
 fun TransportBar(
@@ -88,6 +94,7 @@ fun TransportBar(
     menuOpen: Boolean,
     onMenu: (Boolean) -> Unit,
     onGoLive: () -> Unit = {},
+    onPlayPause: () -> Unit = {},
     /** Whether the pointer is on the bar or the open menu, not the empty, see-through part of the panel. */
     onPointerOver: (Boolean) -> Unit = {},
 ) {
@@ -104,6 +111,11 @@ fun TransportBar(
             snap = read()
             delay(POLL_MS)
         }
+    }
+    // Playing or paused is read more often than the rest, so the icon follows A without a visible wait. It
+    // changes only when the answer does, so the faster poll redraws nothing in between.
+    val playing by produceState(snap.playing) {
+        while (true) { value = read().playing; delay(PLAYING_POLL_MS) }
     }
     fun act(block: () -> Unit) { block(); snap = read() }
 
@@ -132,6 +144,8 @@ fun TransportBar(
                         modifier = Modifier.fillMaxWidth().height(SEEK_BAR_HEIGHT),
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        QtIconButton(if (playing) QtIcons.Pause else QtIcons.Play, onClick = { act(onPlayPause) })
+                        Spacer(Modifier.width(24.dp))
                         // Live: times count back from the edge of the DVR window.
                         fun timeAt(ms: Long) = if (snap.live) TransportTime.liveLabel(duration - ms) else TransportTime.label(ms, duration)
                         val hoverLabel = hoverFraction?.takeIf { dragFraction == null && duration > 0 }
@@ -141,7 +155,8 @@ fun TransportBar(
                         Text(
                             (if (snap.live) (if (atEdge) "● LIVE" else TransportTime.liveLabel(shownBehind)) else TransportTime.label(shownMs, duration)) + hoverLabel,
                             Modifier.width(TIME_WIDTH),
-                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow, fontFeatureSettings = TABULAR),
+                            maxLines = 1,
                             color = if (dragFraction != null || atEdge) Qt.Accent else Qt.Text,
                         )
                         Spacer(Modifier.weight(1f))
@@ -149,13 +164,13 @@ fun TransportBar(
                             if (!TransportTime.atLiveEdge(snap.behindMs)) QtButton("Go live") { act(onGoLive) }
                         } else Text(
                             TransportTime.label(duration, duration),
-                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow, fontFeatureSettings = TABULAR),
                             color = Qt.Text,
                             textAlign = TextAlign.End,
                         )
                         Spacer(Modifier.width(24.dp))
-                        QtButton("Settings", selected = menuOpen) { onMenu(!menuOpen) }
-                        if (menuOpen) { Spacer(Modifier.width(12.dp)); QtButton("Close") { onMenu(false) } }
+                        QtButton("Settings", icon = QtIcons.Tune, selected = menuOpen) { onMenu(!menuOpen) }
+                        if (menuOpen) { Spacer(Modifier.width(12.dp)); QtButton("Close", icon = QtIcons.Close) { onMenu(false) } }
                     }
                 }
             }
@@ -179,19 +194,21 @@ private fun Modifier.pointerOver(onOver: (Boolean) -> Unit): Modifier = pointerI
 @Composable
 private fun SettingsMenu(s: PlayerSettings, modifier: Modifier) {
     Column(
-        modifier.background(Qt.Panel.copy(alpha = 0.95f), Qt.Corner).padding(24.dp),
+        modifier.background(Qt.Panel.copy(alpha = 0.95f), Qt.Card).border(1.dp, Qt.Line, Qt.Card).padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             MenuColumn("Quality") {
                 if (s.qualities.isEmpty()) Text("Set by the stream", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
-                Choices(s.qualities, { it.label }, { it.height == s.quality }) { s.onQuality(it.height) }
+                // Up to eight in two columns; a video with more (4320p and all below it) takes three, so the
+                // menu is never taller than the room above the bar.
+                Choices(s.qualities, { it.label }, { it.height == s.quality }, perRow = if (s.qualities.size > 8) 3 else 2) { s.onQuality(it.height) }
             }
             MenuColumn("Speed") {
                 Choices(SPEEDS, { if (it == 1f) "Normal" else "${it}x".replace(".0x", "x") }, { it == s.speed }) { s.onSpeed(it) }
             }
             MenuColumn("Screen") {
-                QtButton(if (s.curved) "Curved" else "Flat", Modifier.width(CHOICE_WIDTH)) { s.onCurved(!s.curved) }
+                Choices(listOf(false, true), { if (it) "Curved" else "Flat" }, { it == s.curved }, perRow = 1) { s.onCurved(it) }
             }
         }
         MenuColumn("Floor") {
@@ -204,8 +221,10 @@ private fun SettingsMenu(s: PlayerSettings, modifier: Modifier) {
 }
 
 /** A 0..1 level: its name and percentage over a slider. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Level(name: String, value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    val colors = SliderDefaults.colors(thumbColor = Qt.Text, activeTrackColor = Qt.Accent, inactiveTrackColor = Qt.Raised)
     Column(Modifier.width(LEVEL_WIDTH)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(name, style = MaterialTheme.typography.bodyMedium, color = Qt.Text)
@@ -215,7 +234,9 @@ private fun Level(name: String, value: Float, onChange: (Float) -> Unit, onDone:
             value = value,
             onValueChange = onChange,
             onValueChangeFinished = onDone,
-            colors = SliderDefaults.colors(thumbColor = Qt.Text, activeTrackColor = Qt.Accent, inactiveTrackColor = Qt.Raised),
+            colors = colors,
+            // Material's track ends in a dot in the active colour. Under the percentage it reads as a stray mark.
+            track = { SliderDefaults.Track(it, colors = colors, drawStopIndicator = null) },
         )
     }
 }
@@ -230,9 +251,9 @@ private fun MenuColumn(title: String, content: @Composable () -> Unit) {
 
 /** Choices two to a row, so long lists stay short enough to fit above the bar. */
 @Composable
-private fun <T> Choices(options: List<T>, label: (T) -> String, chosen: (T) -> Boolean, onPick: (T) -> Unit) {
+private fun <T> Choices(options: List<T>, label: (T) -> String, chosen: (T) -> Boolean, perRow: Int = 2, onPick: (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (row in options.chunked(2)) {
+        for (row in options.chunked(perRow)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (o in row) QtButton(label(o), Modifier.width(CHOICE_WIDTH), selected = chosen(o)) { onPick(o) }
             }
@@ -284,23 +305,36 @@ private fun SeekBar(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val track = 12.dp.toPx()
+            val track = 10.dp.toPx()
             val y = (size.height - track) / 2
             val r = CornerRadius(track / 2)
-            drawRoundRect(Qt.Raised, Offset(0f, y), Size(size.width, track), r)
-            drawRoundRect(Qt.Hover, Offset(0f, y), Size(size.width * buffered, track), r)
+            // The rest of the track is see-through white on a see-through dark rim: light grey over dark
+            // video, dark grey over bright video, so it shows on both with no card behind the bar.
+            val rim = 1.5.dp.toPx()
+            drawRoundRect(Color.Black.copy(alpha = 0.4f), Offset(-rim, y - rim), Size(size.width + 2 * rim, track + 2 * rim), CornerRadius(track / 2 + rim))
+            drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, track), r)
+            drawRoundRect(Color.White.copy(alpha = 0.3f), Offset(0f, y), Size(size.width * buffered, track), r)
             drawRoundRect(Qt.Accent, Offset(0f, y), Size(size.width * fraction, track), r)
-            hover?.let { drawRect(Qt.Text, Offset(size.width * it - 2.dp.toPx(), y - 6.dp.toPx()), Size(4.dp.toPx(), track + 12.dp.toPx())) }
-            if (enabled) drawCircle(Qt.Text, 16.dp.toPx(), Offset(size.width * fraction, size.height / 2))
+            hover?.let {
+                val tick = 4.dp.toPx()
+                drawRoundRect(Qt.Text, Offset(size.width * it - tick / 2, y - 7.dp.toPx()), Size(tick, track + 14.dp.toPx()), CornerRadius(tick / 2))
+            }
+            if (enabled) {
+                val at = Offset(size.width * fraction, size.height / 2)
+                // A dark rim keeps the knob's edge visible where the picture behind it is white.
+                drawCircle(Color.Black.copy(alpha = 0.35f), 17.dp.toPx(), at)
+                drawCircle(Qt.Text, 15.dp.toPx(), at)
+            }
         }
     }
 }
 
 private const val POLL_MS = 250L
+private const val PLAYING_POLL_MS = 50L
 /** Keeps the times readable over bright video now that the bar has no background. */
 private val SEEK_BAR_HEIGHT = 56.dp
 private val TIME_WIDTH = 300.dp
 /** The bar's own height at the bottom of the panel; the rest of the panel is room for the menu. */
 private val BAR_HEIGHT = 180.dp
-private val CHOICE_WIDTH = 200.dp
+private val CHOICE_WIDTH = 190.dp
 private val LEVEL_WIDTH = 320.dp

@@ -1,5 +1,11 @@
 package com.questtube.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -34,6 +40,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +97,7 @@ fun FeedGrid(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title ?: "", style = MaterialTheme.typography.headlineLarge, color = Qt.Text, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (onRefresh != null) QtButton("Refresh", enabled = !feed.loading, onClick = onRefresh)
+                        if (onRefresh != null) QtButton("Refresh", icon = QtIcons.Refresh, enabled = !feed.loading, onClick = onRefresh)
                     }
                 }
                 if (notice != null) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -113,9 +121,9 @@ private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String) {
                     style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
                 Text("Check the headset's connection, then try again.", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
                 Spacer(Modifier.height(16.dp))
-                QtButton("Try again", onClick = onRetry)
+                QtButton("Try again", icon = QtIcons.Refresh, onClick = onRetry)
             }
-            feed.loading -> Text("Loading…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+            feed.loading -> QtSpinner()
             feed.endReached && feed.items.isEmpty() -> Text(emptyText, style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
             else -> Spacer(Modifier.height(1.dp))
         }
@@ -127,10 +135,11 @@ private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String) {
 fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable (hovered: Boolean) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
+    val bg by animateColorAsState(if (hovered) Qt.Raised else Qt.Raised.copy(alpha = 0f), tween(Qt.QUICK_MS), label = "tile")
     Column(
         modifier
             .clip(Qt.Corner)
-            .background(if (hovered) Qt.Raised else Qt.Background)
+            .background(bg)
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(10.dp),
@@ -143,12 +152,19 @@ fun FeedTile(item: FeedItem, actions: TileActions? = null, onClick: () -> Unit) 
         when (item) {
             is VideoItem -> {
                 Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item)) {
-                    // As on the website: the buttons show while the pointer is over the tile, top right.
-                    if (actions != null && (hovered || actions.busy(item.id))) {
+                    // As on the website: the buttons show while the pointer is over the tile, top right. They
+                    // ease in and out (issue #12), so a pointer crossing the grid does not make them flash.
+                    if (actions != null) AnimatedVisibility(
+                        visible = hovered || actions.busy(item.id),
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        enter = fadeIn(tween(140)) + scaleIn(tween(140), initialScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
+                        exit = fadeOut(tween(110)),
+                    ) {
                         val saved = actions.saved(item.id) == true
-                        Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ThumbButton(if (saved) TileIcon.CHECK else TileIcon.CLOCK, dim = actions.busy(item.id)) { actions.onWatchLater(item) }
-                            ThumbButton(TileIcon.PLAYLIST_ADD) { actions.onPlaylists(item) }
+                        // Side by side along the top, so neither sits on the duration in the corner below.
+                        Row(Modifier.padding(4.dp)) {
+                            ThumbButton(if (saved) QtIcons.Check else QtIcons.Clock, dim = actions.busy(item.id)) { actions.onWatchLater(item) }
+                            ThumbButton(QtIcons.PlaylistAdd) { actions.onPlaylists(item) }
                         }
                     }
                 }
@@ -172,7 +188,7 @@ fun FeedTile(item: FeedItem, actions: TileActions? = null, onClick: () -> Unit) 
 @Composable
 private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: String? = null,
                       overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Qt.Panel)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Qt.Thumbnail).background(Qt.Panel)) {
         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (immersive != null) {
             // P8-1: immersive videos are badged top left, away from the duration.
@@ -182,8 +198,8 @@ private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: St
                 fontWeight = FontWeight.Bold,
                 color = Qt.Text,
                 modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                    .background(Qt.Background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
             )
         }
         if (badge != null) {
@@ -193,8 +209,8 @@ private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: St
                 fontWeight = FontWeight.Bold,
                 color = Qt.Text,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
-                    .background(if (live) Qt.Accent else Qt.Background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .background(if (live) Qt.Accent else Color.Black.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
             )
         }
         overlay()

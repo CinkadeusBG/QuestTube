@@ -8,19 +8,32 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ScreenBlack = Color(0xFF16161A)
-
-/** Shown on the screen while a video is starting, until its first frame is drawn (then the video panel takes over). */
+/**
+ * Shown on the screen while a video is starting, until its first frame is drawn (then the video panel takes
+ * over): a spinner (issue #12), with [waiting] under it when there is something to say (a resume counting
+ * down). The page stays composed behind the playing video, so the spinner turns only while [spinning].
+ */
 @Composable
-fun PlaceholderScreen(problem: String? = null, waiting: String? = null, onRetry: () -> Unit = {}, onNext: (() -> Unit)? = null) {
+fun PlaceholderScreen(
+    problem: String? = null,
+    waiting: String? = null,
+    spinning: Boolean = true,
+    onRetry: () -> Unit = {},
+    onNext: (() -> Unit)? = null,
+) {
     QtTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = ScreenBlack) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Qt.Background) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 if (problem == null) {
-                    Text(waiting ?: "Loading video…", style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(28.dp),
+                    ) {
+                        QtSpinner(diameter = 96.dp, spinning = spinning)
+                        if (waiting != null) Text(waiting, style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+                    }
                 } else {
                     androidx.compose.foundation.layout.Column(
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -28,8 +41,8 @@ fun PlaceholderScreen(problem: String? = null, waiting: String? = null, onRetry:
                     ) {
                         Text(problem, style = MaterialTheme.typography.titleLarge, color = Qt.Text)
                         androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
-                            QtButton("Try again", onClick = onRetry)
-                            if (onNext != null) QtButton("Play next", onClick = onNext)
+                            QtButton("Try again", icon = QtIcons.Refresh, onClick = onRetry)
+                            if (onNext != null) QtButton("Play next", icon = QtIcons.Play, onClick = onNext)
                         }
                     }
                 }

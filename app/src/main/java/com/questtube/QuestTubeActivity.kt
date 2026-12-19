@@ -901,7 +901,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 UIPanelSettings(
                     shape = QuadShapeOptions(width = size.width, height = size.height),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    style = PanelStyleOptions(), // transparent, so the card's rounded corners show (issue #12)
                 )
             },
         )
@@ -1248,7 +1248,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 UIPanelSettings(
                     shape = QuadShapeOptions(width = size.width, height = size.height),
                     display = DpPerMeterDisplayOptions(),
-                    style = PanelStyleOptions(themeResourceId = R.style.PanelAppTheme),
+                    style = PanelStyleOptions(), // transparent, so the card's rounded corners show (issue #12)
                 )
             },
         )
@@ -1333,6 +1333,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             menuOpen = transportMenu.value,
                             onMenu = { transportMenu.value = it },
                             onGoLive = { playback.goLive() },
+                            onPlayPause = { dispatch(PlayerIntent.TogglePause) },
                             onPointerOver = { pointerOnTransport = it },
                         )
                     }
@@ -1759,12 +1760,20 @@ class QuestTubeActivity : AppSystemActivity() {
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
                                 ?: PlaceholderList(st.page.toString(), screenList)
-                            is AppState.Watching -> PlaceholderScreen(
-                                playbackProblem.value,
-                                waiting = resuming.value?.let { r -> resumingNote(r) },
-                                onRetry = { playbackProblem.value = null; problemRetry() },
-                                onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
-                            )
+                            is AppState.Watching -> {
+                                // This page stays composed behind the playing video. Its spinner turns only until
+                                // the first frame shows, so it costs nothing during playback (issue #12).
+                                val playing by androidx.compose.runtime.produceState(false) {
+                                    while (true) { value = playback.firstFrameShown; delay(200) }
+                                }
+                                PlaceholderScreen(
+                                    playbackProblem.value,
+                                    waiting = resuming.value?.let { r -> resumingNote(r) },
+                                    spinning = !playing,
+                                    onRetry = { playbackProblem.value = null; problemRetry() },
+                                    onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
+                                )
+                            }
                         }
                       }
                     }

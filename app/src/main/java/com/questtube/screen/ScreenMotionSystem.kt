@@ -146,8 +146,8 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
     }
 
     private companion object {
-        /** 1600 in P3-7; +10% after your Phase 4 check (17 Dec 2026). */
-        const val LIST_SPEED_PX = 1760f
+        /** 1600 in P3-7; +10% after your Phase 4 check (17 Dec 2026); +15% more in issue #12 (18 Dec 2026). */
+        const val LIST_SPEED_PX = 2024f
         const val KEY_DISTANCE = "screen_distance"
         const val KEY_YAW = "screen_yaw"
         const val KEY_PITCH = "screen_pitch"

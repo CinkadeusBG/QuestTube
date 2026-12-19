@@ -8,17 +8,78 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
 - **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
 - **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): done. Your word, 18 Dec 2026: "works as desired. All tasks can be closed and this can be PR'd". Issues closed; `phase-7` goes to `main` as a pull request.
-- **What is next:** the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
+- **Issue #12, "Visual Updates"** (your GitHub issue, 18 Dec 2026): all nine items are coded on the branch `issue-12-visual`, **committed there, not pushed**. Checked by tests, by drawing every changed panel on the PC, and on the headset through the debug build (screenshots and the debug commands). The debug build on the headset has every change. The release build is built, **not installed**.
+- **Your word on issue #12, 18 Dec 2026:** the release build is installed "not until we're done and all is approved"; the commit and pull request wait: "not until reviewed". Later the same day: "commit for now", so the work is one local commit on `issue-12-visual`. No push, no pull request and no release install until you say so.
+- **What is next:** your look at issue #12 on the headset (in the debug build, "QuestTube debug" in the library), then the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last. The polish list is clear; add to it as you use the app.
 - **Blocked on:** nothing.
 
 ## Waiting on you
 
+- **Issue #12, your review.** Look at it in the debug build on the headset. Then say what to change, or approve it. Only after your approval: the push, the pull request, and the release install (your order, 18 Dec 2026). The work is committed locally on `issue-12-visual`.
+- **Issue #12, yours to judge on the headset** (the agent cannot):
+  - Side cards: is a quarter wider right, and do the rounded corners look clean against the room?
+  - Icons: do Like, Dislike, Watch later, Subscribe, the left menu and the top bar read at your normal distance? A solid icon means on (liked, subscribed).
+  - Battery: the icon's level beside the percentage, and a bolt the moment the headset goes on its charger.
+  - Spinner: wherever "Loading…" used to be. Smooth, not distracting?
+  - Scrolling: 15% faster. Right, or too fast?
+  - Thumbnail buttons: they fade in as the pointer arrives and fill in under it. Soft enough? They now sit side by side along the top.
+  - Play/pause: left of the time whenever the bar shows. It shows what a press does (pause while playing, play while paused) and pressing it does that. Say if you wanted it to show the state instead.
+  - The greys are now neutral, with no colour cast. Say if you preferred the old, slightly bluer ones.
+  - Not seen by the agent at all, so look for faults here first: the thumbnail buttons under a real pointer (no debug command points at a tile), the bolt going away when the cable comes out (the headset stayed on its cable), and the scroll speed.
 - **A week of normal use.** Keep a list of annoyances; they become the next tasks.
 - **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-18 — Issue #12: checked on the headset through the debug build; your review is next
+You closed the release app and gave the go-ahead for the agent's check. After the check you said "commit for now": one local commit on `issue-12-visual`, not pushed. The push, the pull request and the release install wait for your approval (see "Now").
+- **Seen in headset screenshots** (kept in `captures/screens/issue-12/headset-*`, git-ignored):
+  - Top bar: icons on Back, Search, Home, Account; the clock; the battery outline with the bolt and "73%". The system reported level 73, on AC, at that moment.
+  - Left menu: rounded card, an icon on each of the six pages, the rounded red marker on Home, no fill on the other rows.
+  - Home grid: rounded thumbnails, Refresh with its icon.
+  - "Save to…": rounded card over the dimmed grid, round close button, tick-box rows (opened with the read-only `playlists` command; nothing was saved).
+  - Watching: both side cards rounded and wider; Like with its count, Dislike, Save to Watch later, Subscribe, each with its icon; Up next with the Autoplay switch.
+  - Transport bar: the play button left of the time while paused, the pause button while playing.
+  - Player menu open (six qualities): the menu sits above the seek bar, and the time, the length, Settings and Close are all in the panel.
+  - Starting a video: the spinner alone on the dark screen, no "Loading" text; gone once the picture shows.
+  - Settings: two columns, both switches, nothing cut off.
+- **Found on the headset and fixed:** a small red dot sat under each floor level's percentage in the player menu. It is the end mark Material's slider draws on its track, and it was there before this branch. Removed (`TransportBar.Level`); the second player-menu screenshot shows it gone.
+- **Log:** no crash, no error and no warning under any `QuestTube/` tag in the session. The playback session line: hardware vp9 decoder, 1920x1080, 693 frames rendered, 0 dropped, 0 stalls.
+- **After the fix:** `:app` tests 115 pass, 0 fail; debug and release builds succeed; the debug build on the headset is the fixed one.
+- **Left as found:** the agent tilted and turned the debug app's screen to get the panels into the camera's view, then put it back (3.50 m, yaw -3.2, pitch 0.0, as before). The debug app is on Home. The release app is closed, as you left it, and still the old build.
+- **Not checked by the agent:** thumbnail buttons under a pointer, the bolt disappearing off the charger, scroll speed by feel, and everything in "Waiting on you".
+
+### 2026-12-18 — Issue #12, "Visual Updates": coded and drawn on the PC; headset check waits on you
+Branch `issue-12-visual`, from `main` after pull request #11. Not committed. The nine items, in the issue's order:
+- **Side cards 25% wider:** `ScreenLayout.SIDE` 0.9 m to 1.125 m. Up next's thumbnails grew with it (150 to 200 dp).
+- **Icons where missing:** a set of our own in `ui/Icons.kt`, drawn as path data on one grid with one stroke, so no icon library is added. Like and Dislike (solid when on), Watch later (a clock, a tick once saved), Subscribe (a bell, solid when subscribed), every left-menu page, Back, Search, Home, Account, Refresh, Settings, Close, Try again, Play next. The thumbnail buttons use the same set. The Like button's label is now the like count, as on YouTube.
+- **Battery icon:** a battery outline filled to the level, beside the percentage, and a bolt while on the charger; "charging" as a word is gone. The bar now listens to the system's battery broadcast, so the bolt shows when the cable goes in, not up to a minute later. "On the charger" means plugged in, so a full or charge-limited battery still shows the bolt.
+- **Rounded card edges:** the left and right panels use the SDK's transparent theme and draw a card with 32 dp corners and a hairline edge (`QtCard`). The player's settings menu and the "Save to…" dialog take the same corners. The screen itself stays square: the video surface cannot be rounded, and the page and the picture share that place.
+- **Loading spinner:** `QtSpinner` replaces "Loading…" on the grids, the starting video, video details, comments, Up next, the playlist dialog, sign-in and diagnostics. It turns only while its panel is on show: a hidden panel that kept animating would redraw every frame during playback. The page behind the video stops its spinner when the first frame shows.
+- **Scroll speed +15%:** `LIST_SPEED_PX` 1760 to 2024.
+- **Thumbnail buttons:** they fade and grow in over 140 ms and fade out over 110 ms; the disc is see-through and smaller than its target, and under the pointer it fills in and brightens its edge, eased. They sit side by side along the top now: stacked, the lower one touched the duration.
+- **General polish:**
+  - Every hover, press and toggle eases over 120 ms. The hover outline stays, thinner (2 dp).
+  - Neutral greys in place of the slightly blue ones. The accent red is the only colour.
+  - The selected page or choice is marked by a short rounded bar inside the button; the old bar was a square block that stuck out of the rounded corner.
+  - The left menu is a quiet list: only the page you are on and the one you point at have a fill.
+  - Autoplay and the curved screen are switches. The player menu's Screen setting is two choices, Flat and Curved, like Quality and Speed; before, one button named the current state and toggled it.
+  - Buttons in the details and Up next cards take those panels' smaller type, so a button's label is no longer larger than the video's title.
+  - The description card is one target for Show more and Show less, and opens with a slide.
+  - Times use digits of one width, so a running time does not shift.
+  - The seek bar's unplayed part is see-through with a dark rim, so it shows over dark and bright video; the knob has a dark rim too.
+  - Settings is two columns and fits without scrolling.
+  - "Save to…": a tick box on each row, and a round close button in the header in place of the Close button below the list.
+- **Play/pause icon with the progress bar:** a round button left of the time, there whenever the bar is. It shows what a press does and does it, through the same `TogglePause` as A. It follows A within 50 ms.
+- **Found while drawing the panels, and fixed:** with four rows of qualities the player menu was taller than the room above the bar, so the bar's times, Settings and Close were squeezed out of the panel while the menu was open (visible in the old `captures/screens/player-menu-floor2.png`). The transport panel is now 1.52 m tall (was 1.24 m), and a video with more than eight qualities lays them out three to a row. `03-architecture.md` 6.3 is updated.
+- **Evidence:**
+  - `:app` tests: 115 pass, 0 fail. Debug and release builds succeed.
+  - Every changed panel was drawn on the PC from the real Compose code (Robolectric with Roborazzi, added to the build only for the run and taken out again; nothing of it is in the diff). The pictures are in `captures/screens/issue-12/` (git-ignored): `topbar`, `battery` (76% on the charger, 100%, 42%, 9% in red), `leftnav`, `details`, `upnext`, `transport-paused`, `transport-menu` (nine qualities, bar and buttons all inside the panel), `grid-hover` (thumbnail buttons shown), `dialog`, `loading`, `settings`. Each was looked at; the faults they showed (the top bar's clock at the wrong size, button labels larger than titles, the menu overflow, thumbnail buttons on the duration) are fixed and drawn again.
+  - The debug build is installed on the headset over the old one. The release app stayed in front.
+- **Not checked:** anything on the headset. That means the transparent side panels' corners in the scene, the animations in motion, the battery broadcast on the real device, and the spinner stopping when a video starts. The PC pictures have no thumbnails (grey boxes), so the thumbnail buttons were not seen over a real picture.
+- **Not done:** no commit, no push, no pull request, no release install. See "Waiting on you".
 
 ### 2026-12-18 — Issues #6 to #10
 - **#8, removing from Watch later failed:** the app found the entry to remove by reading the first page of Watch later, so a video further down could not be removed and the panel showed "Couldn't change Watch later." Removing now goes by video ID in one write (`ACTION_REMOVE_VIDEO_BY_VIDEO_ID`, as TizenTube and the Kodi add-on do on the TV client; `06-research.md`). `WatchLaterParser` is gone.
