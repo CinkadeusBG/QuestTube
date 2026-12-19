@@ -31,4 +31,18 @@ class TransportTimeTest {
         assertEquals(0.25f, TransportTime.fraction(25_000, 100_000), 1e-6f)
         assertEquals(0f, TransportTime.fraction(5_000, -1), 0f)
     }
+
+    @Test fun aDropOnTheBarIsThatFractionOfTheVideoPlaying() {
+        // Issue #17's own numbers: half-way along a 3:08:03 video is 1:34:01, not half of the video before it.
+        assertEquals(5_641_500L, TransportTime.at(0.5f, 11_283_000))
+        assertEquals(0L, TransportTime.at(0f, 11_283_000))
+        assertEquals(11_283_000L, TransportTime.at(1f, 11_283_000))
+        assertEquals(11_283_000L, TransportTime.at(1.4f, 11_283_000))
+        assertEquals(0L, TransportTime.at(-0.2f, 11_283_000))
+    }
+
+    @Test fun aDropWhileTheLengthIsUnknownSeeksNowhere() {
+        assertEquals(null, TransportTime.at(0.5f, -1))
+        assertEquals(null, TransportTime.at(0.5f, 0))
+    }
 }

@@ -29,4 +29,11 @@ object TransportTime {
     /** How full the bar is at [ms]. */
     fun fraction(ms: Long, durationMs: Long): Float =
         if (durationMs <= 0) 0f else (ms.toFloat() / durationMs).coerceIn(0f, 1f)
+
+    /**
+     * The time a drop on the seek bar means: [fraction] of the way through a video [durationMs] long.
+     * Null while the length is unknown, when there is nowhere to seek to.
+     */
+    fun at(fraction: Float, durationMs: Long): Long? =
+        if (durationMs <= 0) null else (fraction.coerceIn(0f, 1f).toDouble() * durationMs).toLong()
 }

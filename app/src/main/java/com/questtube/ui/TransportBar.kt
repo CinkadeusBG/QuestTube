@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
@@ -106,16 +108,19 @@ fun TransportBar(
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     // Where the pointer hovers, so you can see a time before you commit to it.
     var hoverFraction by remember { mutableStateOf<Float?>(null) }
+    // The two loops below start once and never restart, so they reach [read] through state that every
+    // recomposition refreshes. A block that outlives a recomposition keeps whatever it captured (issue #17).
+    val currentRead by rememberUpdatedState(read)
     LaunchedEffect(Unit) {
         while (true) {
-            snap = read()
+            snap = currentRead()
             delay(POLL_MS)
         }
     }
     // Playing or paused is read more often than the rest, so the icon follows A without a visible wait. It
     // changes only when the answer does, so the faster poll redraws nothing in between.
     val playing by produceState(snap.playing) {
-        while (true) { value = read().playing; delay(PLAYING_POLL_MS) }
+        while (true) { value = currentRead().playing; delay(PLAYING_POLL_MS) }
     }
     fun act(block: () -> Unit) { block(); snap = read() }
 
@@ -139,7 +144,9 @@ fun TransportBar(
                         onDrag = { dragFraction = it },
                         onRelease = { f ->
                             dragFraction = null
-                            act { onSeekTo((f * duration).toLong()) }
+                            // The length is read from the player at the drop, not taken from the last time
+                            // this was composed, so the drop always lands in the video playing now (issue #17).
+                            act { TransportTime.at(f, read().durationMs)?.let(onSeekTo) }
                         },
                         modifier = Modifier.fillMaxWidth().height(SEEK_BAR_HEIGHT),
                     )
@@ -179,7 +186,7 @@ fun TransportBar(
 }
 
 /** Reports the pointer entering and leaving, without taking any events from what is inside. */
-private fun Modifier.pointerOver(onOver: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+private fun Modifier.pointerOver(onOver: (Boolean) -> Unit): Modifier = pointerInput(onOver) {
     awaitPointerEventScope {
         while (true) {
             when (awaitPointerEvent().type) {
@@ -265,6 +272,12 @@ private fun <T> Choices(options: List<T>, label: (T) -> String, chosen: (T) -> B
  * The seek bar. The whole height takes the pointer, though the track drawn is thin. Pressing jumps the
  * knob under the pointer; dragging follows it; the seek happens once, on release, so a drag across the
  * bar is one request for the player and not dozens.
+ *
+ * The pointer block starts once, on the first pointer event, and then keeps running: in this Compose
+ * version (UI 1.7) a recomposition that brings new callbacks but the same key does not restart it. So it
+ * calls [onHover], [onDrag] and [onRelease] through `rememberUpdatedState`. Called directly, it kept the
+ * callbacks it started with, and with them the first video's length: every drop on a later video landed
+ * at that fraction of the first one (issue #17).
  */
 @Composable
 private fun SeekBar(
@@ -277,8 +290,12 @@ private fun SeekBar(
     onRelease: (Float) -> Unit,
     modifier: Modifier,
 ) {
+    val hovered by rememberUpdatedState(onHover)
+    val dragged by rememberUpdatedState(onDrag)
+    val released by rememberUpdatedState(onRelease)
     Box(
         modifier
+            .testTag(SEEK_BAR_TAG)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -286,21 +303,21 @@ private fun SeekBar(
                     var event = awaitPointerEvent()
                     while (event.changes.none { it.pressed }) {
                         val c = event.changes.first()
-                        onHover(if (event.type == PointerEventType.Exit) null else (c.position.x / size.width).coerceIn(0f, 1f))
+                        hovered(if (event.type == PointerEventType.Exit) null else (c.position.x / size.width).coerceIn(0f, 1f))
                         event = awaitPointerEvent()
                     }
                     var f = (event.changes.first().position.x / size.width).coerceIn(0f, 1f)
-                    onHover(null)
-                    onDrag(f)
+                    hovered(null)
+                    dragged(f)
                     while (true) {
                         val e = awaitPointerEvent()
                         val c = e.changes.first()
                         c.consume()
                         if (!c.pressed) break
                         f = (c.position.x / size.width).coerceIn(0f, 1f)
-                        onDrag(f)
+                        dragged(f)
                     }
-                    onRelease(f)
+                    released(f)
                 }
             },
     ) {
@@ -328,6 +345,9 @@ private fun SeekBar(
         }
     }
 }
+
+/** Names the seek bar for the UI test that drops on it (issue #17). */
+internal const val SEEK_BAR_TAG = "seek-bar"
 
 private const val POLL_MS = 250L
 private const val PLAYING_POLL_MS = 50L
