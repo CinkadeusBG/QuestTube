@@ -65,6 +65,18 @@ class FeedPager(
         fetch(first = true)
     }
 
+    /**
+     * Takes an item out of what is shown, as when a video is removed from the playlist on screen. It stays
+     * counted as seen, so a later page cannot bring it back. Returns whether it was shown.
+     */
+    fun remove(id: String): Boolean {
+        val s = _state.value
+        if (s.items.none { it.id == id }) return false
+        _state.value = s.copy(items = s.items.filterNot { it.id == id })
+        log("$name: $id removed, ${s.items.size - 1} shown")
+        return true
+    }
+
     /** After an error: tries the failed request once more, when asked. */
     fun retry() {
         val s = _state.value

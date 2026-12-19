@@ -27,8 +27,8 @@ class PlaylistEdits(
     private val scope: CoroutineScope,
     private val actions: () -> YouTubeActions,
     private val log: (String) -> Unit,
-    /** A playlist changed: its page loads fresh next time. */
-    private val onChanged: (playlistId: String) -> Unit,
+    /** [videoId] was added to or removed from a playlist, and YouTube said yes. */
+    private val onChanged: (playlistId: String, videoId: String, added: Boolean) -> Unit,
     private val onError: (Exception) -> Unit,
 ) {
     /** What the app knows of Watch later, by video ID. Absent means it does not know. */
@@ -71,7 +71,7 @@ class PlaylistEdits(
                 written[YouTubeActions.WATCH_LATER to videoId] = !saved
                 if (saved) actions().removeFromWatchLater(videoId) else actions().saveToWatchLater(videoId)
                 log("$videoId: Watch later ${if (saved) "off" else "on"}")
-                onChanged(YouTubeActions.WATCH_LATER)
+                onChanged(YouTubeActions.WATCH_LATER, videoId, !saved)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -122,7 +122,7 @@ class PlaylistEdits(
                 written[playlistId to videoId] = on
                 if (on) actions().addToPlaylist(playlistId, videoId) else actions().removeFromPlaylist(playlistId, videoId)
                 log("$videoId: ${if (on) "added to" else "removed from"} $playlistId")
-                onChanged(playlistId)
+                onChanged(playlistId, videoId, on)
                 update(videoId) { it.copy(pending = it.pending - playlistId) }
             } catch (e: CancellationException) {
                 throw e

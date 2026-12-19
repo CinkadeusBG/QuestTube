@@ -162,11 +162,22 @@ class QuestTubeActivity : AppSystemActivity() {
             onChanged = ::playlistChanged, onError = ::onBrowseError)
     }
 
-    /** A playlist was written: its page loads fresh next time, unless it is being played through. */
-    private fun playlistChanged(playlistId: String) {
+    /**
+     * A playlist was written. A removed video leaves the playlist's page at once, where it stays and keeps
+     * its place (your request, 18 Dec 2026); an added one shows when the page loads fresh. A playlist being
+     * played through is left alone, so the queue does not shift under the video playing.
+     */
+    private fun playlistChanged(playlistId: String, videoId: String, added: Boolean) {
         feeds.invalidate()
-        val key = if (playlistId == com.questtube.youtube.actions.YouTubeActions.WATCH_LATER) WATCH_LATER_KEY else "playlist:$playlistId"
-        if (playQueue.value?.sourceKey != key) { pagers.remove(key); grids.remove(key) }
+        val id = playlistId.removePrefix("VL")
+        // Watch later has its own page, and opens as a playlist from the Playlists page too.
+        val keys = listOf("playlist:$id") + if (id == com.questtube.youtube.actions.YouTubeActions.WATCH_LATER) listOf(WATCH_LATER_KEY) else emptyList()
+        for (key in keys) {
+            if (playQueue.value?.sourceKey == key) continue
+            val pager = pagers[key]
+            if (!added && pager != null) pager.remove(videoId)
+            else { pagers.remove(key); grids.remove(key) }
+        }
     }
 
     /** B or Back: closes the playlist dialog when it is open, else goes to the store. */
@@ -753,9 +764,10 @@ class QuestTubeActivity : AppSystemActivity() {
                 val stale = when (w) {
                     is Engagement.Write.Rate -> "liked"
                     is Engagement.Write.Subscribe -> "subscriptions"
-                    is Engagement.Write.Save -> WATCH_LATER_KEY
+                    is Engagement.Write.Save -> null
                 }
-                if (playQueue.value?.sourceKey != stale) { pagers.remove(stale); grids.remove(stale) }
+                if (w is Engagement.Write.Save) playlistChanged(com.questtube.youtube.actions.YouTubeActions.WATCH_LATER, videoId, w.on)
+                else if (stale != null && playQueue.value?.sourceKey != stale) { pagers.remove(stale); grids.remove(stale) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

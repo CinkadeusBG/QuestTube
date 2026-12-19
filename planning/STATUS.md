@@ -19,6 +19,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - #6, #7: point at a video's thumbnail. A clock (Watch later) and a list-plus (Save to…) appear top right. The clock turns to a tick and back. The list-plus opens "Save to…" with your playlists; pressing one adds or removes the video. B or Close shuts it. Check the buttons' size and place, and whether the dialog reads well (its text size was fixed after the last screenshot, which the agent could not retake).
   - #9: no reflection on the floor while browsing; it comes back while a video plays.
   - #10: grab the screen and pull it down into the floor. The floor goes, and comes back as you lift the screen.
+  - On Watch later or a playlist, remove a video with its clock or from "Save to…": it leaves the grid at once.
 - **The headset's Meta account** asked to log in again ("You've been logged out", 18 Dec 2026, 19:17). That is Meta's, not the app's. Your release app also showed "This video can't play here." on a video at 0:59 then; it may be the same cause. Say if it happens again once you are logged back in.
 
 - **A week of normal use.** Keep a list of annoyances; they become the next tasks.
@@ -40,6 +41,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - Headset, debug build: `wl 9bZkp7q19f0` twice logged "Watch later on" then "off". `playlists`, then `playlist-toggle PLbygaAp1O5sE` twice: the dialog showed test23 ticked, then not. Before the fix for the lag, the dialog showed Watch later ticked 6 s after the removal. On the video, `save` twice: `Save(on=true) done`, `Save(on=false) done`.
   - Headset: `drag 0 -60` (pitch −30°, screen centre at −0.25 m): "floor hidden, screen through it". `drag 0 60`: "floor shown". Put back to pitch 0. `floor` while browsing: "reflecting false"; playing `9bZkp7q19f0`: "reflecting true".
   - A screenshot of the dialog showed its text far too small: it was drawn outside the app's theme. Fixed; the next screenshot could not be taken because your release app came to the front (see "Waiting on you").
+- **Then, your request:** a video removed while you are on Watch later or a playlist leaves the page at once (after YouTube confirms), and the grid keeps its place. `FeedPager.remove` drops it and keeps it counted as seen, so a later page cannot bring it back. This works from the thumbnail clock, the "Save to…" dialog and the left card's Save button, and on Watch later whether it is opened from the left menu or from Playlists. A playlist being played through is left alone, so the queue does not shift. Added videos still show on the next load. Test: `FeedPagerTest.aRemovedItemLeavesAndALaterPageCannotBringItBack`. Not run on the headset: you were using it.
 - **Not checked by the agent:** how the thumbnail buttons look and feel under the pointer (no debug command hovers a tile), and #8 on a video beyond the first page (the test account's Watch later has 8 videos, one page). Removing by ID does not depend on where the video sits.
 
 ### 2026-12-18 — P7-7 done; Phases 7 and 8 closed
