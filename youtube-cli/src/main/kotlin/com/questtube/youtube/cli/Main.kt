@@ -37,6 +37,8 @@ fun main(args: Array<String>) {
         println("  playlist-options VIDEO_ID   the account's playlists, and which hold the video (read-only)")
         println("  like | dislike | save VIDEO_ID, subscribe CHANNEL_ID   (round trip on the test account only, undone)")
         println("  playlist-add PLAYLIST_ID VIDEO_ID                      (round trip on the test account only, undone)")
+        println("  feedback-menu [--capture]   which Home tiles offer Not interested / Don't recommend channel (read-only)")
+        println("  not-interested | dont-recommend [VIDEO_ID] [--capture]  (test account only; CANNOT be undone)")
         return
     }
     val code = try {
@@ -55,6 +57,8 @@ fun main(args: Array<String>) {
             "live" -> liveCommand(args.drop(1))
             "like", "dislike", "subscribe", "save", "playlist-add" -> writeCommand(cmd, args.drop(1))
             "playlist-options" -> playlistOptionsCommand(args.drop(1))
+            "feedback-menu" -> feedbackMenuCommand(args.drop(1))
+            "not-interested", "dont-recommend" -> feedbackWriteCommand(cmd, args.drop(1))
             "report-play" -> reportPlayCommand(args.drop(1))
             "doctor" -> doctorCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
@@ -121,7 +125,7 @@ internal var innerTubeRequests = 0
 internal var innerTubeWrites = 0
     private set
 private val WRITE_PATHS = listOf("/like/like", "/like/removelike", "/like/dislike", "/subscription/subscribe",
-    "/subscription/unsubscribe", "/browse/edit_playlist", "/playlist/create", "/playlist/delete", "/api/stats/playback", "/api/stats/watchtime")
+    "/subscription/unsubscribe", "/browse/edit_playlist", "/playlist/create", "/playlist/delete", "/api/stats/playback", "/api/stats/watchtime", "/feedback")
 
 private val benchHttp: okhttp3.OkHttpClient = okhttp3.OkHttpClient.Builder()
     .addInterceptor { chain ->

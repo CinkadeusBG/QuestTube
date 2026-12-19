@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.net.Uri
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.Pose
+import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.core.Vector3
 import com.meta.spatial.core.Vector4
@@ -117,30 +118,67 @@ class GlowFloor(activity: AppSystemActivity) {
     fun setPicture(texture: SceneTexture) = material.setTexture("emissive", texture)
 
     /**
+     * Your floor height and tilt (issue #19). The floor entity is moved and turned to match, and everything
+     * the shader is given is put in the floor's own space, so the glow and reflection stay where they were
+     * relative to the screen.
+     */
+    var adjust: FloorAdjust = FloorAdjust()
+        set(value) { field = value.clamped(); place() }
+
+    /** Where the floor is now, in the app's world. */
+    var frame: FloorFrame = FloorFrame.of(V3(0f, 0f, 1f), FloorAdjust())
+        private set
+
+    /**
      * The screen's centre (the face of the screen) and its right and up vectors in the app's world, and its
      * size in metres. The shader works in the floor mesh's own space, which runs the opposite way to the
      * app's world along Z (as Meta's sample notes, "change in handedness"; seen with the debug view on
-     * 18 Dec 2026), so Z is flipped here before the values go in.
+     * 18 Dec 2026), so Z is flipped here before the values go in. A moved floor (issue #19) is undone first:
+     * the values are taken into the floor's own axes, then flipped.
      */
     fun setScreen(pose: Pose, width: Float, height: Float) {
         lastScreen = pose
-        val right = pose.q.times(Vector3(1f, 0f, 0f))
-        val up = pose.q.times(Vector3(0f, 1f, 0f))
-        material.setAttribute("emissiveFactor", Vector4(pose.t.x, pose.t.y, -pose.t.z, width))
-        material.setAttribute("albedoFactor", Vector4(right.x, right.y, -right.z, height))
-        material.setAttribute("screenUp", Vector4(up.x, up.y, -up.z, 0f))
+        lastSize = width to height
+        place()
     }
 
-    /** The viewer's head centre in the app's world, Z flipped as in [setScreen]: the reflection's eye. */
+    /** Moves the floor to [adjust] for the screen where it is, and gives the shader the screen in floor space. */
+    private fun place() {
+        val pose = lastScreen
+        frame = FloorFrame.of(pose?.t?.let(::v3) ?: V3(0f, 0f, 1f), adjust)
+        val q = frame.quaternion()
+        entity.setComponent(Transform(Pose(Vector3(frame.origin.x, frame.origin.y, frame.origin.z), Quaternion(q[0], q[1], q[2], q[3]))))
+        if (pose != null) {
+            val (width, height) = lastSize
+            val c = frame.toLocal(v3(pose.t))
+            val right = frame.unrotate(v3(pose.q.times(Vector3(1f, 0f, 0f))))
+            val up = frame.unrotate(v3(pose.q.times(Vector3(0f, 1f, 0f))))
+            material.setAttribute("emissiveFactor", Vector4(c.x, c.y, -c.z, width))
+            material.setAttribute("albedoFactor", Vector4(right.x, right.y, -right.z, height))
+            material.setAttribute("screenUp", Vector4(up.x, up.y, -up.z, 0f))
+        }
+        lastViewer?.let(::setViewer)
+    }
+
+    /** The viewer's head centre in the app's world, taken into floor space as in [setScreen]: the reflection's eye. */
     fun setViewer(head: Vector3) {
         lastViewer = head
-        material.setAttribute("viewer", Vector4(head.x, head.y, -head.z, 0f))
+        val h = frame.toLocal(v3(head))
+        material.setAttribute("viewer", Vector4(h.x, h.y, -h.z, 0f))
+    }
+
+    /** How far above this floor the lowest point of the screen is (issue #10), for a screen at [pose]. */
+    fun screenLowestAbove(pose: Pose, width: Float, height: Float): Float = with(FloorFrame) {
+        frame.lowestAbove(v3(pose.t), v3(pose.q.times(Vector3(1f, 0f, 0f))), v3(pose.q.times(Vector3(0f, 1f, 0f))), width, height)
     }
 
     private var lastScreen: Pose? = null
+    private var lastSize = ScreenPlacement.WIDTH_METERS to ScreenPlacement.HEIGHT_METERS
     private var lastViewer: Vector3? = null
 
-    fun describe() = "floor ${if (visible && !screenThrough) "shown" else if (screenThrough) "hidden, screen through it" else "hidden"}, reflecting $reflecting, base ${"%.3f".format(base)}, glow strength ${"%.2f".format(strength)}, light ${"%.2f".format(light)}, reflection ${"%.2f".format(reflection)}, gain ${"%.2f".format(gain)}, lit $lit, screen at ${lastScreen?.t}, right ${lastScreen?.q?.times(Vector3(1f, 0f, 0f))}, viewer at $lastViewer"
+    private fun v3(v: Vector3) = V3(v.x, v.y, v.z)
+
+    fun describe() = "floor ${if (visible && !screenThrough) "shown" else if (screenThrough) "hidden, screen through it" else "hidden"}, height ${adjust.heightLabel}, tilt ${adjust.tiltLabel}, floor origin ${frame.origin}, floor up ${frame.up}, reflecting $reflecting, base ${"%.3f".format(base)}, glow strength ${"%.2f".format(strength)}, light ${"%.2f".format(light)}, reflection ${"%.2f".format(reflection)}, gain ${"%.2f".format(gain)}, lit $lit, screen at ${lastScreen?.t}, right ${lastScreen?.q?.times(Vector3(1f, 0f, 0f))}, viewer at $lastViewer"
 
     private fun applyFloorParams() =
         // A hint of blue keeps the dark grey from reading as brown.
@@ -170,13 +208,6 @@ class GlowFloor(activity: AppSystemActivity) {
         /** The floor goes when the screen's lowest edge is below this height, and comes back above [SHOW_ABOVE_METERS]. */
         const val HIDE_BELOW_METERS = 0f
         const val SHOW_ABOVE_METERS = 0.05f
-
-        /** The lowest point of a flat screen of [width] by [height] metres, centred at [pose]. */
-        fun lowestPoint(pose: Pose, width: Float, height: Float): Float {
-            val right = pose.q.times(Vector3(1f, 0f, 0f))
-            val up = pose.q.times(Vector3(0f, 1f, 0f))
-            return pose.t.y - kotlin.math.abs(right.y) * width / 2 - kotlin.math.abs(up.y) * height / 2
-        }
 
         /**
          * A flat square on the floor, facing up, centred on the origin. Built as Meta's sample builds its
@@ -233,6 +264,7 @@ class GlowFloorSystem(
     private val taken = mutableMapOf<GlowSource, Entity>()
     private var shown: GlowSource? = null
     private var last: Triple<Pose, Float, Float>? = null
+    private var lastAdjust: FloorAdjust? = null
 
     private fun ask(which: GlowSource, entity: Entity) {
         if (taken[which] != entity) {
@@ -258,10 +290,12 @@ class GlowFloorSystem(
         val pose = getAbsoluteTransform(screen)
         val shape = fit()
         val now = Triple(pose, ScreenPlacement.WIDTH_METERS * shape.x, ScreenPlacement.HEIGHT_METERS * shape.y)
-        if (now != last) {
+        // A new floor height or tilt (issue #19) moves the floor against the same screen: check it again too.
+        if (now != last || floor.adjust != lastAdjust) {
             last = now
+            lastAdjust = floor.adjust
             floor.setScreen(pose, now.second, now.third)
-            val low = GlowFloor.lowestPoint(pose, now.second, now.third)
+            val low = floor.screenLowestAbove(pose, now.second, now.third)
             floor.screenThrough = if (floor.screenThrough) low < GlowFloor.SHOW_ABOVE_METERS else low < GlowFloor.HIDE_BELOW_METERS
         }
         floor.setViewer(viewer().t)

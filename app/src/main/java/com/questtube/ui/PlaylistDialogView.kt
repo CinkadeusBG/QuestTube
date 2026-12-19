@@ -52,7 +52,65 @@ class TileActions(
     val busy: (String) -> Boolean,
     val onWatchLater: (VideoItem) -> Unit,
     val onPlaylists: (VideoItem) -> Unit,
+    /** The Hide button (issues #20, #21), on tiles where YouTube offers "Not interested". */
+    val onHide: ((VideoItem) -> Unit)? = null,
 )
+
+/**
+ * "Hide" over the page (issues #20, #21): "Not interested" and "Don't recommend channel" for one video.
+ * The channel choice asks to confirm first. Pressing outside the card, Close, or Back closes it.
+ */
+@Composable
+fun HideDialogView(
+    dialog: com.questtube.browse.HideDialog,
+    onNotInterested: () -> Unit,
+    onChannel: () -> Unit,
+    onConfirmChannel: () -> Unit,
+    onGoBack: () -> Unit,
+    onClose: () -> Unit,
+) = QtTheme {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(160)) }
+    val busy = dialog.pending != null
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }.background(Color.Black.copy(alpha = 0.6f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.width(820.dp)
+                .graphicsLayer { val s = 0.97f + 0.03f * shown.value; scaleX = s; scaleY = s }
+                .clip(Qt.Card).background(Qt.Panel).border(BorderStroke(1.dp, Qt.Line), Qt.Card)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Hide", style = MaterialTheme.typography.titleLarge, color = Qt.Text)
+                    Text(dialog.video.title, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(20.dp))
+                QtIconButton(QtIcons.Close, onClick = onClose)
+            }
+            val channel = dialog.video.channel ?: "this channel"
+            if (dialog.confirmingChannel) {
+                Text("Don't recommend $channel?", style = MaterialTheme.typography.bodyLarge, color = Qt.Text)
+                Text("YouTube won't recommend videos from this channel to you again.", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    QtButton(if (dialog.pending == com.questtube.browse.HideKind.CHANNEL) "Sending…" else "Confirm",
+                        icon = QtIcons.Check, enabled = !busy, onClick = onConfirmChannel)
+                    QtButton("Go back", icon = QtIcons.Back, enabled = !busy, onClick = onGoBack)
+                }
+            } else {
+                QtButton(if (dialog.pending == com.questtube.browse.HideKind.NOT_INTERESTED) "Sending…" else "Not interested",
+                    Modifier.fillMaxWidth(), icon = QtIcons.Hide, enabled = !busy, onClick = onNotInterested)
+                QtButton("Don't recommend channel", Modifier.fillMaxWidth(), icon = QtIcons.Channels, enabled = !busy, onClick = onChannel)
+            }
+            dialog.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Qt.Error) }
+        }
+    }
+}
 
 /**
  * A round button over a thumbnail. The pointer's target is as large as the smallest the panels allow; the

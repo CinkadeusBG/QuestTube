@@ -52,6 +52,15 @@ object QtIcons {
     val Pause = icon(solid("M7 5.5 H9.5 V18.5 H7 Z"), solid("M14.5 5.5 H17 V18.5 H14.5 Z"))
     val Check = icon(line("M5 12.5 L10 17.5 L19 7"))
     val Close = icon(line("M6 6 L18 18"), line("M18 6 L6 18"))
+    /** A circle struck through: "Not interested", "Don't recommend channel" (issues #20, #21). */
+    val Hide = icon(line(CIRCLE), line("M5.6 5.6 L18.4 18.4"))
+    /** A plane seen in perspective: the floor (issue #19). */
+    val Floor = icon(line("M7 8 H21 L17 17 H3 Z"))
+    /** A question mark in a circle: help. */
+    val Help = icon(line(CIRCLE), line("M9.5 9.5 a2.5 2.5 0 1 1 3.5 2.3 c-0.6 0.3 -1 0.8 -1 1.5 V14"), solid("M12 17 a0.6 0.6 0 1 0 0.01 0 Z"))
+    /** Up and down arrows: raise or lower (the floor, issue #19). */
+    val Up = icon(line("M12 19 V5"), line("M6 11 L12 5 L18 11"))
+    val Down = icon(line("M12 5 V19"), line("M6 13 L12 19 L18 13"))
     val ChevronDown = icon(line("M6 9 L12 15 L18 9"))
     val ChevronUp = icon(line("M6 15 L12 9 L18 15"))
     val Bell = icon(line(BELL), line("M10 21 a2.2 2.2 0 0 0 4 0"))

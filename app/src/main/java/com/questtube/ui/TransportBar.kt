@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
@@ -75,6 +76,9 @@ data class PlayerSettings(
     val onFloorGlow: (Float) -> Unit = {},
     val onFloorReflection: (Float) -> Unit = {},
     val onFloorDone: () -> Unit = {},
+    /** The floor's height and tilt (issue #19), the same setting as on the Settings page. */
+    val floor: com.questtube.scene.FloorAdjust = com.questtube.scene.FloorAdjust(),
+    val onFloor: (com.questtube.scene.FloorAdjust) -> Unit = {},
 )
 
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -219,9 +223,20 @@ private fun SettingsMenu(s: PlayerSettings, modifier: Modifier) {
             }
         }
         MenuColumn("Floor") {
+            // The levels at full width, and height and tilt (issue #19) on their own line under them. Each press
+            // is one step, as on the Settings page, and saves.
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 Level("Glow", s.floorGlow, s.onFloorGlow, s.onFloorDone)
                 Level("Reflection", s.floorReflection, s.onFloorReflection, s.onFloorDone)
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Bottom) {
+                Step("Height", s.floor.heightLabel, FLOOR_HEIGHT_TAG, { s.onFloor(s.floor.raised(-1)) }, { s.onFloor(s.floor.raised(1)) })
+                Step("Tilt", s.floor.tiltLabel, FLOOR_TILT_TAG, { s.onFloor(s.floor.tilted(-1)) }, { s.onFloor(s.floor.tilted(1)) })
+                // Level the floor again; greyed out while it is level.
+                Box(Modifier.testTag(FLOOR_RESET_TAG).alpha(if (s.floor.isLevel) 0.35f else 1f)) {
+                    QtIconButton(QtIcons.Refresh) { if (!s.floor.isLevel) s.onFloor(com.questtube.scene.FloorAdjust()) }
+                }
             }
         }
     }
@@ -245,6 +260,30 @@ private fun Level(name: String, value: Float, onChange: (Float) -> Unit, onDone:
             // Material's track ends in a dot in the active colour. Under the percentage it reads as a stray mark.
             track = { SliderDefaults.Track(it, colors = colors, drawStopIndicator = null) },
         )
+    }
+}
+
+/**
+ * A floor setting moved in steps (issue #19): its name over a down button, the value and an up button. The value
+ * sits between the buttons in a fixed width on one line, so "+0.90 m" never wraps and the buttons never move.
+ */
+@Composable
+private fun Step(name: String, value: String, tag: String, onLess: () -> Unit, onMore: () -> Unit) {
+    Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, style = MaterialTheme.typography.bodyMedium, color = Qt.Text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QtIconButton(QtIcons.Down, onClick = onLess)
+            Text(
+                value,
+                Modifier.width(STEP_VALUE_WIDTH),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Qt.Dim,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+            )
+            QtIconButton(QtIcons.Up, onClick = onMore)
+        }
     }
 }
 
@@ -358,3 +397,7 @@ private val TIME_WIDTH = 300.dp
 private val BAR_HEIGHT = 180.dp
 private val CHOICE_WIDTH = 190.dp
 private val LEVEL_WIDTH = 320.dp
+private val STEP_VALUE_WIDTH = 100.dp
+const val FLOOR_HEIGHT_TAG = "floor-height"
+const val FLOOR_TILT_TAG = "floor-tilt"
+const val FLOOR_RESET_TAG = "floor-reset"

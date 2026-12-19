@@ -22,7 +22,29 @@ data class VideoItem(
     val playlistId: String? = null,
     /** From the tile's "VR180" or "360°" badge (P8-1). */
     val immersive: com.questtube.youtube.streams.ProjectionShape = com.questtube.youtube.streams.ProjectionShape.FLAT,
+    /** How to tell YouTube to show less of this (issues #20, #21). Null when the tile offers nothing. */
+    val feedback: TileFeedback? = null,
 ) : FeedItem
+
+/**
+ * Where a tile's "Not interested" and "Don't recommend channel" are. Both are the `feedback` call with an
+ * opaque token YouTube mints per video and per action, so they cannot be built from the video ID. The TV
+ * client gives them one of two ways (captures of 17 Dec 2026): most feeds carry the menu inline in the
+ * tile's long-press `showMenuCommand`; Home's tiles mostly carry only a `showEngagementPanelEndpoint`
+ * tagged `PAcontext_menu`, whose params fetch the menu with `get_panel`.
+ */
+sealed interface TileFeedback {
+    /** The tokens themselves. Either may be missing. Not printed: they are long and say nothing. */
+    data class Tokens(val notInterested: String?, val dontRecommendChannel: String?) : TileFeedback {
+        val isEmpty: Boolean get() = notInterested == null && dontRecommendChannel == null
+        override fun toString() = "Tokens(notInterested=${notInterested != null}, dontRecommendChannel=${dontRecommendChannel != null})"
+    }
+
+    /** The menu is fetched on demand: `get_panel` with these params. */
+    data class Panel(val params: String) : TileFeedback {
+        override fun toString() = "Panel"
+    }
+}
 
 data class PlaylistItem(
     /** Without the `VL` browse prefix: `PL…`, `WL`, `LL`. */

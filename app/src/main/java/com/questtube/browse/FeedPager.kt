@@ -77,6 +77,20 @@ class FeedPager(
         return true
     }
 
+    /**
+     * Takes every shown item that [matches] out, as when you tell YouTube not to recommend a channel
+     * (issue #21). They stay counted as seen. Returns how many went.
+     */
+    fun removeAll(matches: (FeedItem) -> Boolean): Int {
+        val s = _state.value
+        val left = s.items.filterNot(matches)
+        val gone = s.items.size - left.size
+        if (gone == 0) return 0
+        _state.value = s.copy(items = left)
+        log("$name: $gone removed, ${left.size} shown")
+        return gone
+    }
+
     /** After an error: tries the failed request once more, when asked. */
     fun retry() {
         val s = _state.value

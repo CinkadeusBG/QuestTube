@@ -389,6 +389,8 @@ Things that were found the hard way (P6-3, 18 Dec 2026):
 - The shader builds its screen-relative space in the floor mesh's own coordinates. Those run opposite to the app's world along Z, so the app flips Z before it sends positions and directions.
 - The viewer's position comes from the app (`Scene.getViewerPose`). The renderer adds only each eye's small offset.
 
+**Floor height and tilt (issue #19, for watching lying down).** Settings → Floor moves the floor up or down (0.1 m steps, ±2 m) and tilts it (5° steps, ±60°) about a level line under the screen, square to the line from the viewer to the screen; positive tilt raises the far side. The floor entity is moved and turned (`scene/FloorFrame.kt`, pure and tested), and the screen and viewer are taken into the floor's own axes before the Z flip, so the glow stays put under the screen (seen on the headset with `floor-debug on`, 19 Dec 2026). The issue #10 check measures from the moved floor. Saved as `floor_height` and `floor_tilt`.
+
 The floor is 60 m across and fades to black between 6 and 16 m from the viewer, so its edges never show. The light pool and the reflection have separate levels, set with two sliders in the player settings menu so the change shows as you drag. 0 on both leaves the plain dark floor.
 
 **The picture source is G2:** the main picture on the readable path (`ReadableVideoSurfacePanelRegistration` with mips), so the shader can sample it. P6-2 measured no dropped frames up to 2160p60 and you saw no artefacts. G1 cannot run on Horizon OS, which has no software video decoders for YouTube's codecs (`spikes/P6-glow.md`).
