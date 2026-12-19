@@ -105,7 +105,10 @@ fun FeedGrid(
                     Text(notice, style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
                 }
                 if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-                items(feed.items, key = { it.id }) { item -> FeedTile(item, tileActions) { onSelect(item) } }
+                items(feed.items, key = { it.id }) { item ->
+                    // A tile that arrives fades in; one removed fades out; the rest slide, not jump.
+                    FeedTile(item, tileActions, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onSelect(item) }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText) }
             }
         }
@@ -148,8 +151,8 @@ fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
 }
 
 @Composable
-fun FeedTile(item: FeedItem, actions: TileActions? = null, onClick: () -> Unit) {
-    HoverTile(onClick) { hovered ->
+fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    HoverTile(onClick, modifier) { hovered ->
         when (item) {
             is VideoItem -> {
                 Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item)) {

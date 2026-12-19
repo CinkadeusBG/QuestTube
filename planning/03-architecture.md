@@ -306,7 +306,8 @@ Lists want the same thumbstick axis for scrolling. How the two share it is decis
 A setting, off by default. When it is on, the Screen UI panel and the Screen video panel use the SDK's cylinder shape in place of a quad. `CylinderShapeOptions` takes a radius, an arc width and a height, and is declared as a shape for both UI panels and media panels.
 
 - The radius starts near the default viewing distance and is tuned in the headset.
-- The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels. The video panel is not rebuilt per video: P2-5 found that a non-uniform `Scale` on the video panel entity reshapes the compositor layer, so the quad takes each video's aspect when its size is known (`VideoFit`), and the surface is kept. Page state and playback position are kept across a rebuild.
+- The docs do not say whether a panel's shape can change after it is created. Assume it cannot. Toggling the setting rebuilds the two screen panels. On the flat screen the video panel is not rebuilt per video: P2-5 found that a non-uniform `Scale` on the video panel entity reshapes the compositor layer, so the quad takes each video's aspect when its size is known (`VideoFit`), and the surface is kept. Page state and playback position are kept across a rebuild.
+- **The curved video panel is built for each video's shape** (found 18 Dec 2026: a Short or a 4:3 video on the curved screen showed as a wide, squashed picture with a black sliver beside it). A cylinder layer ignores the entity's `Scale`, and `PanelDimensions` set after creation did nothing to it either. The surface is always 16:9, so a narrower video is stretched across it; the quad's scale squashes it back, and so must the cylinder's own width and height. `ScreenRig.fitVideo` therefore builds the curved video panel with `CylinderShapeOptions(width = 3.2 m x fit.x, height = 1.8 m x fit.y)` and builds it again only when a video's shape differs from the last. Two rules keep that safe: the player takes the shape from the chosen stream *before* its decoder starts (`PlaybackController.onChosenSize`), and it lets go of the surface before any video panel is destroyed (`detachSurface`, called by `ScreenRig.beforeVideoRebuild`). Destroying the panel under a running decoder abandons its buffers and fails the playback ("This video can't play here"). The floor's system asks for the panels' textures each frame and forgets one when its panel is replaced; held across a rebuild, the dead texture crashed the shader's `setTexture`.
 - Moving the screen closer or farther leaves the shape alone, so the curve is exact at one distance and close enough at the others.
 - Side panels stay flat. When curved, they hinge on the curved screen's edges, which have come toward the viewer, and turn by the arc's angle as well as their own 25°.
 - P3-8 found that the cylinder works on the video panel. A cylinder panel's entity is the cylinder's axis, and the arc is one radius in front of it. So when curved, the two screen panels' entities sit one radius toward the viewer (`ScreenLayout.CURVE_ENTITY_Z`), and the arc's centre lands where the flat screen was.
@@ -319,13 +320,15 @@ Everything works from the right controller alone. On Quest controllers A and B a
 | Right controller | Browsing | Watching, menus hidden | Watching, menus visible |
 | --- | --- | --- | --- |
 | Point + trigger | Select. Drag to scroll a list. | Nothing | Select. Drag to scroll a list. |
-| Thumbstick left / right | Nothing | Back / forward 10 s | Back / forward 10 s |
+| Thumbstick left / right | Nothing | Back / forward 10 s. On a Short: Previous / Next | Back / forward 10 s. On a Short: Previous / Next |
 | Thumbstick forward / back | On a list: scroll it. Elsewhere: screen farther / closer. | Screen farther / closer | On a list: scroll it. Elsewhere: screen farther / closer. |
 | Hold grip on the screen, move the controller | Drag the screen left, right, up, down | Drag the screen left, right, up, down | Drag the screen left, right, up, down |
 | Thumbstick forward / back while grabbing | Screen farther / closer | Screen farther / closer | Screen farther / closer |
 | A | Select | Play / pause | Play / pause |
 | B | Back | Show menus | Hide menus |
 | Hold B | Nothing | Stop, return to browsing | Stop, return to browsing |
+
+A Short is any video taller than wide. On one, a push of the stick left or right skips instead of scrubbing, because Shorts are watched by skipping. One skip per push: holding the stick does not repeat it. Next goes to the playlist's next video, else the first related one, as the end of a video does. Previous goes back to the Short just before (the app keeps the trail of what was watched in one stay), else the playlist's previous, else restarts the video. After a Previous, Next comes forward along the trail before asking for anything new. The decision lives in `onSkip` in `QuestTubeActivity`; the trail is `WatchTrail`; the debug command `skip 1` or `skip -1` takes the same decision without a controller.
 
 Two rows are defaults for open decisions. How scrolling and moving the screen share the forward and back axis is D6. Leaving a video by holding B, or by the Back button on the top bar, is D7.
 

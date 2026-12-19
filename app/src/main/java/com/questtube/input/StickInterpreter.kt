@@ -11,8 +11,11 @@ sealed interface PlayerIntent {
 
 /** What a thumbstick push means, before anything acts on it. */
 sealed interface StickEvent {
-    /** One sideways step: -1 back, +1 forward. Sent on the push, then on each repeat while held. */
-    data class Step(val direction: Int) : StickEvent
+    /**
+     * One sideways step: -1 back, +1 forward. Sent on the push, then on each repeat while held; [repeat] is
+     * true for those held-down repeats, so a job that must happen once per push (skipping a Short) can ignore them.
+     */
+    data class Step(val direction: Int, val repeat: Boolean = false) : StickEvent
     /**
      * The forward and back axis: +1 forward (away from you), -1 back, 0 released. It has no job until
      * Phase 3 (screen distance, D6); it is recognised here so that it can never leak into a seek.
@@ -63,7 +66,7 @@ class StickInterpreter(
         if (nowMs < nextRepeatAt) return emptyList()
         nextRepeatAt += repeatIntervalMs
         if (nextRepeatAt <= nowMs) nextRepeatAt = nowMs + repeatIntervalMs // a long frame: no burst
-        return listOf(StickEvent.Step(value))
+        return listOf(StickEvent.Step(value, repeat = true))
     }
 
     private fun depthEvents(value: Int): List<StickEvent> {

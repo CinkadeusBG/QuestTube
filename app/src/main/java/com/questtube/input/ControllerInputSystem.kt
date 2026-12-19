@@ -15,7 +15,8 @@ import com.questtube.QuestLog
 
 /**
  * Reads the right controller every frame and sends [PlayerIntent]s to [dispatch] on the main thread.
- * Thumbstick left and right seek 10 s (see [StickInterpreter]); A is play/pause, on press.
+ * Thumbstick left and right seek 10 s (see [StickInterpreter]), or skip to the previous or next video
+ * while a Short plays; A is play/pause, on press.
  * The left controller is ignored for now; the architecture says it may mirror the right later.
  */
 class ControllerInputSystem(
@@ -28,6 +29,13 @@ class ControllerInputSystem(
     private val onGrip: (Boolean, Pose) -> Unit = { _, _ -> },
     /** The index trigger, on press, on the main thread. A click on a panel is the SDK's job; this is the rest. */
     private val onTrigger: () -> Unit = {},
+    /**
+     * True while the video is a Short: left and right then skip to the previous or next video instead of
+     * seeking. Read on the frame thread.
+     */
+    private val skipMode: () -> Boolean = { false },
+    /** A push of the stick in skip mode: -1 previous, +1 next. Once per push, on the main thread. */
+    private val onSkip: (Int) -> Unit = {},
 ) : SystemBase() {
     /** The right controller's last pose, for the debug `ctrl` command. */
     @Volatile var lastPose: Pose? = null
@@ -58,7 +66,15 @@ class ControllerInputSystem(
             nowMs = SystemClock.uptimeMillis(),
         )) {
             when (event) {
-                is StickEvent.Step -> send(PlayerIntent.Seek(event.direction))
+                is StickEvent.Step ->
+                    if (skipMode()) {
+                        // One push, one video. Held down, the stick must not run through the feed: every
+                        // skip is a request to YouTube.
+                        if (!event.repeat) {
+                            Log.i(tag, "stick ${event.direction} skips")
+                            if (Looper.myLooper() == Looper.getMainLooper()) onSkip(event.direction) else main.post { onSkip(event.direction) }
+                        }
+                    } else send(PlayerIntent.Seek(event.direction))
                 is StickEvent.Depth -> { onDepth(event.direction); Log.i(tag, "depth axis ${event.direction}") }
             }
         }

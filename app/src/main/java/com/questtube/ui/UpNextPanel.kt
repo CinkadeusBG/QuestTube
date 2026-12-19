@@ -93,10 +93,10 @@ fun UpNextPanel(
                         val count = if (at >= 0) " · ${at + 1} of ${queue.videos.size}" else ""
                         Text((queue.title ?: "Playlist") + count, style = Small, color = Qt.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId) { onQueued(v.id) } }
+                    items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onQueued(v.id) } }
                     item { Text("Related", style = Heading, color = Qt.Text, modifier = Modifier.padding(top = 12.dp)) }
                 }
-                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false) { onRelated(v.id) } }
+                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onRelated(v.id) } }
                 item {
                     when {
                         related == null || related.loading -> Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
@@ -117,14 +117,14 @@ fun UpNextPanel(
 
 /** One video: thumbnail on the left, title and channel on the right. The playing one has an accent edge. */
 @Composable
-private fun VideoRow(v: VideoItem, playing: Boolean, onClick: () -> Unit) {
+private fun VideoRow(v: VideoItem, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val bg by animateColorAsState(
         if (hovered) Qt.Hover else if (playing) Qt.Raised else Qt.Hover.copy(alpha = 0f), tween(Qt.QUICK_MS), label = "row",
     )
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(bg, Qt.Corner)
             .border(2.dp, if (playing) Qt.Accent else Color.Transparent, Qt.Corner)

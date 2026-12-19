@@ -1,5 +1,6 @@
 package com.questtube.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -89,15 +90,23 @@ fun VideoDetailsPanel(
     QtTheme {
         QtCard(dense = true) {
             val page = info?.page
-            when {
-                info == null || (page == null && info.error == null) -> Centered { QtSpinner(spinning = active) }
-                page == null -> Centered {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("Couldn't load the details.", style = Body, color = Qt.Text)
-                        QtButton("Try again", onClick = onRetry)
+            val stage = when {
+                info == null || (page == null && info.error == null) -> 0
+                page == null -> 1
+                else -> 2
+            }
+            // The spinner gives way to the details by a fade, not a cut.
+            Crossfade(stage, animationSpec = tween(240), label = "details") { at ->
+                when {
+                    at == 0 -> Centered { QtSpinner(spinning = active) }
+                    at == 1 -> Centered {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text("Couldn't load the details.", style = Body, color = Qt.Text)
+                            QtButton("Try again", onClick = onRetry)
+                        }
                     }
+                    page != null -> Details(page, info.comments, active, listState, descriptionExpanded, onChannel, actions)
                 }
-                else -> Details(page, info.comments, active, listState, descriptionExpanded, onChannel, actions)
             }
         }
     }
