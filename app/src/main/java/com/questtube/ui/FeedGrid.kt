@@ -169,6 +169,9 @@ fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = 
                         Row(Modifier.padding(4.dp)) {
                             ThumbButton(if (saved) QtIcons.Check else QtIcons.Clock, dim = actions.busy(item.id)) { actions.onWatchLater(item) }
                             ThumbButton(QtIcons.PlaylistAdd) { actions.onPlaylists(item) }
+                            // Issues #20, #21: only where YouTube offers "Not interested" for the video.
+                            val hide = actions.onHide
+                            if (hide != null && item.feedback != null) ThumbButton(QtIcons.Hide) { hide(item) }
                         }
                     }
                 }

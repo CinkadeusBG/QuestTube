@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.questtube.input.stickScrollable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +30,7 @@ import com.questtube.youtube.feeds.PlaylistItem
 
 /**
  * A channel's header (BRW-3): avatar, name, handle and subscribers, then the channel's playlists in a row
- * you scroll sideways with the trigger. Its uploads follow, in the grid below.
+ * you scroll sideways with the stick's left/right while pointing at it. Its uploads follow, in the grid below.
  */
 @Composable
 fun ChannelHeader(channel: ChannelPage, onSelect: (FeedItem) -> Unit) {
@@ -48,7 +50,11 @@ fun ChannelHeader(channel: ChannelPage, onSelect: (FeedItem) -> Unit) {
             Spacer(Modifier.height(40.dp))
             Text("Playlists", style = MaterialTheme.typography.titleLarge, color = Qt.Text)
             Spacer(Modifier.height(16.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            // Stick left/right scrolls the row while the pointer is on it (it showed only 3.7 tiles and could
+            // not be scrolled: QA, 19 Dec 2026). Forward/back still scrolls the page.
+            val row = rememberLazyListState()
+            LazyRow(Modifier.stickScrollable("playlists", row, sideways = true), state = row,
+                horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 items(playlists, key = { it.id }) { p -> Column(Modifier.width(420.dp)) { FeedTile(p) { onSelect(p) } } }
             }
         }

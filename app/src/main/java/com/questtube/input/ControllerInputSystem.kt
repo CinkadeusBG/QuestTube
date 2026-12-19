@@ -23,6 +23,8 @@ class ControllerInputSystem(
     private val dispatch: (PlayerIntent) -> Unit,
     /** The forward/back axis: -1, 0 or +1. Called on the frame thread. D6: lists will claim it in P3-7. */
     private val onDepth: (Int) -> Unit = {},
+    /** Left/right held over a sideways list: -1, 0 or +1, every frame on the frame thread. */
+    private val onSideways: (Int) -> Unit = {},
     /** B, interpreted: a short press or a hold. Delivered on the main thread. */
     private val onB: (BButton.Event) -> Unit = {},
     /** Grip held, and the controller's pose, every frame on the frame thread (the grab, P3-9). */
@@ -58,16 +60,23 @@ class ControllerInputSystem(
         lastPose = pose
         onGrip(state and ButtonBits.ButtonSqueezeR != 0, pose)
 
+        val stickLeft = state and ButtonBits.ButtonThumbRL != 0
+        val stickRight = state and ButtonBits.ButtonThumbRR != 0
+        // Over a sideways list (a channel's playlists row), left/right scroll it, held, and seek nothing.
+        val overRow = ListFocus.isOverSidewaysList()
+        onSideways(if (overRow) (if (stickRight) 1 else 0) - (if (stickLeft) 1 else 0) else 0)
+
         for (event in stick.update(
-            left = state and ButtonBits.ButtonThumbRL != 0,
-            right = state and ButtonBits.ButtonThumbRR != 0,
+            left = stickLeft,
+            right = stickRight,
             up = state and ButtonBits.ButtonThumbRU != 0,
             down = state and ButtonBits.ButtonThumbRD != 0,
             nowMs = SystemClock.uptimeMillis(),
         )) {
             when (event) {
                 is StickEvent.Step ->
-                    if (skipMode()) {
+                    if (overRow) Unit
+                    else if (skipMode()) {
                         // One push, one video. Held down, the stick must not run through the feed: every
                         // skip is a request to YouTube.
                         if (!event.repeat) {

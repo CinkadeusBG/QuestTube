@@ -2,6 +2,8 @@ package com.questtube.youtube.actions
 
 import com.questtube.youtube.ClientProfiles
 import com.questtube.youtube.auth.AccountInfo
+import com.questtube.youtube.feeds.FeedbackMenu
+import com.questtube.youtube.feeds.TileFeedback
 import com.questtube.youtube.innertube.InnerTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,6 +36,19 @@ interface YouTubeActions {
     /** The account's playlists, Watch later first, each saying whether it holds [videoId]. Read-only. */
     suspend fun playlistOptions(videoId: String): List<PlaylistOption>
 
+    /**
+     * The tokens behind a tile's "Not interested" and "Don't recommend channel" (issues #20, #21): as the
+     * tile carries them, or read from its long-press menu with one `get_panel` call. Read-only.
+     */
+    suspend fun feedbackTokens(feedback: TileFeedback): TileFeedback.Tokens
+
+    /**
+     * Sends one feedback token: "Not interested" or "Don't recommend channel". A write. Throws
+     * [FeedbackNotProcessedException] when YouTube answers that it did not act on it. Returns the raw
+     * answer, for the bench to inspect.
+     */
+    suspend fun sendFeedback(token: String): String
+
     companion object {
         const val WATCH_LATER = "WL"
     }
@@ -43,6 +58,9 @@ interface YouTubeActions {
 data class PlaylistOption(val playlistId: String, val title: String, val contains: Boolean)
 
 class WriteRefusedException(message: String) : Exception(message)
+
+/** YouTube answered a `feedback` call with `isProcessed: false`. */
+class FeedbackNotProcessedException : Exception("YouTube did not act on the feedback")
 
 /** Asked before every write. It throws [WriteRefusedException] to stop the write before anything is sent. */
 fun interface WriteGuard {
@@ -121,6 +139,35 @@ class TvYouTubeActions(
         PlaylistOptionsParser.parse(innerTube.call(ClientProfiles.TV, "playlist/get_add_to_playlist", buildJsonObject {
             putJsonArray("videoIds") { add(videoId) }
         }).json)
+    }
+
+    /**
+     * `get_panel` with `panelId` and the tile's params, the pairing the TV client sends (YouTube.js
+     * `ShowEngagementPanelEndpoint` names the path; the body as the metube TV client sends it, which notes
+     * that params alone get a 400).
+     */
+    override suspend fun feedbackTokens(feedback: TileFeedback): TileFeedback.Tokens = when (feedback) {
+        is TileFeedback.Tokens -> feedback
+        is TileFeedback.Panel -> withContext(Dispatchers.IO) {
+            FeedbackMenu.tokens(innerTube.call(ClientProfiles.TV, "get_panel", buildJsonObject {
+                put("panelId", FeedbackMenu.PANEL_ID)
+                put("params", feedback.params)
+            }).json)
+        }
+    }
+
+    /** YouTube.js `FeedbackEndpoint` (read 19 Dec 2026): `feedback` with `feedbackTokens`, `shouldMerge` false. */
+    override suspend fun sendFeedback(token: String): String {
+        guard.check()
+        val answer = withContext(Dispatchers.IO) {
+            innerTube.call(ClientProfiles.TV, "feedback", buildJsonObject {
+                putJsonArray("feedbackTokens") { add(token) }
+                put("isFeedbackTokenUnencrypted", false)
+                put("shouldMerge", false)
+            })
+        }
+        if (!FeedbackMenu.processed(answer.json)) throw FeedbackNotProcessedException()
+        return answer.raw
     }
 
     private suspend fun write(endpoint: String, body: JsonObject) {

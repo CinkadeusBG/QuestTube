@@ -48,6 +48,22 @@ class FeedPagerTest {
         assertEquals(listOf("b", "c"), p.state.value.items.map(FeedItem::id))
     }
 
+    /** Issue #21: "Don't recommend channel" takes all of that channel's videos off the page. */
+    @Test fun removeAllTakesEveryMatchAndKeepsThemSeen() = runBlocking {
+        fun cv(id: String, ch: String) = VideoItem(id, "t$id", ch, null, null, null, null)
+        val pages = mapOf<String?, FeedPage>(
+            null to FeedPage(listOf(cv("a", "X"), cv("b", "Y"), cv("c", "X")), "c1"),
+            "c1" to FeedPage(listOf(cv("a", "X"), cv("d", "Y")), null),
+        )
+        val p = FeedPager(this, "home", { c -> pages.getValue(c) })
+        p.start(); yield(); yield()
+        assertEquals(2, p.removeAll { (it as VideoItem).channel == "X" })
+        assertEquals(0, p.removeAll { (it as VideoItem).channel == "X" })
+        assertEquals(listOf("b"), p.state.value.items.map(FeedItem::id))
+        p.loadMore(); yield(); yield()
+        assertEquals(listOf("b", "d"), p.state.value.items.map(FeedItem::id))
+    }
+
     @Test fun oneRequestAtATime() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         var calls = 0

@@ -110,8 +110,19 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
             motion.step(pose.distance, 0, frame)
             if (moving) { moving = false; save(); Log.i(tag, "distance ${"%.2f".format(pose.distance)} m saved") }
         }
+        // A sideways list under the pointer (a channel's playlists row): left/right scroll it, eased like the rest.
+        val s = sideways
+        if (s != 0 && ListFocus.isOverSidewaysList()) {
+            sideHeldMs += frame
+            val t = minOf(1f, sideHeldMs / 300f)
+            ListFocus.scrollSideways(s * LIST_SPEED_PX * maxOf(0.15f, t * t * (3 - 2 * t)) * frame / 1000f)
+        } else sideHeldMs = 0
         if (pose != applied) apply()
     }
+
+    /** Left/right held over a sideways list: -1, 0 or +1. */
+    @Volatile var sideways = 0
+    private var sideHeldMs = 0L
 
     fun reset() {
         depth = 0

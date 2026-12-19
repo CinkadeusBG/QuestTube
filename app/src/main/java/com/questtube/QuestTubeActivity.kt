@@ -142,6 +142,7 @@ class QuestTubeActivity : AppSystemActivity() {
         grids.clear()
         channelPages.clear()
         playlistEdits.forget()
+        tileFeedback.close()
         feeds.invalidate()
         accountEpoch.value++
     }
@@ -184,9 +185,38 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
-    /** B or Back: closes the playlist dialog when it is open, else goes to the store. */
+    /** "Not interested" and "Don't recommend channel" on the thumbnails (issues #20, #21). */
+    private val tileFeedback by lazy {
+        com.questtube.browse.TileFeedbackEdits(scope, { actionsApi }, log = { Log.i(QuestLog.tag("Actions"), it) },
+            onDone = ::hidden, onError = ::onBrowseError)
+    }
+
+    /**
+     * YouTube took a "Not interested" or "Don't recommend channel". The video, or every video of its channel,
+     * leaves the page it was hidden from, Home, and search results, at once and without a reload; the pagers
+     * keep them counted as seen, so a later page cannot bring them back. Your own lists (Subscriptions,
+     * History, Watch later, Liked, playlists) are left alone, as is a list being played through.
+     */
+    private fun hidden(video: VideoItem, kind: com.questtube.browse.HideKind) {
+        feeds.invalidate()
+        val current = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.key
+        val match: (FeedItem) -> Boolean = when (kind) {
+            com.questtube.browse.HideKind.NOT_INTERESTED -> { item -> item.id == video.id }
+            com.questtube.browse.HideKind.CHANNEL -> { item -> item.id == video.id || (video.channel != null && (item as? VideoItem)?.channel == video.channel) }
+        }
+        for ((key, pager) in pagers) {
+            if (playQueue.value?.sourceKey == key) continue
+            if (key == current || key == Feed.HOME.name.lowercase() || key.startsWith("search:")) pager.removeAll(match)
+        }
+    }
+
+    /** B or Back: closes a dialog over the page when one is open, else goes to the store. */
     private fun back(i: Intent) {
-        if (playlistEdits.closeDialog()) Log.i(QuestLog.tag("Actions"), "playlist dialog closed") else store.dispatch(i)
+        when {
+            playlistEdits.closeDialog() -> Log.i(QuestLog.tag("Actions"), "playlist dialog closed")
+            tileFeedback.close() -> Log.i(QuestLog.tag("Actions"), "hide dialog closed")
+            else -> store.dispatch(i)
+        }
     }
     /** Debug: the next write is refused before anything is sent, to show the rollback (P5-6). */
     @Volatile private var failNextWrite = false
@@ -365,6 +395,16 @@ class QuestTubeActivity : AppSystemActivity() {
             playlistEdits.dialog.value?.let { d ->
                 PlaylistDialogView(d, onToggle = playlistEdits::toggle, onClose = { playlistEdits.closeDialog() })
             }
+            tileFeedback.dialog.value?.let { d ->
+                com.questtube.ui.HideDialogView(
+                    d,
+                    onNotInterested = { tileFeedback.send(com.questtube.browse.HideKind.NOT_INTERESTED) },
+                    onChannel = { tileFeedback.askChannel(true) },
+                    onConfirmChannel = { tileFeedback.send(com.questtube.browse.HideKind.CHANNEL) },
+                    onGoBack = { tileFeedback.askChannel(false) },
+                    onClose = { tileFeedback.close() },
+                )
+            }
             }
         }
     }
@@ -377,7 +417,8 @@ class QuestTubeActivity : AppSystemActivity() {
             if (key == WATCH_LATER_KEY && v.id !in playlistEdits.watchLater) playlistEdits.know(v.id, true)
             playlistEdits.toggleWatchLater(v.id)
         },
-        onPlaylists = { v -> playlistEdits.openDialog(v.id, v.title) },
+        onPlaylists = { v -> tileFeedback.close(); playlistEdits.openDialog(v.id, v.title) },
+        onHide = { v -> playlistEdits.closeDialog(); tileFeedback.open(v) },
     )
 
     private fun select(item: FeedItem) {
@@ -417,6 +458,8 @@ class QuestTubeActivity : AppSystemActivity() {
     /** The floor's glow and reflection as Settings shows them, 0..1 of their ranges (P6-3). Saved. */
     private val floorGlowSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.LIGHT / FLOOR_LIGHT_MAX)
     private val floorReflectionSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.REFLECTION / FLOOR_REFLECTION_MAX)
+    /** The floor's height and tilt (issue #19). Saved. */
+    private val floorAdjustSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.FloorAdjust())
     private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
@@ -545,6 +588,8 @@ class QuestTubeActivity : AppSystemActivity() {
         getSharedPreferences("settings", MODE_PRIVATE).let { p ->
             setFloorGlow(p.getFloat("floor_glow", floorGlowSetting.value))
             setFloorReflection(p.getFloat("floor_reflection", floorReflectionSetting.value))
+            floorAdjustSetting.value = com.questtube.scene.FloorAdjust(p.getFloat("floor_height", 0f), p.getFloat("floor_tilt", 0f)).clamped()
+            glowFloor.adjust = floorAdjustSetting.value
         }
         val screen = ScreenRig.create().also { rig = it }
         setUiLayerZ(UI_Z_INDEX)
@@ -577,6 +622,7 @@ class QuestTubeActivity : AppSystemActivity() {
             ControllerInputSystem(
                 ::dispatch,
                 onDepth = { motionSystem.depth = it },
+                onSideways = { motionSystem.sideways = it },
                 onB = { e -> if (e == BButton.Event.HOLD) store.dispatch(Intent.HoldB) else back(Intent.PressB) },
                 onGrip = { held, pose ->
                     val f = pose.forward()
@@ -639,7 +685,7 @@ class QuestTubeActivity : AppSystemActivity() {
         // Another account is next: drop what this one saw.
         if (to is AppState.SignedOut && from !is AppState.SignedOut) forgetAccountData()
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
-        if (to !is AppState.Browsing || (from as? AppState.Browsing)?.page != to.page) playlistEdits.closeDialog()
+        if (to !is AppState.Browsing || (from as? AppState.Browsing)?.page != to.page) { playlistEdits.closeDialog(); tileFeedback.close() }
         transportPinned = false
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
@@ -1241,6 +1287,16 @@ class QuestTubeActivity : AppSystemActivity() {
         floor?.reflection = floorReflectionSetting.value * FLOOR_REFLECTION_MAX
     }
 
+    /** Issue #19: the floor's height and tilt. Applied at once and saved with each press. */
+    private fun setFloorAdjust(a: com.questtube.scene.FloorAdjust) {
+        val v = a.clamped()
+        floorAdjustSetting.value = v
+        floor?.adjust = v
+        getSharedPreferences("settings", MODE_PRIVATE).edit()
+            .putFloat("floor_height", v.heightMeters).putFloat("floor_tilt", v.tiltDegrees).apply()
+        Log.i(QuestLog.tag("Settings"), "floor height ${v.heightLabel}, tilt ${v.tiltLabel}")
+    }
+
     private fun saveFloorSettings() {
         getSharedPreferences("settings", MODE_PRIVATE).edit()
             .putFloat("floor_glow", floorGlowSetting.value).putFloat("floor_reflection", floorReflectionSetting.value).apply()
@@ -1391,6 +1447,8 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onFloorGlow = ::setFloorGlow,
                                 onFloorReflection = ::setFloorReflection,
                                 onFloorDone = ::saveFloorSettings,
+                                floor = floorAdjustSetting.value,
+                                onFloor = ::setFloorAdjust,
                             ),
                             menuOpen = transportMenu.value,
                             onMenu = { transportMenu.value = it },
@@ -1572,7 +1630,28 @@ class QuestTubeActivity : AppSystemActivity() {
             "${d.videoId}: " + (d.options?.joinToString(", ") { o -> "${o.playlistId}${if (o.contains) " [x]" else ""}${if (o.playlistId in d.pending) " (busy)" else ""}" }
                 ?: if (d.failed) "failed" else "loading") + (d.notice?.let { n -> "; $n" } ?: "")
         } ?: "no playlist dialog"
-        else -> if (command.startsWith("skip ")) {
+        // Issues #20, #21: `hide-tiles` says which tiles on the grid offer Hide; `hide <n>` opens it on the nth;
+        // `hide-pick not-interested|channel|confirm|back` presses in it (writes: test account only); `hide-dialog`.
+        "hide-tiles" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+            ?.filterIsInstance<VideoItem>()?.let { v -> "${v.count { it.feedback != null }} of ${v.size} videos offer Hide: " +
+                v.mapIndexedNotNull { i, it -> it.feedback?.let { f -> "${i + 1} ${it.id} ($f)" } }.take(8).joinToString(", ") } ?: "no grid"
+        "hide-dialog" -> tileFeedback.dialog.value?.let { d ->
+            "${d.video.id} (${d.video.channel}) confirming channel ${d.confirmingChannel}, pending ${d.pending}${d.notice?.let { n -> "; $n" } ?: ""}"
+        } ?: "no hide dialog"
+        "hide-pick not-interested" -> { tileFeedback.send(com.questtube.browse.HideKind.NOT_INTERESTED); "sent" }
+        "hide-pick channel" -> { tileFeedback.askChannel(true); "asking to confirm" }
+        "hide-pick confirm" -> { tileFeedback.send(com.questtube.browse.HideKind.CHANNEL); "sent" }
+        "hide-pick back" -> { tileFeedback.askChannel(false); "back" }
+        else -> if (command.startsWith("hide ")) {
+            val n = command.removePrefix("hide ").trim().toIntOrNull()
+            val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+            val v = (if (n != null && items != null) items.getOrNull(n - 1) else null) as? VideoItem
+            when {
+                v == null -> "no video tile $n here"
+                v.feedback == null -> "${v.id} offers no Hide"
+                else -> { playlistEdits.closeDialog(); tileFeedback.open(v); "hide dialog open on ${v.id} (${v.channel}), ${v.feedback}" }
+            }
+        } else if (command.startsWith("skip ")) {
             // What a push of the stick does on a Short, without a controller. Ignores whether the video is a Short.
             onSkip(if (command.removePrefix("skip ").trim() == "-1") -1 else 1)
         } else if (command.startsWith("wl ")) {
@@ -1624,6 +1703,15 @@ class QuestTubeActivity : AppSystemActivity() {
             val target = n?.let { saved.getOrNull(it - 1) } ?: return "switch takes a number from `accounts`"
             account.switchTo(target.id)
             "switching to ${target.handle ?: "saved account $n"}"
+        } else if (command.startsWith("floor-adjust")) {
+            // Issue #19: `floor-adjust` reports; `floor-adjust <height m> <tilt °>` sets and saves, as Settings does.
+            val f = floor ?: return "no floor yet"
+            val n = command.removePrefix("floor-adjust").trim().split(' ').filter(String::isNotEmpty).map { it.toFloatOrNull() }
+            when {
+                n.isEmpty() -> f.describe()
+                n.size != 2 || n.any { it == null } -> "floor-adjust takes height in metres and tilt in degrees, such as 0.3 10"
+                else -> { setFloorAdjust(com.questtube.scene.FloorAdjust(n[0]!!, n[1]!!)); f.describe() }
+            }
         } else if (command.startsWith("floor-reflect")) {
             // `floor-reflect <scale>`: the reflection's brightness.
             val f = floor ?: return "no floor yet"
@@ -1669,9 +1757,15 @@ class QuestTubeActivity : AppSystemActivity() {
             else motion?.let { it.debugDrag(parts[0], parts[1]); it.describe() } ?: "no rig"
         } else if (command.startsWith("hover ")) {
             // Debug: act as if the pointer rested on a list (`hover screen`) or on nothing (`hover none`).
+            // A sideways list (`hover playlists`) takes the stick's left/right instead; `side -1|0|+1` holds it.
             val name = command.removePrefix("hover ").trim()
-            ListFocus.debugTarget = if (name == "none") null else ListFocus.byName[name]
-            "hover ${ListFocus.debugTarget?.name ?: "none"}"
+            val t = if (name == "none") null else ListFocus.byName[name]
+            if (t?.sideways == true) ListFocus.debugSideways = t
+            else { ListFocus.debugTarget = t; if (t == null) ListFocus.debugSideways = null }
+            "hover ${ListFocus.debugTarget?.name ?: "none"}, sideways ${ListFocus.debugSideways?.let { "${it.name} at ${it.where()}" } ?: "none"}"
+        } else if (command.startsWith("side ")) {
+            val d = command.removePrefix("side ").trim().removePrefix("+").toIntOrNull()?.coerceIn(-1, 1)
+            if (d == null) "side takes -1, 0 or +1" else { motion?.sideways = d; "side $d" }
         } else if (command.startsWith("depth ")) {
             // Hold the stick's forward/back axis: `depth -1` (closer), `depth +1` (farther), `depth 0` (release).
             val d = command.removePrefix("depth ").trim().removePrefix("+").toIntOrNull()?.coerceIn(-1, 1)
@@ -1799,6 +1893,8 @@ class QuestTubeActivity : AppSystemActivity() {
                                     autoplay = autoplaySetting.value,
                                     onAutoplay = ::setAutoplay,
                                     onResetScreen = { motion?.reset() },
+                                    floor = floorAdjustSetting.value,
+                                    onFloor = ::setFloorAdjust,
                                     confirmingSignOut = confirmingSignOut,
                                     onSignOut = { store.dispatch(Intent.SignOut) },
                                     onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
