@@ -15,7 +15,7 @@ import com.questtube.state.Page
 @Composable
 fun LeftNav(current: Page, onNavigate: (Page) -> Unit) {
     val pages = listOf(
-        "Home" to Page.Home, "Subscriptions" to Page.Subscriptions, "Watch later" to Page.WatchLater,
+        "Home" to Page.Home, "Subscriptions" to Page.Subscriptions, "Channels" to Page.Channels, "Watch later" to Page.WatchLater,
         "History" to Page.History, "Liked" to Page.Liked, "Playlists" to Page.Playlists,
     )
     QtTheme {

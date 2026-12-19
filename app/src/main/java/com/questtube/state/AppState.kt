@@ -8,6 +8,8 @@ sealed interface Page {
     data object History : Page
     data object Liked : Page
     data object Playlists : Page
+    /** The channels you subscribe to (issue #13). Not [Channel], one channel's own page. */
+    data object Channels : Page
     data class Playlist(val id: String) : Page
     data class Channel(val id: String) : Page
     data class Search(val query: String) : Page

@@ -19,10 +19,11 @@ internal val FEED_COMMANDS = mapOf(
     "watchlater" to Feed.WATCH_LATER,
     "liked" to Feed.LIKED,
     "playlists" to Feed.PLAYLISTS,
+    "channels" to Feed.CHANNELS,
 )
 
 /**
- * `home|subs|history|watchlater|liked|playlists [--pages N] [--capture]` and
+ * `home|subs|history|watchlater|liked|playlists|channels [--pages N] [--capture]` and
  * `playlist ID [--pages N] [--capture]`. Pages are fetched one after another, only as many as asked
  * for (at most 3). With two or more pages it reports whether page two repeats page one.
  */

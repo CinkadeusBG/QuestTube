@@ -60,4 +60,6 @@ enum class Feed(val browseId: String) {
     LIKED("VLLL"),
     /** The playlists you created and the ones you saved. */
     PLAYLISTS("FEplaylist_aggregation"),
+    /** The channels you subscribe to, as channel tiles with avatar, handle and subscriber count. */
+    CHANNELS("FEchannels"),
 }
