@@ -29,6 +29,13 @@ interface YouTubeFeeds {
 
     /** Completions for a partly typed query. Not personalised: the suggest service is called signed out. */
     suspend fun suggestions(query: String): List<String>
+
+    /**
+     * The account's Shorts, endless (issue #25). The first page is two requests in a row: the start, then the
+     * first batch of the sequence. Each later page, from [continuation], is one. Never cached: each start is a
+     * fresh run.
+     */
+    suspend fun shorts(continuation: String? = null): FeedPage
 }
 
 /** [YouTubeFeeds] on the signed-in TV profile. First pages are cached in memory for [cacheMs]. */
@@ -65,6 +72,23 @@ class TvYouTubeFeeds(
         SuggestionsParser.parse(innerTube.getText(ClientProfiles.WEB, url))
     }
 
+    override suspend fun shorts(continuation: String?): FeedPage = withContext(Dispatchers.IO) {
+        if (continuation != null) return@withContext sequence(continuation)
+        // The seedless start, as SmartTube sends it: no Short of ours to begin from.
+        val start = ShortsParser.start(innerTube.call(ClientProfiles.TV, "reel/reel_item_watch", buildJsonObject {
+            put("disablePlayerResponse", true)
+            put("inputType", "REEL_WATCH_INPUT_TYPE_SEEDLESS")
+            put("params", SHORTS_SEEDLESS_PARAMS)
+        }).json)
+        val rest = start.sequence?.let { sequence(it) }
+        val first = listOfNotNull(start.first)
+        FeedPage(first + rest?.items.orEmpty().filter { it.id != start.first?.id }, rest?.continuation, "Shorts")
+    }
+
+    private fun sequence(token: String): FeedPage = ShortsParser.sequence(
+        innerTube.call(ClientProfiles.TV, "reel/reel_watch_sequence", buildJsonObject { put("sequenceParams", token) }).json,
+    )
+
     /** Raw response for the bench's `--capture`. Not cached. */
     fun browseRaw(browseId: String?, continuation: String?): String =
         innerTube.call(ClientProfiles.TV, "browse", body(browseId, continuation)).raw
@@ -88,5 +112,8 @@ class TvYouTubeFeeds(
     companion object {
         /** YouTube.js `URLS.YT_SUGGESTIONS` + `/complete/search`. */
         const val SUGGEST_URL = "https://suggestqueries-clients6.youtube.com/complete/search"
+
+        /** SmartTube `BrowseApiHelper.REEL` (`"params":"CA8%3D"`), URL-encoded as it sends it. Checked 19 Dec 2026. */
+        const val SHORTS_SEEDLESS_PARAMS = "CA8%3D"
     }
 }

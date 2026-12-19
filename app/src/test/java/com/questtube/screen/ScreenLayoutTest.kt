@@ -107,4 +107,18 @@ class ScreenLayoutTest {
         val browsing = AppState.Browsing(AppState.HOME)
         assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = true, transportPeek = true))
     }
+
+    @Test fun issue26TheTopBarComesWithTheProgressBarWhenAsked() {
+        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME)
+        // Bar alone: the top bar joins it with the setting on, not with it off.
+        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.TRANSPORT, PanelId.TOP),
+            PanelVisibility.visible(watching, videoReady = true, transportPeek = true, topWithTransport = true))
+        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.TRANSPORT),
+            PanelVisibility.visible(watching, videoReady = true, transportPeek = true, topWithTransport = false))
+        // No progress bar, no top bar: the picture alone stays alone.
+        assertEquals(setOf(PanelId.SCREEN_VIDEO), PanelVisibility.visible(watching, videoReady = true, topWithTransport = true))
+        // Browsing never shows the transport bar, so the setting changes nothing there.
+        val browsing = AppState.Browsing(AppState.HOME)
+        assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = true, topWithTransport = true))
+    }
 }

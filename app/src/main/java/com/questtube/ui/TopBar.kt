@@ -5,9 +5,25 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -61,7 +77,13 @@ private fun batteryFrom(i: Intent): Battery? {
  * follows the system's battery broadcast, so putting the headset on its charger shows at once.
  */
 @Composable
-fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome: () -> Unit, onAccount: () -> Unit) {
+fun TopBar(
+    canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome: () -> Unit, onAccount: () -> Unit,
+    /** The cog, just before Account (19 Dec 2026): Settings, now a page of its own. */
+    onSettings: () -> Unit = {},
+    /** The pointer is on the icon row: a trigger press there is a click, so it must not hide the bars (issue #26). */
+    onPointerOver: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalTime.now()) }
     var battery by remember { mutableStateOf(readBattery(context)) }
@@ -92,13 +114,68 @@ fun TopBar(canGoBack: Boolean, onBack: () -> Unit, onSearch: () -> Unit, onHome:
             Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The clock and the battery share what the buttons leave, so the buttons stay centred.
                 Text(clock, color = Qt.Text, style = status, maxLines = 1, modifier = Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    QtButton("Back", icon = QtIcons.Back, enabled = canGoBack, onClick = onBack)
-                    QtButton("Search", icon = QtIcons.Search, onClick = onSearch)
-                    QtButton("Home", icon = QtIcons.Home, onClick = onHome)
-                    QtButton("Account", icon = QtIcons.Account, onClick = onAccount)
+                // Issue #23: a row of icons in one rounded capsule, in place of icon-and-word buttons.
+                Row(
+                    Modifier.pointerOver(onPointerOver)
+                        .clip(CircleShape).background(Qt.Panel.copy(alpha = 0.82f)).border(1.dp, Qt.Line, CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NavIcon(QtIcons.Back, enabled = canGoBack, onClick = onBack)
+                    Divider()
+                    NavIcon(QtIcons.Search, onClick = onSearch)
+                    NavIcon(QtIcons.Home, onClick = onHome)
+                    NavIcon(QtIcons.Cog, onClick = onSettings)
+                    NavIcon(QtIcons.Account, onClick = onAccount)
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { battery?.let { BatteryReadout(it) } }
+            }
+        }
+    }
+}
+
+/**
+ * One icon in the top bar's row (issue #23): a round target with no fill at rest, so the capsule reads as one
+ * piece; pointing lifts a disc behind the icon, grows it a little and rings it, eased like every control.
+ */
+@Composable
+private fun NavIcon(icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val pressed by source.collectIsPressedAsState()
+    val live = enabled && hovered
+    val bg by animateColorAsState(
+        when {
+            !enabled -> Color.Transparent
+            pressed -> Qt.Pressed
+            hovered -> Qt.Hover
+            else -> Qt.Raised.copy(alpha = 0f)
+        },
+        tween(Qt.QUICK_MS), label = "nav icon",
+    )
+    val ring by animateColorAsState(Qt.Text.copy(alpha = if (live) 0.95f else 0f), tween(Qt.QUICK_MS), label = "nav ring")
+    val grow by animateFloatAsState(if (live) 1.08f else 1f, tween(Qt.QUICK_MS), label = "nav grow")
+    Box(
+        Modifier.size(Qt.MinTarget + 12.dp)
+            .graphicsLayer { scaleX = grow; scaleY = grow }
+            .clip(CircleShape).background(bg).border(2.dp, ring, CircleShape)
+            .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { QtIcon(icon, size = 44.dp, tint = if (enabled) Qt.Text else Qt.Faint) }
+}
+
+/** A hairline between Back and the places it does not belong with. */
+@Composable
+private fun Divider() = Box(Modifier.size(width = 1.5.dp, height = 44.dp).background(Qt.Line.copy(alpha = 0.25f)))
+
+/** Reports whether the pointer is over this element: Enter and Move say yes, Exit says no. */
+private fun Modifier.pointerOver(onOver: (Boolean) -> Unit): Modifier = pointerInput(onOver) {
+    awaitPointerEventScope {
+        while (true) {
+            when (awaitPointerEvent().type) {
+                PointerEventType.Enter, PointerEventType.Move -> onOver(true)
+                PointerEventType.Exit -> onOver(false)
             }
         }
     }

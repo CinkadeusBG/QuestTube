@@ -67,7 +67,7 @@ Rules that keep this honest:
 
 - `:youtube` imports nothing from Android or Spatial SDK. It exposes suspend functions and plain data classes.
 - `:app` never builds an InnerTube request itself. It calls `:youtube` interfaces.
-- `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `watch`, `comments`, `resolve`, `live`, `like`, `subscribe`, `save`, `report-play`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
+- `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `shorts`, `watch`, `comments`, `resolve`, `live`, `like`, `subscribe`, `save`, `report-play`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
 - The bench knows which account it is signed in to. You name the test account once, in the bench's local config. The write subcommands (`like`, `subscribe`, `save`, and the history test) compare the signed-in account with that name and refuse on a mismatch. `doctor` is read-only. `doctor --writes` adds the write round-trips, under the same guard.
 
 Inside `:app`:
@@ -144,6 +144,8 @@ Every profile asks YouTube for English (LNG-1). There is no language setting.
 Parsers walk the response as a JSON tree with small helper functions and tolerate missing fields. InnerTube responses are deeply nested and change shape often, so rigid data classes would break on the first surprise. An item that fails to parse is skipped and logged, never fatal.
 
 The home feed keeps videos, playlists and channels. Shorts shelves are left out, and so is anything else: posts, promotions, games. Both are working assumptions in `02-open-questions.md`.
+
+Shorts (issue #25) are their own feed, `YouTubeFeeds.shorts`: a seedless `reel/reel_item_watch` gives the first Short and a sequence token, then `reel/reel_watch_sequence` gives batches of about a dozen with the next token (`ShortsParser`). The entries carry only an ID and a tall thumbnail; a Short's title and channel come with its details when it plays. In the app the Shorts page is a play queue like a playlist: arriving from the left menu starts a fresh run and plays its first Short, the stick skips through the run, and Back shows the run as a grid.
 
 ### 4.5 Stream resolver chain
 

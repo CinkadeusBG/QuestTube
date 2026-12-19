@@ -10,10 +10,17 @@ sealed interface Page {
     data object Playlists : Page
     /** The channels you subscribe to (issue #13). Not [Channel], one channel's own page. */
     data object Channels : Page
+    /**
+     * Shorts (issue #25): arriving from the left menu starts a fresh run and plays its first Short at once;
+     * Back from it finds this page as a grid of the run, where picking one plays on from there.
+     */
+    data object Shorts : Page
     data class Playlist(val id: String) : Page
     data class Channel(val id: String) : Page
     data class Search(val query: String) : Page
     data object Settings : Page
+    /** Who is signed in, switching, signing out, help (split from Settings, 19 Dec 2026). */
+    data object Account : Page
     /** Resolver health and the read-only checks (P7-2), from Settings. */
     data object Diagnostics : Page
 }

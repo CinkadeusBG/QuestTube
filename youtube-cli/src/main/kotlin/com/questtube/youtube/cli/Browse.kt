@@ -75,12 +75,22 @@ private fun loggedIn(root: JsonObject): String? =
  */
 internal fun raw(args: List<String>): Int {
     val endpoint = args.firstOrNull { !it.startsWith("--") && "=" !in it } ?: run { System.err.println("raw needs an endpoint"); return 2 }
-    if (endpoint !in setOf("browse", "next", "player", "search", "music/get_search_suggestions", "navigation/resolve_url")) {
+    // reel/*: the Shorts sequence (issue #25), read-only, as YouTube.js and SmartTube send it.
+    if (endpoint !in setOf("browse", "next", "player", "search", "music/get_search_suggestions", "navigation/resolve_url",
+            "reel/reel_item_watch", "reel/reel_watch_sequence")) {
         System.err.println("raw only calls read-only endpoints"); return 2
     }
     val profileKey = args.indexOf("--profile").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) } ?: "tv"
     val profile = ClientProfiles.byKey(profileKey) ?: run { System.err.println("unknown profile"); return 2 }
-    val body = buildJsonObject { args.filter { "=" in it && !it.startsWith("--") }.forEach { kv -> put(kv.substringBefore('='), kv.substringAfter('=')) } }
+    // A value that is JSON (true, 3, {...}) goes as JSON; anything else as a string.
+    val body = buildJsonObject {
+        args.filter { "=" in it && !it.startsWith("--") }.forEach { kv ->
+            val v = kv.substringAfter('=')
+            val json = if (v == "true" || v == "false" || v.startsWith("{") || v.toLongOrNull() != null)
+                runCatching { kotlinx.serialization.json.Json.parseToJsonElement(v) }.getOrNull() else null
+            if (json != null) put(kv.substringBefore('='), json) else put(kv.substringBefore('='), v)
+        }
+    }
     return try {
         val r = innerTube().call(profile, endpoint, body)
         println("${profile.key} $endpoint: HTTP ${r.httpCode}, ${r.raw.length} chars")

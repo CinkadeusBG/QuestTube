@@ -14,6 +14,7 @@ import com.questtube.state.Page
 fun LeftNav(current: Page, onNavigate: (Page) -> Unit) {
     val pages = listOf(
         Triple("Home", QtIcons.Home, Page.Home),
+        Triple("Shorts", QtIcons.Shorts, Page.Shorts),
         Triple("Subscriptions", QtIcons.Subscriptions, Page.Subscriptions),
         Triple("Channels", QtIcons.Channels, Page.Channels),
         Triple("Watch later", QtIcons.Clock, Page.WatchLater),

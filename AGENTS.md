@@ -54,6 +54,11 @@ The work can change hands between sessions and between tools at any task boundar
 - The headset can sit on a desk for automated checks if its proximity sensor is overridden in Meta Quest Developer Hub. Ask the owner to do that.
 - Log under `QuestTube/<Subsystem>`. Playback logs one line per session: decoder, video size, frames rendered and dropped.
 
+## Versioning
+
+- The app's version is one whole number, `appVersion` in `app/build.gradle.kts`; it is both `versionCode` and `versionName`, and Settings' Account card shows it as "v1". Version 1 is the first release candidate (issue #24).
+- Raise it by one in every pull request to `main` that changes the app, and say the new number in the pull request and in `STATUS.md`.
+
 ## What you cannot check
 
 Sharpness, smoothness, comfort, how the controls feel, how the glow looks. Each phase in the roadmap has a headset checklist for the owner. When the agent checks pass, list those items under "Waiting on you" in `STATUS.md` and stop.
