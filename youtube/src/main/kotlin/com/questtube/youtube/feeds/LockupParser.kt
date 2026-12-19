@@ -22,6 +22,10 @@ object LockupParser {
                 .mapNotNull { (it as? JsonObject)?.obj("text")?.str("content")?.trim()?.takeIf(String::isNotEmpty) }
         }.filter { it.isNotEmpty() }
         val texts = rows.flatten()
+        // Metadata-row badges: "4K", "CC", "VR180", "360°" (seen 18 Dec 2026).
+        val rowBadges = meta.obj("metadata")?.let { m ->
+            JsonTree.objects(m).mapNotNull { it.obj("badgeViewModel")?.str("badgeText") }.toList()
+        }.orEmpty()
         val image = l.obj("contentImage")
         val thumb = image?.let(::bestSource)
         val badges = image?.let { img ->
@@ -41,6 +45,7 @@ object LockupParser {
                     published = texts.firstOrNull { it.endsWith(" ago") || it.startsWith("Streamed") || it.startsWith("Premiere") },
                     thumbnailUrl = thumb,
                     isLive = live,
+                    immersive = com.questtube.youtube.streams.VideoProjection.fromBadges(rowBadges),
                 )
             }
             "LOCKUP_CONTENT_TYPE_PLAYLIST" -> PlaylistItem(

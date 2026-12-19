@@ -103,6 +103,14 @@ class TvFeedParserTest {
     }
 
     @Test
+    fun aTileBadged360IsImmersive() {
+        val t = json("""{"contentType":"TILE_CONTENT_TYPE_VIDEO","contentId":"vvvvvvvvvv1","metadata":{"tileMetadataRenderer":{"title":{"simpleText":"T"},
+            "lines":[{"lineRenderer":{"items":[{"lineItemRenderer":{"badge":{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_SIMPLE","label":"360°"}}}}]}}]}},
+            "onSelectCommand":{"watchEndpoint":{"videoId":"vvvvvvvvvv1"}}}""")
+        assertEquals(com.questtube.youtube.streams.ProjectionShape.SPHERE_360, (TvFeedParser.tile(t) as VideoItem).immersive)
+    }
+
+    @Test
     fun playlistTileDropsTheVlPrefix() {
         val item = TvFeedParser.tile(json(tile("x", "TILE_CONTENT_TYPE_PLAYLIST", """{"browseEndpoint":{"browseId":"VLWL"}}"""))["tileRenderer"]!!.jsonObject)
         assertEquals("WL", (item as PlaylistItem).id)

@@ -20,6 +20,8 @@ data class VideoItem(
     val isLive: Boolean = false,
     /** Set when the video is opened from a playlist, so playback can continue through it. */
     val playlistId: String? = null,
+    /** From the tile's "VR180" or "360°" badge (P8-1). */
+    val immersive: com.questtube.youtube.streams.ProjectionShape = com.questtube.youtube.streams.ProjectionShape.FLAT,
 ) : FeedItem
 
 data class PlaylistItem(

@@ -131,6 +131,11 @@ class Doctor(
             val info = TvPlayerScript(innerTube).info()
             "player ${info.playerId}, signature timestamp found"
         }
+        line("projection") {
+            val p = com.questtube.youtube.history.TvPlayer(innerTube, TvPlayerScript(innerTube)).fetch(Targets.SPHERE_360).projection
+            need(p.shape == com.questtube.youtube.streams.ProjectionShape.SPHERE_360) { "360 test video read as $p" }
+            "360 test video reads as $p"
+        }
         return failed
     }
 
@@ -141,5 +146,6 @@ class Doctor(
         const val LIVE = "rFZHOHl-L8A"
         const val CHANNEL = "UCuAXFkgsw1L7xaCfnd5JJOw"
         const val QUERY = "rick astley"
+        const val SPHERE_360 = "tR8ZtyhSDYw"     // 360 mono
     }
 }

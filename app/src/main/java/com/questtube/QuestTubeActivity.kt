@@ -56,6 +56,7 @@ import com.questtube.youtube.streams.StreamException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -172,9 +173,39 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
+    private val tvPlayerScript by lazy { com.questtube.youtube.history.TvPlayerScript(innerTube) }
+
     /** History reporting (P5-8), through the same write guard as the other writes. */
     private val historyReporter by lazy {
-        com.questtube.youtube.history.TvHistoryReporter(innerTube, com.questtube.youtube.history.TvPlayerScript(innerTube), writeGuard)
+        com.questtube.youtube.history.TvHistoryReporter(innerTube, tvPlayerScript, writeGuard)
+    }
+
+    /**
+     * P8-1: the signed-in TV `player` answer for the current video, read-only, fetched once before its first
+     * start. It gives the projection, and history reporting reuses it instead of asking again.
+     */
+    private val tvPlayer by lazy { com.questtube.youtube.history.TvPlayer(innerTube, tvPlayerScript) }
+    private var playerInfo: kotlinx.coroutines.Deferred<com.questtube.youtube.history.TvPlayer.Info?>? = null
+    private var playerInfoFor: String? = null
+    /** The current video's projection (P8-1). Flat until read, and when it cannot be read. */
+    private val projection = androidx.compose.runtime.mutableStateOf(com.questtube.youtube.streams.VideoProjection.FLAT)
+
+    private fun playerInfo(videoId: String): kotlinx.coroutines.Deferred<com.questtube.youtube.history.TvPlayer.Info?> {
+        if (playerInfoFor == videoId) playerInfo?.let { return it }
+        playerInfoFor = videoId
+        return scope.async {
+            try {
+                kotlinx.coroutines.withTimeout(PLAYER_INFO_TIMEOUT_MS) { tvPlayer.fetch(videoId) }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                Log.w(QuestLog.tag("Playback"), "$videoId: TV player took over ${PLAYER_INFO_TIMEOUT_MS / 1000} s; playing flat")
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(QuestLog.tag("Playback"), "$videoId: TV player failed (${e.javaClass.simpleName}); playing flat")
+                null
+            }
+        }.also { playerInfo = it }
     }
     private var historyJob: kotlinx.coroutines.Job? = null
     /** The playback being reported: its reports, and where and when the last span ended. */
@@ -317,6 +348,11 @@ class QuestTubeActivity : AppSystemActivity() {
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
     private var floor: GlowFloor? = null
+    /** The flat screen's video surface, for coming back from the 360 sphere (P8-2). */
+    private var flatSurface: android.view.Surface? = null
+    private val immersive = com.questtube.scene.ImmersiveVideo { sphere ->
+        (sphere ?: flatSurface)?.let { playback.setSurface(it) }
+    }
     private var displayRate: com.questtube.display.DisplayRateSystem? = null
     private var controllerInput: ControllerInputSystem? = null
     private val curvedSetting = androidx.compose.runtime.mutableStateOf(false)
@@ -338,6 +374,8 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var pointerOnTransport = false
     /** The video already resolved a second time after a 403 (R29). Reset when another video starts. */
     private var reResolved: String? = null
+    /** The video that already fell back to a lower quality after a second 403 (R29), once per video. */
+    private var fellBack: String? = null
 
     /**
      * R29: a resume waiting out YouTube's first-minute refusal. It starts at [atMs] (elapsed realtime) from
@@ -367,6 +405,7 @@ class QuestTubeActivity : AppSystemActivity() {
         return listOf(
             screenRegistration(),
             videoRegistration(),
+            immersive.registration(),
             leftRegistration(),
             rightRegistration(),
             topRegistration(),
@@ -488,7 +527,7 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }))
+        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }, { immersive.active }))
         store.onTransition = ::onTransition
         account.start()
         playback.onError = ::onPlaybackError
@@ -513,7 +552,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun videoRegistration(): PanelRegistration =
         com.meta.spatial.toolkit.ReadableVideoSurfacePanelRegistration(
             R.id.video_panel,
-            surfaceConsumer = { _, surface -> playback.setSurface(surface) },
+            surfaceConsumer = { _, surface -> flatSurface = surface; if (!immersive.active) playback.setSurface(surface) },
             settingsCreator = {
                 com.meta.spatial.toolkit.ReadableMediaPanelSettings(
                     shape = mediaScreenShape(),
@@ -539,16 +578,20 @@ class QuestTubeActivity : AppSystemActivity() {
         if (nowVideo != null && nowVideo != wasVideo) {
             directPlayback = false
             reResolved = null
+            fellBack = null
             resuming.value = null
             playbackProblem.value = null
             networkAttempts = 0
             networkJob?.cancel()
             videoStartedAt = SystemClock.elapsedRealtime()
             flushHistory()
+            playerInfoFor = null
+            projection.value = com.questtube.youtube.streams.VideoProjection.FLAT
             startVideo(nowVideo, 0, "$nowVideo watch")
             loadWatchInfo(nowVideo)
             trackHistory(nowVideo)
         } else if (nowVideo == null && wasVideo != null) {
+            showProjection(com.questtube.youtube.streams.VideoProjection.FLAT)
             testJob?.cancel()
             resuming.value = null
             playbackProblem.value = null
@@ -573,8 +616,14 @@ class QuestTubeActivity : AppSystemActivity() {
         val tag = QuestLog.tag("History")
         historyJob = scope.launch {
             while (!playback.firstFrameShown) kotlinx.coroutines.delay(500)
+            val info = playerInfo(videoId).await()
+            if (info == null) {
+                historyStatus = "not reported: no TV player answer"
+                Log.w(tag, "$videoId: $historyStatus")
+                return@launch
+            }
             val report = try {
-                historyReporter.start(videoId)
+                historyReporter.start(info)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -846,10 +895,25 @@ class QuestTubeActivity : AppSystemActivity() {
             val at = startAt()
             if (resuming.value != null) Log.i(QuestLog.tag("Playback"), "resuming $videoId at ${at / 1000} s")
             resuming.value = null
+            val info = playerInfo(videoId).await()
+            projection.value = info?.projection ?: com.questtube.youtube.streams.VideoProjection.FLAT
+            Log.i(QuestLog.tag("Playback"), "$videoId: projection ${projection.value}")
+            showProjection(projection.value)
             started.value = youTubePlayback.play(videoId, null, label, at) { reason ->
                 showProblem(reason, offerNext = true, retry = ::retryVideo)
             }
         }
+    }
+
+    /**
+     * P8-2: a 360 video goes on a sphere around the head, its front where the screen is, and the floor
+     * goes; anything else uses the flat screen and brings the floor back.
+     */
+    private fun showProjection(p: com.questtube.youtube.streams.VideoProjection) {
+        val head = scene.getViewerPose().t
+        val yaw = com.questtube.screen.ScreenRig.YAW_SIGN * (motion?.pose?.yawDegrees ?: 0f)
+        immersive.show(p, head, yaw)
+        floor?.visible = !immersive.active
     }
 
     /** The loading page's line while a resume waits (R29): where it resumes, and in how many seconds. */
@@ -874,7 +938,7 @@ class QuestTubeActivity : AppSystemActivity() {
     /**
      * R29 (your choice, 17 Dec 2026): YouTube refuses a used URL with 403 after an early forward seek, and a
      * later fresh resolve serves the same bytes. So a 403 mid-video resolves once more, no sooner than
-     * [Recovery.delayMs] allows, and resumes where it stopped, once per video. A second refusal stops with a message and Try again; nothing else asks again by itself.
+     * [Recovery.delayMs] allows, and resumes where it stopped, once per video. A second refusal falls back once to a lower quality from the same lookup ([fallBack]); after that it stops with a message and Try again. Nothing else asks again by itself.
      */
     private fun onPlaybackError(f: PlaybackController.Failure) {
         val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
@@ -913,11 +977,30 @@ class QuestTubeActivity : AppSystemActivity() {
             resuming.value = r
             playback.stop()
             startVideo(videoId, positionMs, "$videoId watch (resumed)", wait) { r.targetMs.longValue }
+        } else if (code == 403 && fellBack != videoId && fallBack(videoId, f)) {
+            return
         } else {
             Log.w(QuestLog.tag("Playback"), "HTTP $code at ${positionMs / 1000} s: stopped, Try again offered")
             playback.stop()
             showProblem(Failures.COULDNT_CONTINUE, offerNext = true, retry = ::retryVideo)
         }
+    }
+
+    /**
+     * R29, after the fresh lookup is refused too: the next lower quality, another format, from the same
+     * lookup's URLs, so nothing new is asked of YouTube but the stream itself. Once per video. False when
+     * there is nothing to fall to.
+     */
+    private fun fallBack(videoId: String, f: PlaybackController.Failure): Boolean {
+        val s = started.value ?: return false
+        val video = s.selection?.video ?: return false
+        val qualities = com.questtube.youtube.streams.FormatSelector.qualities(s.streams, CodecProbe::accepts)
+        val height = Recovery.fallbackHeight(qualities, video.height, video.itag, f.itag) ?: return false
+        fellBack = videoId
+        Log.i(QuestLog.tag("Playback"), "403 again on itag ${f.itag ?: "?"} at ${f.positionMs / 1000} s: falling back to ${height}p")
+        playback.stop()
+        started.value = youTubePlayback.start(s.streams, height, "$videoId watch (${height}p fallback)", f.positionMs)
+        return started.value != null
     }
 
     /** The same media again, from where it stopped. After a minute of playing, the tries start over. */
@@ -1252,6 +1335,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun debugCommand(command: String): String? = when (command) {
         "stats" -> playback.sessionLine()
+        "projection" -> "projection ${projection.value}, sphere ${immersive.active}, z ${immersive.zIndex}"
         "display" -> displayRate?.describe() ?: "no display system yet"
         "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
         "pos" -> "position ${playback.positionMs} ms"
@@ -1358,6 +1442,15 @@ class QuestTubeActivity : AppSystemActivity() {
             val seconds = command.removePrefix("seek ").trim().removePrefix("+").toIntOrNull()
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
+        } else if (command == "sphere on" || command == "sphere off") {
+            immersive.enabled = command.endsWith("on")
+            "360 sphere ${if (immersive.enabled) "on for the next 360 video" else "off"}"
+        } else if (command.startsWith("sphere-z ")) {
+            // P8-2 experiments: the 360 sphere's layer order, rebuilt at once.
+            val z = command.removePrefix("sphere-z ").trim().toIntOrNull() ?: return "sphere-z takes a number"
+            immersive.zIndex = z
+            immersive.rebuild(scene.getViewerPose().t, com.questtube.screen.ScreenRig.YAW_SIGN * (motion?.pose?.yawDegrees ?: 0f))
+            "sphere z $z, active ${immersive.active}"
         } else if (command.startsWith("type ")) {
             // `type <text>`: as if typed into the search bar (suggestions follow after a pause).
             searchText.value = command.removePrefix("type ")
@@ -1601,6 +1694,8 @@ class QuestTubeActivity : AppSystemActivity() {
         const val VIDEO_Z_INDEX = -1
         /** How long a seek made with the menus hidden shows the transport bar. */
         const val SEEK_READOUT_MS = 1500L
+        /** P8-1: how long playback waits for the TV player answer before playing flat without it. */
+        const val PLAYER_INFO_TIMEOUT_MS = 5_000L
         /** Mip levels on the readable picture: enough to reach about one pixel from 4K. */
         const val GLOW_MIPS = 12
         /** The Settings sliders' full range: floor light pool and reflection scales (P6-3). */

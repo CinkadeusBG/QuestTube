@@ -135,7 +135,7 @@ fun FeedTile(item: FeedItem, onClick: () -> Unit) {
     HoverTile(onClick) {
         when (item) {
             is VideoItem -> {
-                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive)
+                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item))
                 Lines(item.title, item.channel, listOfNotNull(item.views, item.published).joinToString(" · "))
             }
             is PlaylistItem -> {
@@ -154,9 +154,21 @@ fun FeedTile(item: FeedItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Thumbnail(url: String?, badge: String?, live: Boolean) {
+private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: String? = null) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Qt.Panel)) {
         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (immersive != null) {
+            // P8-1: immersive videos are badged top left, away from the duration.
+            Text(
+                immersive,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = Qt.Text,
+                modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                    .background(Qt.Background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
         if (badge != null) {
             Text(
                 badge,
@@ -169,6 +181,13 @@ private fun Thumbnail(url: String?, badge: String?, live: Boolean) {
             )
         }
     }
+}
+
+/** "360°" or "VR180" for an immersive video's tile, as YouTube labels them; null when flat. */
+fun immersiveLabel(item: VideoItem): String? = when (item.immersive) {
+    com.questtube.youtube.streams.ProjectionShape.SPHERE_360 -> "360°"
+    com.questtube.youtube.streams.ProjectionShape.VR180 -> "VR180"
+    com.questtube.youtube.streams.ProjectionShape.FLAT -> null
 }
 
 @Composable

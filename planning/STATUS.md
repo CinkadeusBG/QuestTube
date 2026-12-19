@@ -12,7 +12,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
 - **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **Resumed 18 Dec 2026 at your word ("finish up all the tasks left"):** P7-6 done (README). Polish list cleared. P7-5's 30-minute soak in progress. Left: your release walk-through (P7-5, blocked on R29) and P7-7. Summary of the product: `REPORT.md`.
+- **Resumed 18 Dec 2026 at your word ("finish up all the tasks left", then "carry on, next phase"):** P7-6 done (README). Polish list cleared. P7-5's 30-minute soak passed. R29 gained a fallback to a lower quality. Phase 7 stays open on two items of yours: the release walk-through (P7-5) and P7-7. Summary of the product: `REPORT.md`.
+- **Phase 8:** started on branch `phase-7`, at your word. P8-1 done. **P8-2 stopped for your decision** (log entry below): YouTube's 16:9 360 formats are cubemaps, not equirectangular, and the SDK's equirect layer cannot sit between the eye buffer and the menus. The sphere is built but off by default (debug `sphere on`); 360 videos play flat on the screen, as before.
 - **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
   - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
   - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
@@ -30,10 +31,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list:** cleared on 18 Dec 2026 (log entry of that date). Add any tweaks you name after trying a phase. R29 stays open with the media trace on.
-- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Blocked on:** your choice for P8-2 ("Waiting on you"). The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
+- **P8-2, how to draw 360 video.** The SDK's equirect layer does not fit (log entry of 18 Dec 2026). The agent's recommendation: draw it ourselves as a mesh in the scene, with a shader that reads YouTube's cubemap layout, as the floor does. That changes the architecture's output step for 360 (`03-architecture.md` §5), so it needs your yes. The alternatives: play only the true 2:1 formats (for the test video, only 8K AV1 is 2:1), or leave 360 flat and skip to P8-3.
+- **R29, the new fallback:** if a video ever drops to a lower quality by itself after a pause in playback, that was the fallback. Say if you notice it.
 - **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
 - **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
 - **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
@@ -42,6 +45,49 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P8-2 stopped: YouTube's 360 frames are cubemaps, and the equirect layer cannot sit under the menus
+- **Built:** `scene/ImmersiveVideo.kt`, a direct-to-surface panel with `Equirect360ShapeOptions` (20 m), its stereo mode from the projection (`UpDown` for top-bottom). It is built when a 360 video starts, at the head and facing the screen's direction; the player's output moves to it, and the flat picture and floor hide (`GlowFloor.visible`). Leaving the video moves the output back.
+- **Headset, `select tR8ZtyhSDYw` (360 mono), debug-only `sphere-z` to try layer orders:**
+  - Log: projection read, sphere built, surface attached, AV1 3840x2160 in hardware, history reported from the reused TV answer.
+  - `zIndex` -2 (an underlay, like the flat video at -1): black. The picture shows only through holes the UI panels punch in the eye buffer. The equirect shape turns off its own hole mesh (`includeGlass = false`, read from the 0.15.0 class).
+  - `zIndex` 0: the whole sphere shows with the menus hidden. With the menus up, a large black area covers most of it again.
+  - `zIndex` 1: the sphere covers everything, menus included. UI panels in 0.15.0 offer no `zIndex` of their own.
+  - In every view, a hard horizontal seam runs across the middle, and the rider's face lies sideways below it.
+- **Why:** the formats' sizes (`youtube-cli/captures/tvplayer-*.json`, git-ignored). For the mono 360 video every format below 8K is 16:9 (3840x2160 down to 256x144), and only itag 571, AV1 7680x3840, is 2:1. All are labelled `EQUIRECTANGULAR`. A 16:9 frame with a seam at half height and a rotated bottom row is a 3x2 cubemap layout (the unverified lead in `06-research.md`, "Some 360 videos are served in an equi-angular cubemap layout"). The stereo test video is 16:9 at every size, 8K included.
+- **So** the roadmap's P8-2 (the SDK's equirect shape) cannot show YouTube's usual 360 formats, and P8-4 (cubemaps "only if needed") is needed. Stopped here, as `AGENTS.md` asks when a fix means changing the architecture. Options under "Waiting on you".
+- **Until then:** `ImmersiveVideo.enabled` is false, so 360 videos play flat on the screen as before. Debug-only `sphere on`, `sphere-z N` and `projection` stay for the next attempt.
+
+### 2026-12-18 — P8-1 done: projection read before playback; immersive videos badged in lists
+- **Source:** the signed-in TV `player` response, read with the bench's `tvplayer --capture` on the three immersive test videos (one request each, 2 s apart, test account):
+  - 360 mono `tR8ZtyhSDYw`: adaptive video formats say `EQUIRECTANGULAR`.
+  - 360 stereo `G6-hgdatqFc`: `EQUIRECTANGULAR_THREED_TOP_BOTTOM`.
+  - VR180 `4SuahQ5YRhg`: formats say `RECTANGULAR`; `playerConfig.vrConfig.partialSpherical` is true. Android VR calls the same formats `MESH`.
+  - NewPipeExtractor gives no projection (P1-6), so the TV answer is the one source that covers every video.
+- **`:youtube`:** `streams/VideoProjection.kt` (shape: flat, 360, VR180; stereo: mono, top-bottom, left-right; YouTube's own name kept). `history/TvPlayer.kt` makes the read-only TV `player` call. `TvHistoryReporter.start(info)` reuses its answer for the tracking URLs, so a played video still costs one `player` call. That call is now made on every account (it is a read); the write guard still refuses the history pings on any account but the test account.
+- **Lists:** `VideoItem.immersive`, from the tile's "VR180" or "360°" badge (TV `metadataBadgeRenderer.label`; search `badgeViewModel.badgeText`, seen in a `raw search query=vr180` capture). Grid tiles and Up next show it top left.
+- **App:** before each video's first start it fetches the TV answer (5 s timeout; on failure it plays flat and skips history), logs `projection …`, and keeps it for resumes and Try again. Debug `projection` prints it.
+- **Bench:** `projection VIDEO_ID...`. `doctor` has a new `projection` line on the 360 test video.
+- **Checks:**
+  - `projection tR8ZtyhSDYw G6-hgdatqFc 4SuahQ5YRhg 9bZkp7q19f0`: SPHERE_360 MONO, SPHERE_360 TOP_BOTTOM, VR180 LEFT_RIGHT, flat. Tracking URLs present for all four.
+  - `doctor`: all 18 lines pass, 21 InnerTube requests, 0 writes.
+  - Headset, debug build, `goto search vr180`: every result tile shows a "VR180" badge top left (screenshot looked at, not kept: the results show third-party thumbnails).
+  - Headset, `select tR8ZtyhSDYw`: `projection SPHERE_360 MONO (EQUIRECTANGULAR)`, then `History: playback reported at 0 s` with no second `player` call.
+  - New tests: `VideoProjectionTest` (7), a tile badge test in `TvFeedParserTest`. `:youtube` and `:app` tests pass.
+- **VR180's eye layout** (left-right) is taken from Google's VR180 format and is for P8-3 to check.
+
+### 2026-12-18 — R29: one fallback to a lower quality after the resume is refused too
+- When the resumed video (fresh lookup) is refused with 403 again, the app plays the next lower quality, another format, from that same lookup's URLs, from where it stopped. Once per video; only then "Couldn't continue this video." Only when the refused format is the video's (`Recovery.fallbackHeight`; a refused audio format gives up as before). No new lookup is made.
+- Why: the refusal seen on 18 Dec stuck to one piece of one format across three lookups and 25 minutes, while the bench fetched it fine.
+- Headset check with debug `fake-403` (asks YouTube for nothing), `9bZkp7q19f0`: first `fake-403` → resumed at 10 s from a fresh lookup (1080p); second at 29 s → "403 again on itag ? at 29 s: falling back to 720p"; played on to 36 s, 0 dropped.
+- Whether another format escapes a real refusal is not yet seen. 4 new tests in `RecoveryTest`.
+
+### 2026-12-18 — P7-5 agent check: the 30-minute soak passes
+- Debug build, test account, `play xeXV1KoX034` (30:18, 2160p60), no seeks, autoplay off for the run and back on after. `pos` every minute.
+- Session line: VP9 3840x2160 in hardware, 108,944 frames rendered, 0 dropped, 0 stalls, played to the end (1818 s), 948 stream requests, no refusal.
+- The whole log (`captures/p7-5/soak.log`, not committed): no error or warning line from QuestTube or the player. The warnings present are the system's (`RuntimeTelemetryThread`, `HorizonStandalone`, `OVRInput`).
+- The `play` command drives the player directly, outside `Watching`, so this run reported no history.
+- P7-5's other agent check, the Phase 5 walk-through on the release build, is the one you stopped on R29.
 
 ### 2026-12-18 — Polish list cleared: the search bar's frame; History tiles' age
 - **Search bar (P4-4 note):** the frame was too short for its text, and the search icon was tiny. The cause: the bar was enlarged by giving it a 3× `LocalDensity`. That scales its text, but the UI Set reads the bar's height (46 dp) and icon size (24 dp) through `dimensionResource`, which divides by the density, so those stayed small. The bar is now laid out at its own size and drawn 3× larger through a graphics layer (`Modifier.scaledUp` in `ui/SearchPage.kt`). Frame, icons and text grow together, and Compose maps pointer input through the layer.

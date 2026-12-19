@@ -137,6 +137,16 @@ private fun VideoRow(v: VideoItem, playing: Boolean, onClick: () -> Unit) {
                     .background(if (v.isLive) Qt.Accent else Color.Black.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
+            immersiveLabel(v)?.let { label ->
+                Text(
+                    label,
+                    style = Tiny,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

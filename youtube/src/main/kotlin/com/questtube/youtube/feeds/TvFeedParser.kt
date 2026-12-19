@@ -136,6 +136,7 @@ object TvFeedParser {
                     thumbnailUrl = thumb,
                     isLive = live,
                     playlistId = watch?.str("playlistId"),
+                    immersive = com.questtube.youtube.streams.VideoProjection.fromBadges(badges),
                 )
             }
             "TILE_CONTENT_TYPE_PLAYLIST" -> {

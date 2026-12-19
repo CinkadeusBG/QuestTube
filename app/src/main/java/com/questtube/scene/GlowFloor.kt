@@ -85,12 +85,18 @@ class GlowFloor(activity: AppSystemActivity) {
     var lit: Boolean = false
         set(value) { if (field != value) { field = value; applyMatParams() } }
 
+    private val entity: Entity
+
     init {
         activity.registerMeshCreator(MESH_URI) { _ -> SceneMesh.fromTriangleMesh(floorMesh(SIZE_METERS, material), false) }
-        Entity.create(listOf(Mesh(Uri.parse(MESH_URI)), Transform(Pose(Vector3(0f, 0f, 0f)))))
+        entity = Entity.create(listOf(Mesh(Uri.parse(MESH_URI)), Transform(Pose(Vector3(0f, 0f, 0f)))))
         applyFloorParams()
         applyMatParams()
     }
+
+    /** False while a 360 video surrounds the viewer (P8-2): no floor in the picture. */
+    var visible: Boolean = true
+        set(value) { if (field != value) { field = value; entity.setComponent(com.meta.spatial.toolkit.Visible(value)) } }
 
     fun setPicture(texture: SceneTexture) = material.setTexture("emissive", texture)
 
