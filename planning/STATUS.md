@@ -14,7 +14,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Issues #6 to #10, in the headset.** Build and install the release APK; the agent did not replace your release app. Then:
+- **Issues #6 to #10, in the headset.** The new release build is installed (18 Dec 2026, 19:21, over the old one with the same key, so your sign-in stays). It could not be started while the headset's Meta log-in screen was up. Log back in, then open QuestTube and:
   - #8: on a video deep in your Watch later, press "Saved to Watch later" on the left card. It should change with no error.
   - #6, #7: point at a video's thumbnail. A clock (Watch later) and a list-plus (Save to…) appear top right. The clock turns to a tick and back. The list-plus opens "Save to…" with your playlists; pressing one adds or removes the video. B or Close shuts it. Check the buttons' size and place, and whether the dialog reads well (its text size was fixed after the last screenshot, which the agent could not retake).
   - #9: no reflection on the floor while browsing; it comes back while a video plays.
