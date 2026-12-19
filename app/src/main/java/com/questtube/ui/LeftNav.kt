@@ -15,6 +15,7 @@ fun LeftNav(current: Page, onNavigate: (Page) -> Unit) {
     val pages = listOf(
         Triple("Home", QtIcons.Home, Page.Home),
         Triple("Subscriptions", QtIcons.Subscriptions, Page.Subscriptions),
+        Triple("Channels", QtIcons.Channels, Page.Channels),
         Triple("Watch later", QtIcons.Clock, Page.WatchLater),
         Triple("History", QtIcons.History, Page.History),
         Triple("Liked", QtIcons.ThumbUp, Page.Liked),

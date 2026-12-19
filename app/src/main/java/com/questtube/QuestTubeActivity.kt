@@ -309,6 +309,7 @@ class QuestTubeActivity : AppSystemActivity() {
         Page.History -> library(Feed.HISTORY, "History", "Your history is empty.")
         Page.Liked -> library(Feed.LIKED, "Liked videos", "No liked videos yet.")
         Page.Playlists -> library(Feed.PLAYLISTS, "Playlists", "No playlists yet.") { it is PlaylistItem }
+        Page.Channels -> library(Feed.CHANNELS, "Channels", "You aren't subscribed to any channels.") { it is ChannelItem }
         is Page.Playlist -> "playlist:${page.id}".let { key ->
             // The playlist's own name comes with its first page.
             PageSource(key, null, pager(key, { it is VideoItem }) { c -> feeds.playlist(page.id, c) }, "This playlist is empty.")
@@ -1651,6 +1652,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "history" -> Page.History
         "liked" -> Page.Liked
         "playlists" -> Page.Playlists
+        "channels" -> Page.Channels
         "settings" -> Page.Settings
         "diagnostics" -> Page.Diagnostics
         "search" -> Page.Search(name.substringAfter(' ', ""))

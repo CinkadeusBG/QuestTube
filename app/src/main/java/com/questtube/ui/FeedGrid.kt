@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -168,16 +169,16 @@ fun FeedTile(item: FeedItem, actions: TileActions? = null, onClick: () -> Unit) 
                         }
                     }
                 }
-                Lines(item.title, item.channel, listOfNotNull(item.views, item.published).joinToString(" · "))
+                Lines(item.title, item.channel, TileText.meta(item))
             }
             is PlaylistItem -> {
                 Thumbnail(item.thumbnailUrl, item.videoCount ?: "Playlist", live = false)
                 Lines(item.title, item.subtitle, null)
             }
             is ChannelItem -> {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.CenterStart) {
                     AsyncImage(item.thumbnailUrl, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(0.8f).aspectRatio(1f).clip(CircleShape).background(Qt.Panel))
+                        modifier = Modifier.fillMaxHeight(0.9f).aspectRatio(1f).clip(CircleShape).background(Qt.Panel))
                 }
                 Lines(item.title, item.subtitle, null)
             }
@@ -229,7 +230,7 @@ private fun Lines(title: String, second: String?, third: String?) {
     Spacer(Modifier.height(12.dp))
     Text(title, style = MaterialTheme.typography.titleMedium, color = Qt.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     second?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    if (!third.isNullOrEmpty()) Text(third, style = MaterialTheme.typography.bodyMedium, color = Qt.Faint, maxLines = 1)
+    if (!third.isNullOrEmpty()) Text(third, style = MaterialTheme.typography.bodyMedium, color = Qt.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 private const val COLUMNS = 4

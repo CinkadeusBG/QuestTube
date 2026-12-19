@@ -37,6 +37,11 @@ object QtIcons {
     val Back = icon(line("M20 12 H4"), line("M10 6 L4 12 L10 18"))
     val Search = icon(line("M10.5 3.5 a7 7 0 1 0 0 14 a7 7 0 1 0 0 -14 Z"), line("M15.6 15.6 L21 21"))
     val Account = icon(line("M12 3.5 a4 4 0 1 0 0 8 a4 4 0 1 0 0 -8 Z"), line("M4 20.5 a8 8 0 0 1 16 0"))
+    /** Two people: the channels you follow. */
+    val Channels = icon(
+        line("M9 4.5 a3.5 3.5 0 1 0 0 7 a3.5 3.5 0 1 0 0 -7 Z"), line("M2.5 20.5 a6.5 6.5 0 0 1 13 0"),
+        line("M15.5 4.9 a3.5 3.5 0 0 1 0 6.7"), line("M18 14.2 a6.5 6.5 0 0 1 3.5 6.3"),
+    )
     /** Two sliders: the player's settings. */
     val Tune = icon(
         line("M3 7 H7.5"), line("M10 4.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0 -5 Z"), line("M12.5 7 H21"),

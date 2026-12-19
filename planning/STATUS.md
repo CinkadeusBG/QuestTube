@@ -8,6 +8,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
 - **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
 - **Issues #6 to #10** (your GitHub issues, 18 Dec 2026): done. Your word, 18 Dec 2026: "works as desired. All tasks can be closed and this can be PR'd". Issues closed; `phase-7` goes to `main` as a pull request.
+- **Issues #13 and #14** (your GitHub issues, 18 Dec 2026): done. #13 adds a Channels page to the left nav, listing the channels you subscribe to. #14 shows each tile's age in the short form (5m, 3h, 1d, 1w, 3mo, 4y). Your word: "that all works". Pull request to `main`. History tiles still show no age: YouTube's History response has none.
 - **Issue #12, "Visual Updates"** (your GitHub issue, 18 Dec 2026): all nine items are coded on the branch `issue-12-visual`, **committed there, not pushed**. Checked by tests, by drawing every changed panel on the PC, and on the headset through the debug build (screenshots and the debug commands). The debug build on the headset has every change. The release build is built, **not installed**.
 - **Your word on issue #12, 18 Dec 2026:** the release build is installed "not until we're done and all is approved"; the commit and pull request wait: "not until reviewed". Later the same day: "commit for now", so the work is one local commit on `issue-12-visual`. No push, no pull request and no release install until you say so.
 - **What is next:** your look at issue #12 on the headset (in the debug build, "QuestTube debug" in the library), then the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
@@ -32,6 +33,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-18 — Main merged into issue-12-visual (pull request #15: Channels, short tile age)
+- `main` gained issues #13 and #14 while this branch waited. Merged into `issue-12-visual`. Two conflicts, both resolved by keeping both sides: `LeftNav.kt` (the icon rows plus the new Channels row) and this file.
+- **Channels icon:** the #13 pull request had no icon for its button, as its log says. Added `QtIcons.Channels`, two people in the set's style (the Account icon is one), drawn and looked at before use.
+- The tile-age change (`ui/TileText.kt`) merged into the restyled tiles without edits.
 
 ### 2026-12-18 — Issue #12: checked on the headset through the debug build; your review is next
 You closed the release app and gave the go-ahead for the agent's check. After the check you said "commit for now": one local commit on `issue-12-visual`, not pushed. The push, the pull request and the release install wait for your approval (see "Now").
@@ -80,6 +86,13 @@ Branch `issue-12-visual`, from `main` after pull request #11. Not committed. The
   - The debug build is installed on the headset over the old one. The release app stayed in front.
 - **Not checked:** anything on the headset. That means the transparent side panels' corners in the scene, the animations in motion, the battery broadcast on the real device, and the spinner stopping when a video starts. The PC pictures have no thumbnails (grey boxes), so the thumbnail buttons were not seen over a real picture.
 - **Not done:** no commit, no push, no pull request, no release install. See "Waiting on you".
+
+### 2026-12-18 — Issues #13 and #14: Channels page; tile age in the short form
+- **#13:** the TV client's `browse` for `FEchannels` answers with channel tiles (name, handle, subscribers, avatar, channel ID) in one request. `Feed.CHANNELS`, `Page.Channels`, a "Channels" button under Subscriptions, a grid page like Playlists. Selecting a channel opens its page; Back returns. Bench `channels`, a `channels` line in `doctor` (all lines pass, 23 requests, 0 writes), a parser test, debug `goto channels`.
+- **Avatar fix:** a channel tile's avatar was sized by `fillMaxSize(0.8f).aspectRatio(1f)`, taller than its box, so it overlapped the name (seen on the headset). Now sized by height, at the left edge over the name. Search results use the same tile.
+- **#14:** the age is in the data for Home, Subscriptions, Watch later, Liked and playlists, but the tile showed views and age on one line limited to one line, so a long line lost its end, the age. `ui/TileText.kt` shows the age in the short form and the line ends in an ellipsis. `TileTextTest` (4). Not reproduced on the test account's data; the cause is from reading the code. History carries no age in YouTube's response.
+- **Evidence, headset, debug build, test account:** `goto channels` logged "channels page 1 loaded: 6 new of 6"; the screenshot showed six channels with avatar, name and handle, and Channels marked. `open 1` went to that channel (8 videos), `back` returned. Subscriptions tiles read "381 views · 1d", "790 views · 2d". Your word: "that all works".
+- **Built on `main` after the checks:** the headset checks ran on a branch that also had issue #12's visual changes (icons, rounded cards). This pull request leaves #12 out, so the Channels button has no icon here. `:youtube` and `:app` tests and the debug build were run again on this branch.
 
 ### 2026-12-18 — Issues #6 to #10
 - **#8, removing from Watch later failed:** the app found the entry to remove by reading the first page of Watch later, so a video further down could not be removed and the panel showed "Couldn't change Watch later." Removing now goes by video ID in one write (`ACTION_REMOVE_VIDEO_BY_VIDEO_ID`, as TizenTube and the Kodi add-on do on the TV client; `06-research.md`). `WatchLaterParser` is gone.
