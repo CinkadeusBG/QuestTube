@@ -301,9 +301,9 @@ After P7-7, with your go-ahead: the diagnostics page passes on your account. It 
 | Task | Work |
 | --- | --- |
 | P8-1 | Read projection and stereo layout from the resolver. Badge immersive videos in lists. *Done 18 Dec 2026: from the signed-in TV `player` answer, which history reporting reuses.* |
-| P8-2 | *Stopped 18 Dec 2026 for your decision: YouTube's 16:9 360 formats are cubemaps, and the SDK's equirect layer cannot sit under the menus (STATUS).* 360 equirectangular, mono and top-bottom stereo. Immersive mode hides the screen, floor and glow. Controls float in front. B still toggles the menus. Back returns to the flat screen. |
-| P8-3 | VR180 spike: parse the per-eye mesh, render it with the video as texture. If that is not feasible, measure how wrong the SDK's 180 shape looks and decide. Report in `planning/spikes/P8-vr180.md`. |
-| P8-4 | Cubemap-layout 360, only if test videos turn out to need it. |
+| P8-2 | 360 equirectangular, mono and top-bottom stereo. Immersive mode hides the screen, floor and glow. Controls float in front. B still toggles the menus. Back returns to the flat screen. *18 Dec 2026: 360 plays flat for the MVP, your choice; YouTube's 360 formats are cubemaps. The immersive mode described here is built for VR180 (P8-3).* |
+| P8-3 | VR180 spike: parse the per-eye mesh, render it with the video as texture. If that is not feasible, measure how wrong the SDK's 180 shape looks and decide. Report in `planning/spikes/P8-vr180.md`. *Done 18 Dec 2026: the SDK's 180 shape draws YouTube's VR180 formats correctly; now the default for VR180.* |
+| P8-4 | Cubemap-layout 360, only if test videos turn out to need it. *They do; deferred past the MVP, your choice of 18 Dec 2026.* |
 
 This phase leans on you more than any other. The agent cannot turn its head.
 

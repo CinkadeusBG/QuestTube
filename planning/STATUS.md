@@ -13,7 +13,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
 - **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
 - **Resumed 18 Dec 2026 at your word ("finish up all the tasks left", then "carry on, next phase"):** P7-6 done (README). Polish list cleared. P7-5's 30-minute soak passed. R29 gained a fallback to a lower quality. Phase 7 stays open on two items of yours: the release walk-through (P7-5) and P7-7. Summary of the product: `REPORT.md`.
-- **Phase 8:** started on branch `phase-7`, at your word. P8-1 done. **P8-2 stopped for your decision** (log entry below): YouTube's 16:9 360 formats are cubemaps, not equirectangular, and the SDK's equirect layer cannot sit between the eye buffer and the menus. The sphere is built but off by default (debug `sphere on`); 360 videos play flat on the screen, as before.
+- **Phase 8:** agent work done on branch `phase-7`. P8-1 done. P8-2: 360 plays flat for the MVP (your choice, 18 Dec 2026: YouTube's 360 formats are cubemaps). P8-3 done: VR180 plays immersive on the SDK's 180 shape, menus in front. P8-4 deferred. Waiting on your VR180 headset check, which closes D5.
 - **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
   - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
   - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
@@ -31,11 +31,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
   - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
 - **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
 - **Polish list:** cleared on 18 Dec 2026 (log entry of that date). Add any tweaks you name after trying a phase. R29 stays open with the media trace on.
-- **Blocked on:** your choice for P8-2 ("Waiting on you"). The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
 
 ## Waiting on you
 
-- **P8-2, how to draw 360 video.** The SDK's equirect layer does not fit (log entry of 18 Dec 2026). The agent's recommendation: draw it ourselves as a mesh in the scene, with a shader that reads YouTube's cubemap layout, as the floor does. That changes the architecture's output step for 360 (`03-architecture.md` §5), so it needs your yes. The alternatives: play only the true 2:1 formats (for the test video, only 8K AV1 is 2:1), or leave 360 flat and skip to P8-3.
+- **VR180 in the headset (closes D5):** play a VR180 video (search "vr180"; the tiles are badged). Is the depth right or inside out, is it level and straight ahead, is it comfortable, and do B, the menus and Back work as usual? Details in `planning/spikes/P8-vr180.md`.
 - **R29, the new fallback:** if a video ever drops to a lower quality by itself after a pause in playback, that was the fallback. Say if you notice it.
 - **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
 - **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
@@ -45,6 +45,19 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
 
 ## Log
+
+### 2026-12-18 — P8-3 done: VR180 on the SDK's 180 shape, menus in front; 360 flat (your choice)
+- **Your choice:** flat 360 for the MVP. 360 videos play on the screen as before; P8-4 (cubemaps) is deferred.
+- **Found:** the VR180 test video's 16:9 formats draw correctly on `Equirect180ShapeOptions` with left-right stereo: straight lines, no seam. The black seen before was layer order. With the shape's layer at `zIndex` 1 and the UI panels' layers lifted to 2 (`PanelSceneObject.layer.setZIndex`), the picture fills the view and the menus draw in front. Full report: `planning/spikes/P8-vr180.md`.
+- **Now the default:** `ImmersiveVideo` builds the 180 shape for every VR180 video. The flat picture, floor and glow hide while it shows; Back removes it and brings them back. 360 uses it only with debug `sphere on`. The UI layers go to 2 at start-up and again after the curved setting rebuilds the screen page.
+- **Headset checks, debug build, default settings:**
+  - `select 4SuahQ5YRhg` (VR180): shape built, AV1 3840x2160@60 in hardware, 0 dropped; a waterfall fills the view (`captures/screens/p8-3-vr180.jpg`); with B the menus are in front and readable (`p8-3-vr180-menus.jpg`). Both git-ignored.
+  - `back`: Home, with the screen, floor and reflection back.
+  - `select 9bZkp7q19f0` (flat), B: unchanged, menus in front of the picture, glow on the floor.
+  - `select tR8ZtyhSDYw` (360): `sphere false`, plays on the flat screen.
+  - `:youtube` and `:app` tests pass.
+- **Decisions:** D5 answered (VR180: yes, SDK shape; 360: flat), to close after your headset check. `03-architecture.md` §10 rewritten to match.
+- **Not checked:** stereo (Meta Cam shows one eye). It is on your list.
 
 ### 2026-12-18 — P8-2 stopped: YouTube's 360 frames are cubemaps, and the equirect layer cannot sit under the menus
 - **Built:** `scene/ImmersiveVideo.kt`, a direct-to-surface panel with `Equirect360ShapeOptions` (20 m), its stereo mode from the projection (`UpDown` for top-bottom). It is built when a 360 video starts, at the head and facing the screen's direction; the player's output moves to it, and the flat picture and floor hide (`GlowFloor.visible`). Leaving the video moves the output back.

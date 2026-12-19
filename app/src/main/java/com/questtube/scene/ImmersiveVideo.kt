@@ -21,10 +21,16 @@ import com.questtube.youtube.streams.StereoLayout
 import com.questtube.youtube.streams.VideoProjection
 
 /**
- * P8-2: 360 video on a sphere around the viewer, in place of the flat screen. The sphere is its own
- * direct-to-surface panel, built when an immersive video starts and destroyed when it ends. Its stereo
- * layout is fixed when it is built, so each video builds a fresh one. The player's output moves to its
- * surface, and back to the flat screen's after.
+ * PLY-10: VR180 on the SDK's 180 shape around the viewer, in place of the flat screen (P8-3,
+ * `planning/spikes/P8-vr180.md`). The shape is its own direct-to-surface panel, built when the video
+ * starts and destroyed when it ends; its shape and stereo layout are fixed when it is built. The player's
+ * output moves to its surface, and back to the flat screen's after.
+ *
+ * It is a compositor layer at [Z_INDEX], above the eye buffer (so the void and floor do not cover it) and
+ * below the UI panels, which the activity lifts to a higher layer order.
+ *
+ * 360 plays flat on the screen (your choice, 18 Dec 2026): YouTube's 16:9 360 formats are cubemaps,
+ * which the SDK's 360 shape draws wrongly. Debug `sphere on` shows them on it anyway, for experiments.
  */
 class ImmersiveVideo(
     /** Where the player draws: the sphere's surface, or the flat screen's when null. */
@@ -34,15 +40,15 @@ class ImmersiveVideo(
     private var entity: Entity? = null
     /** Read by the registration's settings when the sphere is built. */
     @Volatile private var buildStereo: StereoMode = StereoMode.None
+    @Volatile private var buildShape: ProjectionShape = ProjectionShape.SPHERE_360
 
-    /**
-     * Off until P8-2's design is settled (STATUS, 18 Dec 2026): YouTube's 16:9 360 formats are not
-     * equirectangular, and the layer cannot sit between the eye buffer and the menus. Debug `sphere on`.
-     */
-    @Volatile var enabled: Boolean = false
+    /** Debug `sphere on`: 360 videos on the SDK's 360 shape too, though their cubemap frames show wrongly. */
+    @Volatile var allow360: Boolean = false
 
     /** The sphere's layer order. A var only so the debug `sphere-z` command can try others (P8-2). */
     @Volatile var zIndex: Int = Z_INDEX
+    /** Debug `sphere-yaw`: added to the facing direction, to find which way the SDK's shapes face. */
+    @Volatile var yawOffset: Float = 0f
 
     /** The projection now shown on the sphere, or null while the flat screen is in use. */
     var showing: VideoProjection? = null
@@ -58,7 +64,8 @@ class ImmersiveVideo(
         },
         settingsCreator = {
             MediaPanelSettings(
-                shape = Equirect360ShapeOptions(radius = RADIUS_METERS),
+                shape = if (buildShape == ProjectionShape.VR180) com.meta.spatial.toolkit.Equirect180ShapeOptions(radius = RADIUS_METERS)
+                    else Equirect360ShapeOptions(radius = RADIUS_METERS),
                 // Ignored on a direct-to-surface panel: the video sets the pixel size.
                 display = com.meta.spatial.toolkit.PixelDisplayOptions(width = 3840, height = 1920),
                 rendering = MediaPanelRenderOptions(stereoMode = buildStereo, zIndex = zIndex),
@@ -67,19 +74,21 @@ class ImmersiveVideo(
     )
 
     /**
-     * Shows [projection] around [head], its front toward [yawDegrees]. A flat projection, or a shape this
-     * phase does not draw yet (VR180 is P8-3), leaves the flat screen in use. True when the sphere is built.
+     * Shows [projection] around [head], its front toward [yawDegrees]. Flat and 360 videos leave the flat
+     * screen in use. True when the shape is built.
      */
     fun show(projection: VideoProjection, head: Vector3, yawDegrees: Float): Boolean {
-        if (!enabled || projection.shape != ProjectionShape.SPHERE_360) { hide(); return false }
+        val drawn = projection.shape == ProjectionShape.VR180 || (projection.shape == ProjectionShape.SPHERE_360 && allow360)
+        if (!drawn) { hide(); return false }
         // A resume or Try again of the same video keeps the sphere it has.
         if (entity != null && showing == projection) return true
         hide()
         buildStereo = stereoMode(projection.stereo)
+        buildShape = projection.shape
         showing = projection
         entity = Entity.createPanelEntity(
             R.id.immersive_panel,
-            Transform(Pose(head, Quaternion(pitch = 0f, yaw = yawDegrees, roll = 0f))),
+            Transform(Pose(head, Quaternion(pitch = 0f, yaw = yawDegrees + yawOffset, roll = 0f))),
         )
         Log.i(tag, "sphere for $projection at $head, yaw $yawDegrees")
         return true
@@ -108,8 +117,12 @@ class ImmersiveVideo(
          * sphere centred on the head shows the same picture at any radius; only moving the head shows it.
          */
         const val RADIUS_METERS = 20f
-        /** Behind the flat video and the UI panels, which are at -1 and above. */
-        const val Z_INDEX = -2
+        /**
+         * Above the eye buffer, below the UI panels at 2. Checked on the headset (P8-3): at -2, an underlay,
+         * it shows only through holes the UI panels punch (the shape has no hole mesh of its own); at 0 its
+         * order against the eye buffer changes when the menus appear.
+         */
+        const val Z_INDEX = 1
 
         /** YouTube's top-bottom puts the left eye on top, as the SDK's UpDown expects (checked in the headset). */
         fun stereoMode(layout: StereoLayout): StereoMode = when (layout) {

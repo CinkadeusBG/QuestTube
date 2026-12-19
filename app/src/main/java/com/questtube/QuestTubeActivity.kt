@@ -489,6 +489,7 @@ class QuestTubeActivity : AppSystemActivity() {
             setFloorReflection(p.getFloat("floor_reflection", floorReflectionSetting.value))
         }
         val screen = ScreenRig.create().also { rig = it }
+        setUiLayerZ(UI_Z_INDEX)
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
         // Section 9: the floor glows while the picture is up.
         systemManager.registerSystem(
@@ -905,9 +906,23 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
+    /** Sets the layer order of every UI panel on the rig (all but the flat video), as each panel's layer is ready. */
+    private fun setUiLayerZ(z: Int) {
+        val r = rig ?: return
+        val objects = systemManager.findSystem<com.meta.spatial.toolkit.SceneObjectSystem>()
+        for ((id, entity) in r.panels) {
+            if (id == com.questtube.screen.PanelId.SCREEN_VIDEO) continue
+            objects.getSceneObject(entity)?.thenAccept { so ->
+                val layer = (so as? com.meta.spatial.runtime.PanelSceneObject)?.layer
+                Log.i(QuestLog.tag("Immersive"), "$id layer ${if (layer != null) "z $z" else "none"}")
+                layer?.setZIndex(z)
+            }
+        }
+    }
+
     /**
-     * P8-2: a 360 video goes on a sphere around the head, its front where the screen is, and the floor
-     * goes; anything else uses the flat screen and brings the floor back.
+     * PLY-10: a VR180 video goes on the 180 shape around the head, its front where the screen is, and the
+     * floor goes; anything else uses the flat screen and brings the floor back.
      */
     private fun showProjection(p: com.questtube.youtube.streams.VideoProjection) {
         val head = scene.getViewerPose().t
@@ -1125,6 +1140,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun setCurved(on: Boolean) {
         rig?.setCurved(on)
+        setUiLayerZ(UI_Z_INDEX) // the screen page is built again
         getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("screen_curved", on).apply()
         curvedSetting.value = on
         Log.i(QuestLog.tag("Screen"), "curved ${if (on) "on" else "off"}")
@@ -1443,8 +1459,19 @@ class QuestTubeActivity : AppSystemActivity() {
             if (seconds == null || seconds % 10 != 0) "seek takes a multiple of 10 seconds"
             else { dispatch(PlayerIntent.Seek(seconds / 10)); "position ${playback.positionMs} ms" }
         } else if (command == "sphere on" || command == "sphere off") {
-            immersive.enabled = command.endsWith("on")
-            "360 sphere ${if (immersive.enabled) "on for the next 360 video" else "off"}"
+            immersive.allow360 = command.endsWith("on")
+            "360 sphere ${if (immersive.allow360) "on for the next 360 video" else "off"}"
+        } else if (command.startsWith("sphere-yaw ")) {
+            val deg = command.removePrefix("sphere-yaw ").trim().toFloatOrNull()
+            if (deg == null) "sphere-yaw takes degrees" else {
+                immersive.yawOffset = deg
+                immersive.rebuild(scene.getViewerPose().t, com.questtube.screen.ScreenRig.YAW_SIGN * (motion?.pose?.yawDegrees ?: 0f))
+                "sphere yaw offset $deg"
+            }
+        } else if (command.startsWith("ui-z ")) {
+            // P8-3 experiment: the UI panels' layer order, so the 360/180 layer can sit between them and the eye buffer.
+            val z = command.removePrefix("ui-z ").trim().toIntOrNull()
+            if (z == null) "ui-z takes a number" else { setUiLayerZ(z); "ui panels z $z" }
         } else if (command.startsWith("sphere-z ")) {
             // P8-2 experiments: the 360 sphere's layer order, rebuilt at once.
             val z = command.removePrefix("sphere-z ").trim().toIntOrNull() ?: return "sphere-z takes a number"
@@ -1696,6 +1723,8 @@ class QuestTubeActivity : AppSystemActivity() {
         const val SEEK_READOUT_MS = 1500L
         /** P8-1: how long playback waits for the TV player answer before playing flat without it. */
         const val PLAYER_INFO_TIMEOUT_MS = 5_000L
+        /** The UI panels' layer order: above the VR180 shape at [com.questtube.scene.ImmersiveVideo.Z_INDEX] (P8-3). */
+        const val UI_Z_INDEX = 2
         /** Mip levels on the readable picture: enough to reach about one pixel from 4K. */
         const val GLOW_MIPS = 12
         /** The Settings sliders' full range: floor light pool and reflection scales (P6-3). */
