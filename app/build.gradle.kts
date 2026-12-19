@@ -90,6 +90,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Robolectric needs the app's resources and manifest to host a Compose test (issue #17).
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -117,6 +122,9 @@ dependencies {
     debugImplementation(libs.meta.spatial.sdk.datamodelinspector)
 
     testImplementation(libs.junit)
+    // The seek bar's pointer handling is tested on the PC, in real Compose (issue #17).
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.ui.test.junit4)
 }
 
 // The room is spawned in QuestTubeActivity, so this project does not export a
