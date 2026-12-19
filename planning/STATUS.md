@@ -4,47 +4,31 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Phase:** 0 complete. On 17 Dec 2026 you confirmed the headset check: a dark space with a floor, a blank screen at a comfortable height, and looking around is smooth.
-- **Phase:** 1 complete (P1-1 to P1-10 and your checks), on branch `phase-1`.
-- **Phase:** 2 closed on 17 Dec 2026 after your headset checks, on branch `phase-2`. D1, 17 Dec 2026: NewPipe first, Android VR second, no solver and no TV resolver in v1.
-- **Phase:** 3 closed on 17 Dec 2026 after your headset checks, on branch `phase-3`. D6 closed. The headset app is signed in to the test account.
-- **Phase:** 4 closed on 17 Dec 2026 after your headset checks, on branch `phase-4`.
-- **Phase:** 5 closed on 17 Dec 2026 after your headset checks, on branch `phase-5`. D7 closed.
-- **Phase:** 6 closed on 18 Dec 2026 after your headset checks, on branch `phase-6`. D4 closed.
-- **Phase 7:** on branch `phase-7` (from `phase-6`). P7-0 (account switching), P7-1 (refresh rate), P7-2 (diagnostics), P7-3 (performance) and P7-4 (headset off pauses) done.
-- **Resumed 18 Dec 2026 at your word ("finish up all the tasks left", then "carry on, next phase"):** P7-6 done (README). Polish list cleared. P7-5's 30-minute soak passed. R29 gained a fallback to a lower quality. Phase 7 stays open on two items of yours: the release walk-through (P7-5) and P7-7. Summary of the product: `REPORT.md`.
-- **Phase 8:** agent work done on branch `phase-7`. P8-1 done. P8-2: 360 plays flat for the MVP (your choice, 18 Dec 2026: YouTube's 360 formats are cubemaps). P8-3 done: VR180 plays immersive on the SDK's 180 shape, menus in front. P8-4 deferred. Waiting on your VR180 headset check, which closes D5.
-- **P7-5, the release build:** Built, signed, installed, and both apps signed in to the test account at 16:51. Your walk-through of the release build (16:53 to 16:57) stopped on R29:
-  - Quick forward seeks in a video's first minute drew HTTP 403 on NewPipe's VISIONOS URLs in 4 of 5 videos. Recovery then waits until 65 s after the start, with the player stopped. Seeks and bar drags during that wait do nothing, and the resume goes back to where the 403 hit. You saw this as "no video plays past a minute" and "the bar won't scrub forward". The first video's bar drag (to 88 s) worked.
-  - Not specific to the release build. Log: `captures/p7-5/release-walkthrough.log` (not committed).
-  - Also during the walk-through: "Add another account" in the release app signed in @Cinkadeus at 16:55:30, and it became the account in use, with @eriklensherr51 saved. Writes stayed refused on it (history reporting: WriteRefusedException, three times).
-  - Your choice (18 Dec 2026): research, then fix. Done so far:
-    - The wait is usable: the loading page reads "YouTube needs a moment. Resuming at 1:12 in 23 s.", and stick seeks and the seek bar move where it resumes. Checked with the debug-only `fake-403`, which asks YouTube for nothing: seeks moved the resume point to 0:22, a bar jump moved it to 2:00, and it resumed at 120 s and played (`captures/screens/p7-5-resuming.png`).
-    - Research, read-only (yt-dlp, NewPipe, NewPipeExtractor, YouTube.js; no Google requests): nothing documents this trigger. NewPipe's own player fetches `VISIONOS` URLs differently from us: POST with the body `78 00`, a request number `rn`, `TE: trailers` and the visionOS user agent. We sent plain GETs with a desktop Chrome agent. NewPipeExtractor v0.27.1 is still the latest release. yt-dlp reports Android VR 1.65.10 URLs 403'd since August 2026, which fits our second resolver's 403 at about a minute.
-    - The app now fetches `VISIONOS` URLs like NewPipe (`playback/StreamRequests.kt`; the agent comes from NewPipeExtractor via `ClientProfiles.streamUserAgent`). Trigger runs since (early forward seeks, one run at a time, test account): 3 of 4 played on, and 1 still drew the 403 at 61 s. Before the change: 4 of 5 in your walk-through and 3 of 5 on 17 Dec. Suggestive, not proven.
-    - New in that failed run: the delayed resume (69 s after the start) was refused at the same byte again. So the "wait out the first minute" rule does not always hold; it then showed "Couldn't continue this video." with Try again.
-    - Your choice (18 Dec 2026): try bounded requests. `playback/ChunkedDataSource.kt` now asks for `VISIONOS` streams in pieces of at most 10 MiB, as yt-dlp does (`CHUNK_SIZE`); a 4K segment had gone out as one 17 MB request. Each piece is its own request with its own `rn`. The session line now counts stream requests. Four trigger runs: `xeXV1KoX034` twice and `KFfBPN_mdkI` played on (to 1:51, 1:51, 2:27). `2p2KIwbndPI` drew the 403 at 64 s again, and its delayed resume, from a fresh lookup 66 s after the start, was refused at once.
-    - That refused piece (itag 399, byte 14948971, 780322 bytes) is the very one refused in your walk-through at 16:56: three refusals over 25 minutes, from three lookups. From the PC bench (`resolve 2p2KIwbndPI --resolver newpipe --range 399:14948971+780322`, new, one request in the app's request shape) the same piece came back **HTTP 206** at 17:24. So YouTube serves it; the refusal belongs to the headset's state for that video, and it outlasts a fresh lookup and a minute's wait.
-    - Totals with today's changes: 6 of 8 trigger runs played on. Before them: 7 of 10 failed (your walk-through and 17 Dec). R29 is reduced, not fixed.
-  - Your choices of 18 Dec 2026: a new key in `.questtube` under your home folder, and the debug build as its own app, `com.questtube.debug` ("QuestTube debug").
-  - The old `com.questtube` (debug-signed) was uninstalled to make room for the release build. That removed its sign-ins: the test account and the saved @Cinkadeus.
-  - R8 is off, unlike the roadmap's wording: under R8 the Spatial SDK crashed at start (a JNI method removed, its systems merged into duplicates), and every Meta sample ships with R8 off. The SDK's debug features are `debugImplementation` now, so the release build has none of their code or native library (66 MB without them, 92 MB unshrunk).
-- **Styling:** you asked on 17 Dec 2026 for visual polish to come last, once everything works. Until then, keep the current dark theme and spend no time on looks beyond readability.
-- **Polish list:** cleared on 18 Dec 2026 (log entry of that date). Add any tweaks you name after trying a phase. R29 stays open with the media trace on.
-- **Blocked on:** nothing. The test account is seeded (confirmed 17 Dec 2026). The Quest 3 proximity sensor is still overridden.
+- **Phases 0 to 8 closed.** Phase 7 and Phase 8 closed on 18 Dec 2026 at your word: "All items check out, works great". That covers the VR180 check (D5), the release walk-through (P7-5), your own account signed in (P7-7, the last word on D2), and the earlier headset items (P7-1 smoothness, P7-4 headset off, the key backup). All on branch `phase-7`, not yet merged to `main`.
+- **The first version is done**, by the roadmap's "Done means": every Must requirement and EXT-1 to EXT-3 checked on the release build, signed in to your Premium account. PLY-10 is in too: VR180 immersive, 360 flat (your choice).
+- **Writes:** the release build now writes on whichever account is signed in (P7-7). The debug build, which the agent drives, still writes only to the test account, as the bench does. From here on the agent sends no command that writes to your account without asking.
+- **What is next:** the roadmap's last check, a week of normal use. Annoyances you list become the next tasks. Not planned: 360 drawn correctly (cubemap shader, P8-4) and the backlog in `04-roadmap.md`.
+- **Styling:** you asked on 17 Dec 2026 for visual polish to come last. The polish list is clear; add to it as you use the app.
+- **Blocked on:** nothing.
 
 ## Waiting on you
 
-- **VR180 in the headset (closes D5):** play a VR180 video (search "vr180"; the tiles are badged). Is the depth right or inside out, is it level and straight ahead, is it comfortable, and do B, the menus and Back work as usual? Details in `planning/spikes/P8-vr180.md`.
-- **R29, the new fallback:** if a video ever drops to a lower quality by itself after a pause in playback, that was the fallback. Say if you notice it.
-- **Back up** `release.jks` and `signing.properties` from `.questtube` in your home folder. Without them, an update to the release app means uninstalling it and signing in again.
-- **P7-4, headset off:** take the headset off during a video, wait a few seconds, and put it back on. It should be paused, then carry on from the same place. Try once with a longer break, long enough for the headset to go to sleep, since the desk test could not cover sleep. A video you paused yourself should stay paused.
-- **P7-1, smoothness:** the display now runs at a whole multiple of each video's frame rate. Say if motion looks smoother, especially on 24 fps films (72 Hz) and 60 fps videos (120 Hz). Say too if you notice the short black blink some headsets show when the rate changes.
-- **R29:** the recovery has now been seen working (P6-2 entry). If a video ever shows "Couldn't continue this video.", say so, and roughly when you had seeked.
-- Glance at the working assumptions added in the plan review (`02-open-questions.md`): the stick is digital so the screen moves at one speed, Shorts shelves are left out of home, B acts on release, and your own account signs in at the end of Phase 7.
-- `CLAUDE.md` is now one line that imports `AGENTS.md`. Delete it if you no longer use Claude Code, or if your version is 2.1.277 or later, which reads `AGENTS.md` by itself.
+- **A week of normal use.** Keep a list of annoyances; they become the next tasks.
+- **R29:** if a video drops to a lower quality by itself, or shows "Couldn't continue this video.", say so, and roughly when you had seeked.
+- **Merging:** `phase-7` holds Phases 7 and 8. Say if you want it merged to `main` and pushed.
 
 ## Log
+
+### 2026-12-18 — P7-7 done; Phases 7 and 8 closed
+- **Your word, 18 Dec 2026:** "I am BEYOND pleased with these results. It even does the transition to and from vr180 seamlessly and better than the old Youtube app did. All items check out, works great carry on." Taken as passing every item then on your list:
+  - VR180 in the headset: D5 closed.
+  - The release walk-through (P7-5's remaining check).
+  - Your own account signed in (P7-7): home, subscriptions, history, Watch Later and playlists are yours. D2 closed.
+  - P7-1 smoothness, P7-4 headset off, and the backup of `release.jks` and `signing.properties`.
+- **P7-7's code:** the app's write guard (`QuestTubeActivity.writeGuard`) now lets the release build write on any signed-in account. The debug build keeps the test-account-only rule, so commands the agent sends cannot write to your account. The bench's guard is unchanged (`AGENTS.md`).
+- Release and debug builds rebuilt and installed over the old ones, with the same key, so sign-ins stayed. The release app started cleanly, signed in. No write was sent to your account to test it; your first like will show it.
+- `:youtube` and `:app` tests pass.
+- Not run: the diagnostics page on your account (read-only). The release build has no debug command receiver, so it needs a press: Settings → Help → Diagnostics.
 
 ### 2026-12-18 — P8-3 done: VR180 on the SDK's 180 shape, menus in front; 360 flat (your choice)
 - **Your choice:** flat 360 for the MVP. 360 videos play on the screen as before; P8-4 (cubemaps) is deferred.

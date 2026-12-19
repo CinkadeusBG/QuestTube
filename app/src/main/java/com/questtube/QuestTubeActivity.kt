@@ -157,19 +157,21 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var failNextWrite = false
 
     /**
-     * Until your own account signs in at the end of Phase 7, writes go only to the test account named in the
-     * bench config (`BuildConfig.WRITE_ACCOUNT`, read at build time from outside the repo), as on the bench.
-     * Anything else is refused before a request is sent.
+     * P7-7 (your sign-off, 18 Dec 2026): the release build writes (likes, subscribes, saves, history) on
+     * whichever account is signed in. The debug build, which the agent drives by command, still writes only
+     * to the test account named in the bench config (`BuildConfig.WRITE_ACCOUNT`, read at build time from
+     * outside the repo), as the bench does. Anything else is refused there before a request is sent.
      */
     private val writeGuard = com.questtube.youtube.actions.WriteGuard {
         if (BuildConfig.DEBUG && failNextWrite) {
             failNextWrite = false
             throw com.questtube.youtube.actions.WriteRefusedException("debug: simulated failure")
         }
+        if (!BuildConfig.DEBUG) return@WriteGuard
         val allowed = BuildConfig.WRITE_ACCOUNT.removePrefix("@")
         val handle = auth.storedHandle()?.removePrefix("@")
         if (allowed.isEmpty() || handle == null || !handle.equals(allowed, ignoreCase = true)) {
-            throw com.questtube.youtube.actions.WriteRefusedException("writes go only to the test account until Phase 7")
+            throw com.questtube.youtube.actions.WriteRefusedException("the debug build writes only to the test account")
         }
     }
 

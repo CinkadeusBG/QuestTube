@@ -19,10 +19,10 @@ It is built in Kotlin on the Meta Spatial SDK 0.15.0, with Media3 ExoPlayer for 
 | 4. Browsing | Home, Subscriptions, Watch Later, History, Liked, Playlists, channels, search | Closed 17 Dec |
 | 5. Watching | Full-screen playback, controls, details and comments, Up next, likes, live | Closed 17 Dec |
 | 6. Floor glow | The floor lit and reflecting from the screen | Closed 18 Dec |
-| 7. Hardening | Accounts, refresh rate, diagnostics, performance, headset off, release build | P7-0 to P7-4 and P7-6 done. P7-5 built and installed, walk-through waiting on R29. P7-7 is yours |
-| 8. VR180 and 360 | VR180 immersive, 360 flat (your choice), immersive videos badged | Agent work done; your VR180 check pending |
+| 7. Hardening | Accounts, refresh rate, diagnostics, performance, headset off, release build | Closed 18 Dec |
+| 8. VR180 and 360 | VR180 immersive, 360 flat (your choice), immersive videos badged | Closed 18 Dec |
 
-All of Phases 0 to 6 were closed after your headset checks.
+All of Phases 0 to 8 were closed after your headset checks. The first version is done.
 
 ---
 
@@ -84,7 +84,7 @@ The main design points:
 - **Two stream sources, in order:** NewPipeExtractor first, then YouTube's Android VR client. A source that fails is moved to the back for 10 minutes, but only when the other one plays the same video. A bot check pauses that source.
 - **The video panel is a compositor layer.** Decoded frames go straight to the surface, behind the UI panels.
 - **Tokens stay out of the repo.** They are encrypted with an Android Keystore key on the headset, and kept under `.questtube` in your home folder on the PC.
-- **A guard on writes:** until P7-7, the app sends likes, subscribes, saves and history reports only on the named test account. It refuses them before sending on any other account.
+- **A guard on writes:** the debug build, which the agent drives, sends likes, subscribes, saves and history reports only on the named test account, and refuses them before sending on any other. The release build writes on your account.
 
 ---
 
@@ -113,9 +113,6 @@ The main design points:
    - **Reduced:** the app now fetches streams the way NewPipe's own player does, in requests of 10 MiB or less. 6 of 8 test runs then played on, against 7 of 10 failing before.
    - **When it happens:** the screen shows a countdown ("Resuming at 1:12 in 23 s"), and you can still move the resume point. Sometimes YouTube keeps refusing that video on the headset for a few minutes, and the app ends on "Couldn't continue this video." with Try again and Play next.
    - **Since then:** if the fresh lookup is refused too, the app falls back once to a lower quality (another format) from the same lookup, before giving up. Tested with a simulated refusal, not yet with a real one.
-2. **Your main account cannot write yet.** It is saved in the release app. Likes, subscribes, saves and history reports are refused on it until P7-7 lifts the test-account guard.
+2. **Writes:** the release build writes on your account. The debug build, which the agent drives, writes only to the test account.
 3. **The Android VR stream source is weak.** yt-dlp reports that YouTube has refused these streams since August 2026, which matches the 403s we saw at about a minute. NewPipe carries almost all playback.
 4. **R8 shrinking is off.** The Spatial SDK crashed under it, and none of Meta's own samples use it. The release APK is 92 MB, mostly the SDK's native libraries.
-5. **Not done in Phase 7:**
-   - The release walk-through (P7-5's check), which stopped on R29.
-   - P7-7: your own account signed in, and the test-account write guard lifted.
