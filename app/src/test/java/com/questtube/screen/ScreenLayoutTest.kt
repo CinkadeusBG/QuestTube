@@ -35,9 +35,9 @@ class ScreenLayoutTest {
 
     @Test fun curvedScreenEntitySitsOnTheCylinderAxis() {
         // The cylinder's arc is one radius in front of its entity, so the arc's centre lands on the rig origin.
-        val p = ScreenLayout.pose(PanelId.SCREEN_VIDEO, curved = true)
+        val p = ScreenLayout.pose(PanelId.SCREEN_UI, curved = true)
         assertEquals(-ScreenLayout.CURVE_RADIUS, p.z, eps)
-        assertEquals(0f, ScreenLayout.pose(PanelId.SCREEN_VIDEO).z, eps)
+        assertEquals(0f, ScreenLayout.pose(PanelId.SCREEN_UI).z, eps)
     }
 
     @Test fun curvedTransportBarStaysInFrontOfTheCurve() {
@@ -70,7 +70,20 @@ class ScreenLayoutTest {
         assertTrue(t.y < 0f)
     }
 
-    @Test fun screenPanelsShareOnePlace() = assertEquals(ScreenLayout.pose(PanelId.SCREEN_UI), ScreenLayout.pose(PanelId.SCREEN_VIDEO))
+    @Test fun theVideoSitsJustBehindThePageSoThePointerTakesThePage() {
+        // With Settings or the sleep timer's dialog over a video both panels are on show. At the same depth
+        // the pointer could land on either; the page must be the nearer one (-Z is toward the viewer), by
+        // more than the millimetre a pointer might count as a tie, and by too little to see.
+        for (curved in listOf(false, true)) {
+            val page = ScreenLayout.pose(PanelId.SCREEN_UI, curved)
+            val video = ScreenLayout.pose(PanelId.SCREEN_VIDEO, curved)
+            assertEquals(page.copy(z = 0f), video.copy(z = 0f))
+            val behind = video.z - page.z
+            assertTrue("video $behind m behind the page (curved $curved)", behind >= 0.005f && behind <= 0.02f)
+        }
+        // The transport bar still floats in front of both.
+        assertTrue(ScreenLayout.pose(PanelId.TRANSPORT).z < ScreenLayout.pose(PanelId.SCREEN_UI).z)
+    }
 
     @Test fun visibilityFollowsTheTable() {
         assertEquals(setOf(PanelId.SCREEN_UI), PanelVisibility.visible(AppState.SignedOut(DeviceCode("u", "c"))))

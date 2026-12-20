@@ -872,6 +872,8 @@ class QuestTubeActivity : AppSystemActivity() {
         if (to::class != from::class || (to as? AppState.Browsing)?.page != (from as? AppState.Browsing)?.page ||
             (to as? AppState.Watching)?.overlay != (from as? AppState.Watching)?.overlay) sleepDialog.value = false
         if (to is AppState.SignedOut) cancelSleepTimer()
+        // Settings over a video: the stick scrolls the page wherever the pointer is, and never moves the screen.
+        ListFocus.always = if ((to as? AppState.Watching)?.overlay == Page.Settings) "settings" else null
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
         if (to !is AppState.Browsing || (from as? AppState.Browsing)?.page != to.page) { playlistEdits.closeDialog(); tileFeedback.close() }
         transportPinned = false
@@ -1861,7 +1863,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "reset-screen" -> { motion?.reset(); motion?.describe() ?: "no rig" }
         // Issue #31: how far the pointer reaches, as the SDK's input system has it now.
         "pointer" -> "pointer reach ${pointerReach()} m, screen at most ${ScreenPlacement.MAX_DISTANCE_METERS} m; " +
-            "pointer over: top bar $pointerOnTop, transport $pointerOnTransport, list ${ListFocus.hovered?.name ?: "none"}"
+            "pointer over: top bar $pointerOnTop, transport $pointerOnTransport, list ${ListFocus.hovered?.name ?: "none"}; " +
+            "the stick scrolls ${ListFocus.always?.let { n -> "$n wherever the pointer is (${ListFocus.byName[n]?.where() ?: "not on show"})" } ?: "only a list under the pointer"}"
         // Where the headset says your head is: what a grab and Recenter face the screen to (issue #32).
         "head" -> scene.getViewerPose().t.let { "head at ${"%.2f, %.2f, %.2f".format(it.x, it.y, it.z)}" }
         // Issue #29. `sleep` reports; `sleep icon` presses the top bar's icon; `sleep more` and `sleep less` are

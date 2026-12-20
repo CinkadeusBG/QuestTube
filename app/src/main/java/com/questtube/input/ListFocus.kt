@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /**
  * D6: which list, if any, is under the pointer. While one is, the stick's forward/back axis scrolls it;
- * otherwise the axis moves the screen. Lists mark themselves with [Modifier.stickScrollable]. The SDK's
+ * otherwise the axis moves the screen, unless a list is named in [always]. Lists mark themselves with [Modifier.stickScrollable]. The SDK's
  * own stick scrolling is switched off (`setPanelControllerScrollFactor(0f)`), so the app alone decides.
  *
  * A sideways list (a channel's playlists row, inside the page's grid) has its own slot: while the pointer
@@ -41,9 +41,18 @@ object ListFocus {
     @Volatile var debugTarget: Target? = null
     @Volatile var debugSideways: Target? = null
 
-    /** Scrolls the list under the pointer by [px] (positive shows what is further down). False if none. */
+    /**
+     * A list the stick scrolls wherever the pointer is, by the name it registered: Settings while it is over
+     * a video (the owner's word, 20 Dec 2026). There the stick must never move the screen, which would
+     * resize the picture behind the page. A list under the pointer still comes first.
+     */
+    @Volatile var always: String? = null
+
+    private fun target(): Target? = hovered ?: debugTarget ?: always?.let { byName[it] }
+
+    /** Scrolls the list under the pointer, or the [always] one, by [px] (positive shows what is further down). False if none. */
     fun scroll(px: Float): Boolean {
-        val t = hovered ?: debugTarget ?: return false
+        val t = target() ?: return false
         main.post { t.scroll(px) }
         return true
     }
@@ -55,7 +64,7 @@ object ListFocus {
         return true
     }
 
-    fun isOverList() = (hovered ?: debugTarget) != null
+    fun isOverList() = target() != null
     fun isOverSidewaysList() = (hoveredSideways ?: debugSideways) != null
 
     /** Registered lists, so the debug command can point at one by name. */
@@ -72,7 +81,8 @@ fun Modifier.stickScrollable(name: String, state: ScrollableState, sideways: Boo
     val target = androidx.compose.runtime.remember(name, state, sideways) {
         ListFocus.Target(name, sideways, where = {
             // Debug: how far the list is scrolled, for the `hover` command.
-            (state as? androidx.compose.foundation.lazy.LazyListState)?.let { "item ${it.firstVisibleItemIndex}+${it.firstVisibleItemScrollOffset}px" } ?: ""
+            (state as? androidx.compose.foundation.lazy.LazyListState)?.let { "item ${it.firstVisibleItemIndex}+${it.firstVisibleItemScrollOffset}px" }
+                ?: (state as? androidx.compose.foundation.ScrollState)?.let { "${it.value} of ${it.maxValue} px" } ?: ""
         }) { px -> scope.launch { state.scrollBy(px) } }
     }
     DisposableEffect(target) {
