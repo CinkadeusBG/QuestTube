@@ -311,13 +311,41 @@ This phase leans on you more than any other. The agent cannot turn its head.
 
 ---
 
+## Phase 9 — Environments, step 1 (backdrops)
+
+**Goal:** ENV-4. Approved 19 Dec 2026 from `07-environments.md`, which holds the design and the reasons. Built on the branch `environments`, debug build only.
+
+| Task | Work | Check |
+| --- | --- | --- |
+| P9-0 | Spike, debug build, report in `planning/spikes/P9-environments.md`: a sky behind the flat and curved screen; 4096×2048 against 8192×4096; frame cost; our own sky shader; the floor against a backdrop. *Done 19 Dec 2026. At 120 Hz the sky costs about 8 points of GPU use with no menus and nothing at the peak (Up next scrolling).* | The report answers each point with numbers or screenshots. Stop and ask if drawing order or frame cost fails. |
+| P9-1 | Framework: catalogue, controller, system, the two settings, debug commands. *Done 19 Dec 2026.* | Unit tests on the catalogue. With `env void`, nothing extra is drawn. |
+| P9-2 | Assets: the recipe, an asset list with source and licence, and the starting set. *19 Dec 2026: Stars and three skies, all kept (D11). Stars' stars were then redrawn as points of light at the owner's word; that waits for a look on the headset.* | A headset screenshot of each. APK size before and after. |
+| P9-3 | Picker: an icon in the top bar before the cog (D10, your word) and an Environment card in Settings. *Done 19 Dec 2026.* | Layout tests. Screenshots. Twenty switches in a row: no crash, memory steady. |
+| P9-4 | Behaviour: fade on switch, dim while playing, hidden in VR180, front behind a recentred screen, remembered across a restart. *Done 19 Dec 2026. Soak: 108,944 frames, 0 dropped, as the void.* | Driven by debug commands, each seen in the log or a screenshot. A 30-minute soak on a backdrop: 0 dropped frames, as the void. |
+| P9-5 | Version raised by one. `STATUS.md` and the planning files updated. *Done 19 Dec 2026: version 2.* | The debug build installs and starts. The release build is yours to ask for. |
+
+**You check in the headset**
+
+- The picture still looks as good as it does in the void. Contrast, glow and reflection.
+- Each backdrop: sharp enough, horizon level, no shimmer or banding. Which ones stay (D11).
+- Where the floor meets the sky: no visible line.
+- The dim level while a video plays. Pick the default.
+- The switch: is the fade through black comfortable? Is one press per environment on the top bar the right control?
+- Lying down, with the floor raised and tilted.
+- Leaning and looking around for a minute: any discomfort?
+
+Steps 2 to 4 (your room, places, rooms) are in `07-environments.md` and are not planned.
+
+---
+
 ## Requirement coverage
 
 | Requirement | Phase | Where in the design |
 | --- | --- | --- |
 | ENV-1 native app | 0 | Spatial SDK activity |
-| ENV-2 dark void | 0 | Scene |
+| ENV-2 dark void by default | 0, 9 | Scene, §6.1 |
 | ENV-3 floor glow | 6 | Architecture §9 |
+| ENV-4 choose and switch surroundings | 9 | §6.1, `07-environments.md` |
 | SCR-1 resizable screen, thumbstick forward and back | 3 | Screen rig, §6.4 |
 | SCR-2 curved screen setting | 3 | §6.5 |
 | SCR-3 grab and drag with grip | 3 | §6.4, P3-9 |

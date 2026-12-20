@@ -46,6 +46,21 @@ Grouped by area, roughly in order of how much damage each could do. IDs are stab
 | R28 | The work changes hands between coding tools or sessions, and the next agent redoes or contradicts what was done. | Medium | Wasted cycles, drift from the plan | `STATUS.md` out of step with the repo. | One rules file, `AGENTS.md`, for every tool. `STATUS.md` updated after every task, with evidence. Nothing kept only in a tool's memory. |
 | R29 | YouTube refuses a stream URL mid-video (HTTP 403). Seen twice after a run of quick seeks on NewPipe's `VISIONOS` URLs. Playback freezes. **17 Dec 2026, P5-2:** reproduces every time on xeXV1KoX034: `seek 30`, `seek 10` just after start → 403 at media 61 s. Untouched playback passes the minute, and a fresh resolve serves the same range (HTTP 200). Media3 no longer retries the 403. Investigated (STATUS, same day): only forward seeks in about the first minute trigger it; late seeks, far jumps and an early seek followed by a pause do not. Not every time: the same trigger played through 2 of its last 5 runs. Mitigation built: one new lookup, no sooner than 65 s after start, then a message with Try again. **19 Dec 2026, issue #17:** far jumps early in a video are refused too (4 of 9 drops made 11 to 30 s after start, to places from 189 s to 8460 s in, on three videos). The recovery resumed at the dropped place after its wait the one time it was followed through. | Medium (2 times in a few minutes of seeking, not reproduced by script) | The picture freezes until the video is restarted | The error line `HTTP 403 on itag ... (url client ...)` | Recovery asked of the owner at the Phase 2 close | Restart the video by hand |
 
+## Environments
+
+Added 19 Dec 2026 with Phase 9 (`07-environments.md`). Figures are from `spikes/P9-environments.md`.
+
+| ID | Risk | Likelihood | Impact | Signal | Mitigation |
+| --- | --- | --- | --- | --- | --- |
+| R30 | A backdrop costs frames during 4K60 at 120 Hz. **Measured 19 Dec 2026 at 120 Hz with 4K60, on the charger:** about 8 points of GPU use when the sky fills the view with no menus (62% to 70%), 1 to 2 with the menus up, nothing while Up next scrolls (77 to 80% either way). 120 frames a second held, no dropped video frames. Not measured on battery. | Low | Dropped frames with the menus up | Dropped and stale frames against the P7-3 baseline | The dome covers only what the floor does not; coordinates are worked out on the vertices. Next: skip drawing the sky when it is dimmed to Off, then hide it while a video plays. |
+| R31 | A picture is too heavy to load: memory, or a hitch on switching. **Measured:** 4096×2048 uploads in 33 to 38 ms; 8192×4096 takes 252 ms and 171 MiB. | Low at 4K | A hitch when switching | The load line in the log (`QuestTube/Environment`) | 4K pictures only. Decoded off the main thread. One texture, refilled. |
+| R32 | The floor's edge shows as a line against the sky. | Low | Looks unfinished | Screenshots, then your eyes | Every sky fades to black above the horizon, per environment. |
+| R33 | A bright surround makes the picture look washed out or adds glare. | Medium | Worse picture | Your headset check | Dark skies only; the sky dims while a video plays; the level is a setting. |
+| R34 | Discomfort: a flat sphere with no depth, or a horizon at the wrong height. | Medium | You stop using it | Your headset check, seated and lying down | Skies only, nothing near. The void is one press away and is the default. |
+| R35 | Asset licence trouble in a public repo. | Low | A file has to come out of history | Review before commit | CC0, public domain or our own only, each with its source in `tools/environments/README.md`. |
+| R36 | Scope creep into 3D rooms. | Medium | Weeks of art and shader work | The plan | Step 4 stays a spike until you say otherwise. |
+| R37 | Passthrough needs a permission or manifest entry, or behaves differently on Quest 3S. | Unknown | Step 2 slips | A spike, if D13 is yes | Leave step 2 out. |
+
 ## Standing position on the unofficial API
 
 Accepted on 16 Dec 2026 with eyes open: this approach is outside YouTube's Terms of Service, it is for one person's headset, it will not be distributed, and it will break from time to time. If any of those change, Q1 and Q2 in `02-open-questions.md` need revisiting.

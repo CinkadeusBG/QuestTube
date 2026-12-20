@@ -53,6 +53,12 @@ Why the other answers to Q1 lost: official APIs have no home feed, Watch Later, 
 | D5 | Can VR180 be rendered correctly with what the SDK offers? | Unknown. 360 first. **18 Dec 2026:** yes, on the SDK's 180 shape (P8-3, `spikes/P8-vr180.md`). 360 plays flat for the MVP, your choice: YouTube's 360 formats are cubemaps. **Closed 18 Dec 2026:** you passed VR180 in the headset. | Phase 8 |
 | D6 | The thumbstick's forward and back axis now moves the screen (Q9). Lists need that axis for scrolling too. How do they share it? | The stick scrolls while the pointer rests on a list: the home feed, comments, suggestions. Anywhere else it moves the screen closer or farther. While the screen is grabbed with grip (Q15), the stick always moves it closer or farther, whatever is under the pointer. Lists can also be dragged with the index trigger. While a video plays with menus hidden there is no list, so the stick always moves the screen. **Closed 17 Dec 2026:** you passed the Phase 3 headset check: scrolling a list and moving the screen stay out of each other's way. | Your call, then Phase 3 in the headset |
 | D7 | With the right controller only (Q10), how do you leave a playing video? | Press B to bring up the menus, then select Back on the top bar. Shortcut: hold B for half a second. **17 Dec 2026: closed on the default; you passed the Phase 5 headset checks.** Also: with the menus hidden, the trigger shows the transport bar alone without pausing. | Your call, then Phase 5 in the headset |
+| D8 | Environments: which steps are in scope? (`07-environments.md`) | Step 1 (backdrops) now. **19 Dec 2026: you approved the plan "with recommendations for now". Step 1 is built on the branch `environments`. Steps 2 to 4 are not started.** | Your call |
+| D9 | Does the void stay the default environment? | Yes. **19 Dec 2026: taken as approved with the recommendations.** | Your call |
+| D10 | Where is the environment control? | Settings card plus a row in the player menu. **19 Dec 2026, your word: "Use an environment icon on the topnav to move between environments. put it before settings cog in the order." Built: a top-bar icon just before the cog, each press moving to the next environment, and an Environment card in Settings. No player-menu row: the top bar already reaches it mid-video.** | Your call |
+| D11 | Which backdrops first? | Void, Stars, and two dark skies you choose from a shortlist. **Closed 19 Dec 2026: Stars and all three candidates stay ("all can stay"). You also asked for a higher quality starfield; its stars are now drawn as points of light.** | Your eyes on the headset |
+| D12 | Environment asset policy? | CC0, public domain or our own only, committed at final size with a recorded source. **19 Dec 2026: taken as approved. Sources and licences are in `tools/environments/README.md`.** | Your call |
+| D13 | Is passthrough ("Your room") now wanted? | Not decided. The working assumption below stands until you say. | Your call |
 
 The alternative for D6 is to give the stick to the screen entirely and scroll only by dragging. That is simpler to explain and slower to browse with.
 
@@ -61,7 +67,7 @@ The alternative for D6 is to give the stick to the screen entirely and scroll on
 Used unless you say otherwise. Any of these is cheap to change before its phase starts.
 
 - Targets are Quest 3 and Quest 3S.
-- VR void only. No passthrough mode.
+- VR only. No passthrough mode (D13 would change this). The dark void is the default surroundings; since 19 Dec 2026 a sky can be chosen in its place (ENV-4, D8).
 - Bringing the screen closer is a real move toward you, not a scale in place. In a void the two look nearly identical. Phase 3 compares them for comfort.
 - The side panels, top bar and transport controls travel with the screen.
 - A grab starts only with the pointer on the screen, and only once the controller has moved past a small dead zone, so a finger resting on the grip does not nudge it.

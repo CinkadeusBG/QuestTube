@@ -204,7 +204,18 @@ It will. `youtube-cli doctor` runs every capability once and prints a pass or fa
 
 ### 6.1 The scene
 
-- Reference space on the floor. Passthrough off. No skybox, near-black ambient light.
+- Reference space on the floor. Passthrough off. Near-black ambient light.
+- **Environments (Phase 9, 19 Dec 2026).** The default is the dark void: nothing drawn but the floor. A chosen environment adds a sky: a dome 500 m out, from 12° under the horizon to the zenith, drawn with our own shader (`questtube_sky`) from one 4096×2048 picture. It draws behind the video layer, the UI panels and the floor.
+  - `scene/EnvironmentCatalog.kt` (pure Kotlin, tested on the PC) lists the environments: id, name, picture, brightness, which way its front faces, where it fades to black above the horizon. It also holds the fade logic (`EnvironmentFader`).
+  - `scene/Environment.kt`: `SkyDome` (the mesh, material and the one texture), `EnvironmentController` (the choice, loading a picture off the main thread, the dimming) and `EnvironmentSystem` (once a frame).
+  - Switching fades the sky to black (200 ms), swaps the picture, and fades up (240 ms). The screen, panels and video are untouched and playback does not pause. A picture that will not load gives the void.
+  - While a video's picture is on the screen the sky eases down to a set level (40% by default, the "Sky while a video plays" setting) and back afterwards.
+  - The sky is hidden during VR180. It tilts with the floor (issue #19). It does not turn when the screen is dragged. Its front is straight ahead, which is where Recenter puts the screen.
+  - The choice (`environment`) and the dim level (`environment_dim`) are saved in the `settings` preferences. An unknown id is the void.
+  - The control is an icon in the top bar, just before the cog (each press moves to the next environment), and an Environment card in Settings.
+  - **Stars as points of light.** An environment may also name a star file (`EnvironmentSpec.stars`; only Stars does). Its stars are not in the picture: `StarPoints.kt` (pure Kotlin) turns each into a small square facing the viewer, and the shader `questtube_stars` draws a round point in it, as sharp as the display, where a star in a 4096-wide picture is a blur. `StarField` holds them: meshes of at most 16,000 stars, 480 m out, light added to the sky behind (`BlendMode.ADDITIVE`, drawn after the solid things, no depth written), with the sky's dimming, fade, tilt and turn. The picture keeps what is soft: the band and the faintest dust. *19 Dec 2026: built and tested on the PC, not yet seen on the headset.*
+  - Pictures live in `app/src/main/assets/environments/`. `tools/environments/` holds the scripts that made them and the list of sources and licences. Test pictures are in the debug build only.
+  - What the SDK does that the docs do not say (found in `spikes/P9-environments.md`): no `setStereoMode` on a custom material; mesh vertices are in the app's axes; one texture is kept and refilled, because a destroyed texture's memory is not returned promptly; the shader's values are re-sent every frame.
 - A large floor plane, dark and slightly glossy, so it catches light without mirroring.
 - A **screen rig**: one parent entity that everything else hangs from. Its state is distance, direction (how far it has been dragged left or right and up or down), and whether the screen is curved. The screen is 3.2 m wide and starts straight ahead, with its centre 1.5 m up and 3.5 m away, as in the existing skeleton.
 - A `ScreenLayoutSystem` that positions the surrounding panels from the rig's state whenever it changes. Side panels keep their own physical size and stay glued to the screen's edges, angled about 25° inward like the reference image.
@@ -400,6 +411,8 @@ The floor is 60 m across and fades to black between 6 and 16 m from the viewer, 
 While browsing, the glow reads the Screen UI panel if its texture is readable (P6-4); otherwise the floor shows only its base colour.
 
 The floor and glow are hidden in immersive 360 and VR180 playback.
+
+**With a sky (Phase 9).** The floor and its shader are unchanged. Every sky fades to black toward the horizon, so the floor's own fade to black meets it without a line. The sky takes the floor's tilt, so the horizon stays on the floor's edge.
 
 ## 10. VR180 and 360
 

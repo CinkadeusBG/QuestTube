@@ -473,6 +473,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private var rig: ScreenRig? = null
     private var motion: ScreenMotionSystem? = null
     private var floor: GlowFloor? = null
+    /** The backdrop behind the screen (`planning/07-environments.md`). */
+    private var environment: com.questtube.scene.EnvironmentController? = null
     /** The flat screen's video surface, for coming back from the 360 sphere (P8-2). */
     private var flatSurface: android.view.Surface? = null
     private val immersive = com.questtube.scene.ImmersiveVideo { sphere ->
@@ -490,6 +492,9 @@ class QuestTubeActivity : AppSystemActivity() {
     private val floorReflectionSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.REFLECTION / FLOOR_REFLECTION_MAX)
     /** The floor's height and tilt (issue #19). Saved. */
     private val floorAdjustSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.FloorAdjust())
+    /** The environment chosen, by id, and how far a playing video dims its sky (Phase 9). Saved. */
+    private val environmentSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.EnvironmentCatalog.VOID)
+    private val environmentDimSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.EnvironmentController.DEFAULT_DIM)
     private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
@@ -624,6 +629,19 @@ class QuestTubeActivity : AppSystemActivity() {
             floorAdjustSetting.value = com.questtube.scene.FloorAdjust(p.getFloat("floor_height", 0f), p.getFloat("floor_tilt", 0f)).clamped()
             glowFloor.adjust = floorAdjustSetting.value
         }
+        // Phase 9: the environment saved last. One that is gone, or none, is the dark room.
+        val env = com.questtube.scene.EnvironmentController(this, BuildConfig.DEBUG).also { environment = it }
+        getSharedPreferences("settings", MODE_PRIVATE).let { p ->
+            environmentSetting.value = env.select(p.getString("environment", null)).id
+            environmentDimSetting.value = p.getFloat("environment_dim", environmentDimSetting.value).coerceIn(0f, 1f)
+            env.dim = environmentDimSetting.value
+        }
+        systemManager.registerSystem(
+            com.questtube.scene.EnvironmentSystem(env, floorTurn = { glowFloor.frame.quaternion() }) {
+                // A video's picture is on the screen (the bench's direct playback counts).
+                (store.state.value is AppState.Watching || directPlayback) && playback.firstFrameShown && playbackProblem.value == null
+            },
+        )
         val screen = ScreenRig.create().also { rig = it }
         setUiLayerZ(UI_Z_INDEX)
         val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
@@ -1122,6 +1140,7 @@ class QuestTubeActivity : AppSystemActivity() {
         val yaw = com.questtube.screen.ScreenRig.YAW_SIGN * (motion?.pose?.yawDegrees ?: 0f)
         immersive.show(p, head, yaw)
         floor?.visible = !immersive.active
+        environment?.hidden = immersive.active
     }
 
     /** The loading page's line while a resume waits (R29): where it resumes, and in how many seconds. */
@@ -1336,6 +1355,26 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Settings"), "floor glow ${floorGlowSetting.value}, reflection ${floorReflectionSetting.value}")
     }
 
+    /** Phase 9: the environment, by id. The sky fades over; the choice is saved. */
+    private fun setEnvironment(id: String) {
+        val spec = environment?.select(id) ?: return
+        environmentSetting.value = spec.id
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putString("environment", spec.id).apply()
+        Log.i(QuestLog.tag("Settings"), "environment ${spec.id}")
+    }
+
+    /** The top bar's icon: on to the next environment. */
+    private fun nextEnvironment() = setEnvironment(com.questtube.scene.EnvironmentCatalog.next(environmentSetting.value, BuildConfig.DEBUG).id)
+
+    /** How far a playing video dims the sky: 0 not at all, 1 to black. */
+    private fun setEnvironmentDim(level: Float) {
+        val v = level.coerceIn(0f, 1f)
+        environmentDimSetting.value = v
+        environment?.dim = v
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putFloat("environment_dim", v).apply()
+        Log.i(QuestLog.tag("Settings"), "environment dim $v")
+    }
+
     private fun setAutoplay(on: Boolean) {
         getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("autoplay", on).apply()
         autoplaySetting.value = on
@@ -1428,6 +1467,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             onAccount = { store.dispatch(Intent.Navigate(Page.Account)) },
                             onSettings = { store.dispatch(Intent.Navigate(Page.Settings)) },
                             onPointerOver = { pointerOnTop = it },
+                            onEnvironment = ::nextEnvironment,
                         )
                     }
                 }
@@ -1747,6 +1787,34 @@ class QuestTubeActivity : AppSystemActivity() {
             val target = n?.let { saved.getOrNull(it - 1) } ?: return "switch takes a number from `accounts`"
             account.switchTo(target.id)
             "switching to ${target.handle ?: "saved account $n"}"
+        } else if (command.startsWith("env-dim")) {
+            // `env-dim <0..1>`: how far a playing video dims the sky. Saved, as Settings does.
+            val e = environment ?: return "no environment yet"
+            command.removePrefix("env-dim").trim().toFloatOrNull()?.let { setEnvironmentDim(it); e.describe() } ?: "env-dim takes 0 to 1"
+        } else if (command.startsWith("env-yaw")) {
+            // `env-yaw <degrees>`: turns the sky, for finding an environment's front. Not saved.
+            val e = environment ?: return "no environment yet"
+            command.removePrefix("env-yaw").trim().toFloatOrNull()?.let { e.yawOffsetDegrees = it; e.describe() } ?: "env-yaw takes degrees"
+        } else if (command.startsWith("env-look")) {
+            // `env-look <dither> [horizon from] [horizon to]`: shader tuning. Not saved.
+            val e = environment ?: return "no environment yet"
+            val n = command.removePrefix("env-look").trim().split(' ').filter(String::isNotEmpty).map { it.toFloatOrNull() }
+            if ((n.size != 1 && n.size != 3) || n.any { it == null }) "env-look takes dither and an optional horizon pair"
+            else {
+                e.dither = n[0]!!
+                e.horizonOverride = if (n.size == 3) n[1]!! to n[2]!! else null
+                e.describe()
+            }
+        } else if (command == "env" || command.startsWith("env ")) {
+            // `env` reports; `env <id>` chooses and saves, as the picker does; `env next` is the top bar's icon.
+            val e = environment ?: return "no environment yet"
+            val arg = command.removePrefix("env").trim()
+            when {
+                arg.isEmpty() -> e.describe()
+                arg == "next" -> { nextEnvironment(); e.describe() }
+                com.questtube.scene.EnvironmentCatalog.byId(arg, BuildConfig.DEBUG).id != arg -> "no environment $arg; ${e.describe()}"
+                else -> { setEnvironment(arg); e.describe() }
+            }
         } else if (command.startsWith("floor-adjust")) {
             // Issue #19: `floor-adjust` reports; `floor-adjust <height m> <tilt °>` sets and saves, as Settings does.
             val f = floor ?: return "no floor yet"
@@ -1950,6 +2018,11 @@ class QuestTubeActivity : AppSystemActivity() {
                                     onFloor = ::setFloorAdjust,
                                     topWithTransport = topWithTransportSetting.value,
                                     onTopWithTransport = ::setTopWithTransport,
+                                    environments = com.questtube.scene.EnvironmentCatalog.offered(BuildConfig.DEBUG),
+                                    environment = environmentSetting.value,
+                                    onEnvironment = ::setEnvironment,
+                                    environmentDim = environmentDimSetting.value,
+                                    onEnvironmentDim = ::setEnvironmentDim,
                                 )
                             } else if (st.page == Page.Diagnostics) {
                                 // The resolvers' state is read on arrival and again after each check run.
