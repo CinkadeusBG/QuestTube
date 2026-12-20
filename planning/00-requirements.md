@@ -9,8 +9,9 @@ The one-line version: a native Quest 3 app that behaves the way the original You
 | ID | Requirement |
 | --- | --- |
 | ENV-1 | Native Quest 3 app. |
-| ENV-2 | The environment is a dark void. |
+| ENV-2 | The default environment is a dark void. *Reworded 19 Dec 2026 with ENV-4; it read "The environment is a dark void."* |
 | ENV-3 | A floor that picks up a soft glow from the screen: a pool of coloured light that follows the picture. |
+| ENV-4 | The user can choose the surroundings the screen sits in, and switch between them inside the app. *Added 19 Dec 2026 (`07-environments.md`).* |
 | SCR-1 | A screen in front of the user that can be resized with the thumbstick: pull back to bring it closer and larger, push forward to send it away and smaller. |
 | SCR-2 | A curved screen, as an option in settings. |
 | SCR-3 | Holding the grip trigger grabs the screen so it can be dragged left, right, up and down within view. Grip, not the index trigger. |

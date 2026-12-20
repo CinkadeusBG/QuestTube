@@ -34,3 +34,6 @@ app/scenes/**/Main.localsettings
 
 # Local scratch
 /scratch/
+
+# Python caches from tools/
+__pycache__/

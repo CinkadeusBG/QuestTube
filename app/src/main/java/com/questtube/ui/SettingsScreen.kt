@@ -24,7 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import com.questtube.input.stickScrollable
+import com.questtube.scene.EnvironmentCatalog
+import com.questtube.scene.EnvironmentSpec
 import com.questtube.scene.FloorAdjust
 
 /**
@@ -75,7 +78,7 @@ fun AccountScreen(
 }
 
 /**
- * Settings (P4-7, issue #19, issue #26): the screen, playback, and the floor, as cards side by side. The page
+ * Settings (P4-7, issue #19, issue #26, Phase 9): the screen and playback on the left, the environment and the floor on the right. The page
  * scrolls, by drag or by the stick ("settings"), whenever it is taller than the screen.
  */
 @Composable
@@ -91,6 +94,12 @@ fun SettingsScreen(
     /** Issue #26: show the top bar whenever the progress bar shows. */
     topWithTransport: Boolean = false,
     onTopWithTransport: (Boolean) -> Unit = {},
+    /** Phase 9: the environments on offer, the one chosen, and how far a playing video dims its sky (0..1). */
+    environments: List<EnvironmentSpec> = emptyList(),
+    environment: String = EnvironmentCatalog.VOID,
+    onEnvironment: (String) -> Unit = {},
+    environmentDim: Float = 0f,
+    onEnvironmentDim: (Float) -> Unit = {},
 ) = Page("Settings", "settings") {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
         Card("Screen", QtIcons.Tune) {
@@ -102,19 +111,45 @@ fun SettingsScreen(
             QtSwitch("Show top nav with progress bar", topWithTransport, Modifier.fillMaxWidth(), onChange = onTopWithTransport)
         }
     }
-    // The floor (issue #19). Each press moves it one step, and it moves behind this page.
-    Card("Floor", QtIcons.Floor, Modifier.weight(1f)) {
-        Note("For watching lying down. The floor moves behind this page as you press. Tilt up raises the far side.")
-        Stepper("Height", floor.heightLabel,
-            "Lower", QtIcons.Down, { onFloor(floor.raised(-1)) },
-            "Raise", QtIcons.Up, { onFloor(floor.raised(1)) })
-        Stepper("Tilt", floor.tiltLabel,
-            "Tilt down", QtIcons.Down, { onFloor(floor.tilted(-1)) },
-            "Tilt up", QtIcons.Up, { onFloor(floor.tilted(1)) })
-        QtButton("Put the floor back", Modifier.fillMaxWidth(), enabled = !floor.isLevel,
-            icon = QtIcons.Refresh, onClick = { onFloor(FloorAdjust()) })
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
+        // The environment (Phase 9): what is around the screen. The top bar's icon steps through the same list.
+        // Two columns of cards, not three: with three the buttons' words were cut short (seen 19 Dec 2026).
+        if (environments.size > 1) Card("Environment", QtIcons.Environment, Modifier.testTag(ENVIRONMENT_CARD_TAG)) {
+            for (pair in environments.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    for (e in pair) {
+                        QtButton(e.name, Modifier.weight(1f).testTag(ENVIRONMENT_TAG_PREFIX + e.id), alignStart = true,
+                            selected = e.id == environment, onClick = { onEnvironment(e.id) })
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (environment != EnvironmentCatalog.VOID) {
+                // The sky's brightness while a video is on the screen, as a share of its own.
+                val sky = Math.round((1f - environmentDim) * 10f)
+                Stepper("Sky while a video plays", if (sky == 0) "Off" else "${sky * 10}%",
+                    "Dimmer", QtIcons.Down, { onEnvironmentDim(1f - (sky - 1).coerceIn(0, 10) / 10f) },
+                    "Brighter", QtIcons.Up, { onEnvironmentDim(1f - (sky + 1).coerceIn(0, 10) / 10f) })
+            }
+        }
+        // The floor (issue #19). Each press moves it one step, and it moves behind this page.
+        Card("Floor", QtIcons.Floor) {
+            Note("For watching lying down. The floor moves behind this page as you press. Tilt up raises the far side.")
+            Stepper("Height", floor.heightLabel,
+                "Lower", QtIcons.Down, { onFloor(floor.raised(-1)) },
+                "Raise", QtIcons.Up, { onFloor(floor.raised(1)) })
+            Stepper("Tilt", floor.tiltLabel,
+                "Tilt down", QtIcons.Down, { onFloor(floor.tilted(-1)) },
+                "Tilt up", QtIcons.Up, { onFloor(floor.tilted(1)) })
+            QtButton("Put the floor back", Modifier.fillMaxWidth(), enabled = !floor.isLevel,
+                icon = QtIcons.Refresh, onClick = { onFloor(FloorAdjust()) })
+        }
     }
 }
+
+const val ENVIRONMENT_CARD_TAG = "settings-environment"
+/** Followed by the environment's id: one button for each. */
+const val ENVIRONMENT_TAG_PREFIX = "settings-environment-"
 
 /** A titled page of cards side by side. It scrolls, by drag or by the stick ([scrollName]), when it runs long. */
 @Composable

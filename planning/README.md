@@ -22,9 +22,10 @@ Read in this order.
 | [01-groundwork-audit.md](01-groundwork-audit.md) | What is in the repo today, what survives, what is replaced and why |
 | [02-open-questions.md](02-open-questions.md) | Decisions made, questions still open and which spike settles each, working assumptions |
 | [03-architecture.md](03-architecture.md) | The design: modules, YouTube access, playback, scene and panel layout, controls, state, glow |
-| [04-roadmap.md](04-roadmap.md) | Nine phases with tasks, agent checks, your headset checks, and requirement coverage |
+| [04-roadmap.md](04-roadmap.md) | Ten phases with tasks, agent checks, your headset checks, and requirement coverage |
 | [05-risks.md](05-risks.md) | What can go wrong, how you would notice, and the fallback |
 | [06-research.md](06-research.md) | Sourced findings behind the design, and unverified leads |
+| [07-environments.md](07-environments.md) | Environments: the proposal, approved 19 Dec 2026, and what was built of it (step 1, backdrops) |
 | [STATUS.md](STATUS.md) | Live progress log, kept by the coding agent |
 | [test-videos.md](test-videos.md) | The test video list, to be filled in at the start of Phase 1 |
 
@@ -32,4 +33,4 @@ Spike reports will appear under `spikes/` as phases run.
 
 `AGENTS.md` at the repo root gives the coding agent its rules and points it here. The plan is not tied to one coding tool (Q16). Any agent that reads `AGENTS.md` can pick the work up from `STATUS.md`.
 
-Requirement IDs (`BRW-1`, `PLY-4`, and so on) are defined in `00-requirements.md`. Answered questions (`Q1` to `Q16`) and open decisions (`D1` to `D7`) are in `02-open-questions.md`. Risk IDs are in `05-risks.md`.
+Requirement IDs (`BRW-1`, `PLY-4`, and so on) are defined in `00-requirements.md`. Answered questions (`Q1` to `Q16`) and open decisions (`D1` to `D13`) are in `02-open-questions.md`. Risk IDs are in `05-risks.md`.
