@@ -90,6 +90,24 @@ object ScreenLayout {
         return LocalPose(x, 0f, z, side * Math.toDegrees(angle).toFloat())
     }
 
+    /**
+     * How far the farthest corner of any panel is from the sphere's centre (the viewer) with the screen at
+     * [distance] metres. The pointer must reach at least this far (issue #31). The curved screen's own corners
+     * come toward the viewer, so the flat one's stand for both.
+     */
+    fun farthestCorner(distance: Float, curved: Boolean = false): Float = PanelId.entries.maxOf { id ->
+        val p = pose(id, curved)
+        val s = size(id)
+        val z = if (id == PanelId.SCREEN_UI || id == PanelId.SCREEN_VIDEO) 0f else p.z
+        val yaw = Math.toRadians(p.yawDegrees.toDouble())
+        listOf(-1f, 1f).maxOf { side ->
+            // Positive yaw brings the right edge toward the viewer (-Z), as in [edges].
+            val x = p.x + side * s.width / 2 * cos(yaw).toFloat()
+            val depth = distance + z - side * s.width / 2 * sin(yaw).toFloat()
+            listOf(-1f, 1f).maxOf { v -> val y = p.y + v * s.height / 2; sqrt(x * x + y * y + depth * depth) }
+        }
+    }
+
     /** The two vertical edges of a panel at [pose], as (x, z) pairs, left edge first. For tests. */
     fun edges(id: PanelId, curved: Boolean = false): Pair<Pair<Float, Float>, Pair<Float, Float>> {
         val p = pose(id, curved)
@@ -102,19 +120,35 @@ object ScreenLayout {
     }
 }
 
-/** Which panels show in each state (`03-architecture.md` 6.3). */
+/**
+ * Which panels show in each state (`03-architecture.md` 6.3). The screen's page and the video share one place.
+ * The page stands in for the video until its first frame, and otherwise shows with it only as an overlay.
+ */
 object PanelVisibility {
     /**
      * [videoReady] is false until the current video's first frame is drawn. Until then the screen UI (a loading
      * page) stands in for the video panel, whose surface still holds the previous video's last frame.
      */
-    fun visible(state: AppState, videoReady: Boolean, transportPeek: Boolean = false, topWithTransport: Boolean = false): Set<PanelId> {
+    fun visible(
+        state: AppState, videoReady: Boolean, transportPeek: Boolean = false, topWithTransport: Boolean = false,
+        /** A dialog is open over the screen (the sleep timer's, issue #29). */
+        dialog: Boolean = false,
+        /** The sleep timer is going off (issue #29): its icon in the top bar has to be within reach. */
+        alarm: Boolean = false,
+    ): Set<PanelId> {
         var v = visible(state)
         // A seek with the menus hidden shows the transport bar alone for a moment, as a seek readout (P5-2).
         if (state is AppState.Watching && transportPeek) v = v + PanelId.TRANSPORT
         // Issue #26, a setting: wherever the progress bar shows, the top bar shows with it.
         if (topWithTransport && PanelId.TRANSPORT in v) v = v + PanelId.TOP
-        return if (state is AppState.Watching && !videoReady && PanelId.SCREEN_VIDEO in v) v - PanelId.SCREEN_VIDEO + PanelId.SCREEN_UI else v
+        if (state is AppState.Watching && alarm) v = v + PanelId.TOP
+        if (state is AppState.Watching && !videoReady && PanelId.SCREEN_VIDEO in v) v = v - PanelId.SCREEN_VIDEO + PanelId.SCREEN_UI
+        // Something drawn over the playing video (Settings, issue #30; the sleep timer's dialog, issue #29):
+        // the screen's page shows in front of the picture, see-through round its cards, and the video plays
+        // on behind it. The top bar stays, to go back by. The transport panel goes meanwhile: it floats in
+        // front of the screen and is far taller than its bar, so it would take the pointer from the page.
+        if (state is AppState.Watching && (state.overlay != null || dialog)) v = v + PanelId.SCREEN_UI + PanelId.TOP - PanelId.TRANSPORT
+        return v
     }
 
     fun visible(state: AppState): Set<PanelId> = when (state) {

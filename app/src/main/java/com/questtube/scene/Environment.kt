@@ -114,10 +114,11 @@ class SkyDome(activity: AppSystemActivity) {
      * the test grid drew with the horizon fade the material was made with, not the one sent since
      * (19 Dec 2026).
      */
-    fun setLook(brightness: Float, yawDegrees: Float, from: Float, to: Float, dither: Float) {
+    fun setLook(brightness: Float, yawDegrees: Float, from: Float, to: Float, dither: Float, flash: Float = 0f) {
         tick = if (tick == 0f) 1f else 0f
         val turns = yawDegrees / 360f
-        material.setAttribute("skyParams", Vector4(brightness, turns - kotlin.math.floor(turns), 0f, tick))
+        // [flash]: the sleep timer's red (issue #29), 1 while it takes the whole sky's place.
+        material.setAttribute("skyParams", Vector4(brightness, turns - kotlin.math.floor(turns), flash, tick))
         material.setAttribute("skyHorizon", Vector4(from, to, dither, tick))
     }
 
@@ -291,6 +292,13 @@ class EnvironmentController(private val activity: AppSystemActivity, private val
     /** True while a VR180 video surrounds the viewer: no sky in the picture. */
     @Volatile var hidden: Boolean = false
 
+    /**
+     * True while the sleep timer goes off (issue #29): the sky flashes ([AlarmFlash]). In the dark room the
+     * dome, which is otherwise not drawn there, shows for as long: red, then black, twice a second.
+     */
+    @Volatile var alarm: Boolean = false
+    private var alarmSinceMs = 0L
+
     // Debug tuning (`env-yaw`, `env-look`). Not saved.
     @Volatile var yawOffsetDegrees: Float = 0f
     @Volatile var dither: Float = DITHER
@@ -326,15 +334,20 @@ class EnvironmentController(private val activity: AppSystemActivity, private val
         val want = fader.step(dt, playing)
         if (want != null) swapTo(want)
 
-        sky.visible = fader.visible && !hidden
-        starField.show(shownSpec.stars, sky.visible)
-        if (fader.visible) {
+        val flashing = alarm
+        if (!flashing) alarmSinceMs = 0L else if (alarmSinceMs == 0L) alarmSinceMs = now
+        val flash = if (flashing) AlarmFlash.level(now - alarmSinceMs) else 0f
+
+        sky.visible = (fader.visible || flashing) && !hidden
+        starField.show(shownSpec.stars, fader.visible && !hidden)
+        if (fader.visible || flashing) {
             sky.setTilt(floorTurn)
             starField.setTilt(floorTurn)
             val h = horizonOverride ?: (shownSpec.horizonFrom to shownSpec.horizonTo)
-            val brightness = fader.brightness(shownSpec, dim)
+            // The dark room has no picture: only the flash shows on its dome.
+            val brightness = if (fader.visible) fader.brightness(shownSpec, dim) else 0f
             val yaw = shownSpec.frontYawDegrees + yawOffsetDegrees
-            sky.setLook(brightness, yaw, h.first, h.second, dither)
+            sky.setLook(brightness, yaw, h.first, h.second, dither, flash)
             starField.setLook(brightness, yaw, h.first, h.second)
         }
     }
@@ -419,7 +432,7 @@ class EnvironmentController(private val activity: AppSystemActivity, private val
         "environment ${current.id} (${current.name}), showing ${fader.shown}, fade ${"%.2f".format(fader.level)}, " +
             "playing ${"%.2f".format(fader.playingLevel)}, dim ${"%.2f".format(dim)}, brightness ${"%.3f".format(fader.brightness(shownSpec, dim))}, " +
             "yaw ${shownSpec.frontYawDegrees + yawOffsetDegrees}, dither $dither, " +
-            "horizon ${horizonOverride ?: (shownSpec.horizonFrom to shownSpec.horizonTo)}, hidden $hidden, last load: $lastLoad; " +
+            "horizon ${horizonOverride ?: (shownSpec.horizonFrom to shownSpec.horizonTo)}, hidden $hidden, alarm $alarm, last load: $lastLoad; " +
             "offered: ${EnvironmentCatalog.offered(debug).joinToString(" ") { it.id }}"
 
     companion object {

@@ -15,8 +15,15 @@ import com.questtube.input.ListFocus
  * Moves the screen rig (`03-architecture.md` 6.4). The stick's forward/back axis sets [depth]; each frame
  * the rig travels toward or away from you. The pose is saved when the stick is released, so it survives
  * a restart. [reset] puts it back straight ahead at the default distance.
+ *
+ * [viewer] is where your head is now, or null when the headset does not know. A grab and [reset] describe
+ * the screen about that point, so it faces you wherever you sit or lie (issue #32).
  */
-class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPreferences) : SystemBase() {
+class ScreenMotionSystem(
+    private val rig: ScreenRig,
+    private val prefs: SharedPreferences,
+    private val viewer: () -> Vector3? = { null },
+) : SystemBase() {
     private val tag = QuestLog.tag("Screen")
     private val motion = DistanceMotion()
     private var lastFrame = 0L
@@ -58,7 +65,8 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         val start = Aim(pose.yawDegrees, pose.pitchDegrees)
         val past = Aim(start.yawDegrees + 5f, start.pitchDegrees)
         g.update(true, true, start, pose)
-        g.update(true, true, past, pose)
+        // As the real grab: passing the dead zone describes the screen about your head.
+        (g.update(true, true, past, pose, ::aboutHead) as? GrabDrag.Result.Move)?.let { pose = it.pose }
         val r = g.update(true, true, Aim(past.yawDegrees + yaw, past.pitchDegrees + pitch), pose)
         if (r is GrabDrag.Result.Move) pose = r.pose
         g.update(false, true, past, pose)
@@ -67,14 +75,21 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         return pose
     }
 
+    /** Your head, if the headset knows where it is. Before tracking starts it reports the room's origin. */
+    private fun head(): Vector3? = viewer()?.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
+
+    /** [p] described about your head as it is now (issue #32); unchanged when the head is not known. */
+    private fun aboutHead(p: RigPose): RigPose = head()?.let { p.recentredOn(it.x, it.y, it.z) } ?: p
+
     /**
      * Debug: degrees between the screen's facing direction (local -Z, rotated by the rig's actual transform)
-     * and the direction back to the sphere's centre. Near 0 means the screen faces the viewer.
+     * and the direction from the screen to your head as it is now (to the sphere's centre when the head is not
+     * known). Near 0 means the screen faces you; the tilt setting shows here as itself.
      */
     fun facingErrorDegrees(): Float {
         val t = rig.rig.getComponent<Transform>().transform
         val f = t.q.times(Vector3(0f, 0f, -1f))
-        val c = Vector3(0f, RigPose.CENTER_HEIGHT, 0f)
+        val c = head() ?: Vector3(pose.centreX, pose.centreY, pose.centreZ)
         val back = Vector3(c.x - t.t.x, c.y - t.t.y, c.z - t.t.z)
         val len = kotlin.math.sqrt(back.x * back.x + back.y * back.y + back.z * back.z)
         val flen = kotlin.math.sqrt(f.x * f.x + f.y * f.y + f.z * f.z)
@@ -82,13 +97,14 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         return Math.toDegrees(kotlin.math.acos(dot).toDouble()).toFloat()
     }
 
-    fun describe() = "screen ${"%.2f".format(pose.distance)} m, yaw ${"%.1f".format(pose.yawDegrees)}, pitch ${"%.1f".format(pose.pitchDegrees)}"
+    fun describe() = "screen ${"%.2f".format(pose.distance)} m, yaw ${"%.1f".format(pose.yawDegrees)}, pitch ${"%.1f".format(pose.pitchDegrees)}, " +
+        "tilt ${"%.0f".format(pose.tiltDegrees)}, about ${"%.2f, %.2f, %.2f".format(pose.centreX, pose.centreY, pose.centreZ)}"
 
     override fun execute() {
         val now = SystemClock.uptimeMillis()
         val frame = if (lastFrame == 0L) 0L else (now - lastFrame).coerceAtMost(100L)
         lastFrame = now
-        when (val r = grab.update(grip, onScreen, aim, pose)) {
+        when (val r = grab.update(grip, onScreen, aim, pose, ::aboutHead)) {
             is GrabDrag.Result.Move -> pose = r.pose
             GrabDrag.Result.Released -> { save(); Log.i(tag, "grab released: ${describe()} saved") }
             GrabDrag.Result.None -> {}
@@ -124,11 +140,22 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
     @Volatile var sideways = 0
     private var sideHeldMs = 0L
 
+    /**
+     * Recenter: the screen goes back to its first place in the room, straight ahead, and faces your head
+     * where it is now, not a point 1.5 m up (issue #32). The tilt setting is kept.
+     */
     fun reset() {
         depth = 0
-        pose = RigPose.DEFAULT
+        pose = aboutHead(RigPose.DEFAULT.withTilt(pose.tiltDegrees))
         save()
-        Log.i(tag, "screen reset to straight ahead at ${pose.distance} m")
+        Log.i(tag, "screen reset to straight ahead: ${describe()}")
+    }
+
+    /** Issue #32's setting: the screen's face turned up (positive) or down from facing you. Saved at once. */
+    fun setTilt(degrees: Float) {
+        pose = pose.withTilt(degrees)
+        save()
+        Log.i(tag, "screen tilt ${pose.tiltDegrees}")
     }
 
     /** Debug and P3-9: set the pose directly, saved at once. */
@@ -142,7 +169,7 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         val (x, y, z) = pose.position()
         // Turn with the direction so the screen keeps facing the viewer. Yaw sign as in ScreenRig.
         rig.rig.setComponent(
-            Transform(Pose(Vector3(x, y, z), Quaternion(pitch = -pose.pitchDegrees, yaw = ScreenRig.YAW_SIGN * pose.yawDegrees, roll = 0f))),
+            Transform(Pose(Vector3(x, y, z), Quaternion(pitch = -pose.facingPitchDegrees, yaw = ScreenRig.YAW_SIGN * pose.yawDegrees, roll = 0f))),
         )
     }
 
@@ -150,10 +177,16 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         distance = prefs.getFloat(KEY_DISTANCE, RigPose.DEFAULT.distance),
         yawDegrees = prefs.getFloat(KEY_YAW, 0f),
         pitchDegrees = prefs.getFloat(KEY_PITCH, 0f),
-    ).let { it.withDistance(it.distance) }
+        // A pose saved before issue #32 has no centre: it was about the old fixed point.
+        centreX = prefs.getFloat(KEY_CENTRE_X, RigPose.DEFAULT.centreX),
+        centreY = prefs.getFloat(KEY_CENTRE_Y, RigPose.DEFAULT.centreY),
+        centreZ = prefs.getFloat(KEY_CENTRE_Z, RigPose.DEFAULT.centreZ),
+    ).let { it.withDistance(it.distance).withTilt(prefs.getFloat(KEY_TILT, 0f)) }
 
     private fun save() {
-        prefs.edit().putFloat(KEY_DISTANCE, pose.distance).putFloat(KEY_YAW, pose.yawDegrees).putFloat(KEY_PITCH, pose.pitchDegrees).apply()
+        prefs.edit().putFloat(KEY_DISTANCE, pose.distance).putFloat(KEY_YAW, pose.yawDegrees).putFloat(KEY_PITCH, pose.pitchDegrees)
+            .putFloat(KEY_CENTRE_X, pose.centreX).putFloat(KEY_CENTRE_Y, pose.centreY).putFloat(KEY_CENTRE_Z, pose.centreZ)
+            .putFloat(KEY_TILT, pose.tiltDegrees).apply()
     }
 
     private companion object {
@@ -162,5 +195,9 @@ class ScreenMotionSystem(private val rig: ScreenRig, private val prefs: SharedPr
         const val KEY_DISTANCE = "screen_distance"
         const val KEY_YAW = "screen_yaw"
         const val KEY_PITCH = "screen_pitch"
+        const val KEY_CENTRE_X = "screen_centre_x"
+        const val KEY_CENTRE_Y = "screen_centre_y"
+        const val KEY_CENTRE_Z = "screen_centre_z"
+        const val KEY_TILT = "screen_tilt"
     }
 }

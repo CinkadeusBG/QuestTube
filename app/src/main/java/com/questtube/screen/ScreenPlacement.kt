@@ -60,6 +60,13 @@ class ScreenPlacement(private val screen: Entity) {
         const val CENTER_HEIGHT_METERS = 1.5f
         const val MIN_DISTANCE_METERS = 1.5f
         const val MAX_DISTANCE_METERS = 8f
+        /**
+         * How far the controller's pointer reaches (issue #31). The SDK's own is 5 m (`IsdkSystem`'s scene pointer
+         * distance, read from the 0.15.0 class and its reference page), short of a screen pushed out to [MAX_DISTANCE_METERS]: past about 5 m
+         * nothing on any panel could be pointed at or clicked. This covers every panel's far corner at the
+         * farthest distance with room to spare for an arm held back or a step away (`ScreenLayoutTest`).
+         */
+        const val POINTER_REACH_METERS = 12f
         const val MIN_SCALE = 0.6f
         const val MAX_SCALE = 2.5f
 

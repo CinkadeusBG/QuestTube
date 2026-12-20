@@ -48,6 +48,11 @@ sealed interface AppState {
         val menusVisible: Boolean = false,
         val immersive: Boolean = false,
         val stack: List<PageEntry>,
+        /**
+         * A page drawn over the playing video, which plays on behind it (issue #30). Only [Page.Settings]:
+         * the cog in the top bar opens it and Back or B closes it. Every other page still leaves the video.
+         */
+        val overlay: Page? = null,
     ) : AppState
 
     companion object {

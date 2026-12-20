@@ -21,6 +21,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import com.questtube.input.stickScrollable
 import com.questtube.scene.EnvironmentCatalog
 import com.questtube.scene.EnvironmentSpec
 import com.questtube.scene.FloorAdjust
+import com.questtube.screen.RigPose
 
 /**
  * The account page (P4-7, P7-0; split from Settings on 19 Dec 2026, "the account page is a jumbled mess"):
@@ -80,6 +82,9 @@ fun AccountScreen(
 /**
  * Settings (P4-7, issue #19, issue #26, Phase 9): the screen and playback on the left, the environment and the floor on the right. The page
  * scrolls, by drag or by the stick ("settings"), whenever it is taller than the screen.
+ *
+ * With [overVideo] it is drawn over a playing video (issue #30): the page is see-through round its cards, and
+ * the video plays on behind them.
  */
 @Composable
 fun SettingsScreen(
@@ -100,11 +105,22 @@ fun SettingsScreen(
     onEnvironment: (String) -> Unit = {},
     environmentDim: Float = 0f,
     onEnvironmentDim: (Float) -> Unit = {},
-) = Page("Settings", "settings") {
+    /** Issue #32: the screen's tilt from facing you, degrees; positive turns its face up. */
+    screenTilt: Float = 0f,
+    onScreenTilt: (Float) -> Unit = {},
+    /** Issue #30: drawn over a playing video. */
+    overVideo: Boolean = false,
+) = Page("Settings", "settings", if (overVideo) OverVideo else Qt.Background) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
         Card("Screen", QtIcons.Tune) {
             QtSwitch("Curved screen", curved, Modifier.fillMaxWidth(), onChange = onCurved)
             QtButton("Recenter screen", Modifier.fillMaxWidth(), alignStart = true, icon = QtIcons.Home, onClick = onResetScreen)
+            // Issue #32. The screen faces your head by itself; this is for taste, or a pillow.
+            Note("The screen turns to face you when you move or recenter it.")
+            val tilt = Math.round(screenTilt)
+            Stepper("Screen tilt", if (tilt == 0) "Facing you" else "${kotlin.math.abs(tilt)}° ${if (tilt > 0) "up" else "down"}",
+                "Face down", QtIcons.Down, { onScreenTilt(screenTilt - RigPose.TILT_STEP) },
+                "Face up", QtIcons.Up, { onScreenTilt(screenTilt + RigPose.TILT_STEP) })
         }
         Card("Playback", QtIcons.Play) {
             QtSwitch("Autoplay next video", autoplay, Modifier.fillMaxWidth(), onChange = onAutoplay)
@@ -151,11 +167,14 @@ const val ENVIRONMENT_CARD_TAG = "settings-environment"
 /** Followed by the environment's id: one button for each. */
 const val ENVIRONMENT_TAG_PREFIX = "settings-environment-"
 
+/** What Settings paints behind its cards over a playing video (issue #30): enough to read the heading by. */
+private val OverVideo = Color.Black.copy(alpha = Qt.overVideoAlpha(0.5f))
+
 /** A titled page of cards side by side. It scrolls, by drag or by the stick ([scrollName]), when it runs long. */
 @Composable
-private fun Page(title: String, scrollName: String, cards: @Composable RowScope.() -> Unit) {
+private fun Page(title: String, scrollName: String, background: Color = Qt.Background, cards: @Composable RowScope.() -> Unit) {
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+        Surface(Modifier.fillMaxSize(), color = background) {
             val scroll = rememberScrollState()
             Column(
                 Modifier.fillMaxSize().stickScrollable(scrollName, scroll).verticalScroll(scroll).padding(48.dp),

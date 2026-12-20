@@ -64,6 +64,14 @@ import androidx.compose.ui.unit.sp
  */
 object Qt {
     val Background = Color(0xFF141414)
+
+    /**
+     * The alpha of a black scrim that darkens a video behind a panel by [dim] as the eye sees it. The headset
+     * blends a panel over the video's layer in linear light: black at alpha a leaves 1 - a of the light, which
+     * looks like (1 - a)^(1/2.2). Black at 60% was measured to leave 65% of the picture's level, not 40%
+     * (20 Dec 2026). Inside one panel Compose blends as drawn, so a scrim over a page needs no correction.
+     */
+    fun overVideoAlpha(dim: Float): Float = 1f - Math.pow((1.0 - dim.coerceIn(0f, 1f)), 2.2).toFloat()
     val Panel = Color(0xFF1C1C1C)
     val Raised = Color(0xFF2A2A2A)
     val Hover = Color(0xFF3B3B3B)

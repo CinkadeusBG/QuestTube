@@ -64,6 +64,24 @@ object EnvironmentCatalog {
 }
 
 /**
+ * The room flashing while the sleep timer goes off (issue #29). It is there to wake someone, so it is harsh
+ * by the owner's word: the whole dome, the dark room's included, is full red or as it was, with nothing in
+ * between. It starts lit the instant the alarm does, and is lit for the first half of every [PERIOD_MS].
+ *
+ * Two flashes a second. Do not shorten [PERIOD_MS] below 334 ms: more than three flashes a second of a full
+ * field, and of saturated red above all, is the range that can set off a seizure in a photosensitive person.
+ */
+object AlarmFlash {
+    const val PERIOD_MS = 500L
+    /** How much of the sky the red takes while lit: all of it. */
+    const val PEAK = 1f
+
+    /** The light [sinceMs] after the alarm began: [PEAK] or 0, never between. */
+    fun level(sinceMs: Long): Float =
+        if (sinceMs.coerceAtLeast(0) % PERIOD_MS < PERIOD_MS / 2) PEAK else 0f
+}
+
+/**
  * When the sky changes and how bright it is, apart from the SDK so it can be tested. A switch fades the
  * old sky to black, changes the picture while nothing shows, and fades the new one up; the void has no
  * picture. A playing video dims the sky by the owner's setting.

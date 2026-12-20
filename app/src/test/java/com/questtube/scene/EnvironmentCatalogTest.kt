@@ -168,4 +168,28 @@ class EnvironmentCatalogTest {
         f.step(5000f, false)
         assertTrue("one long frame is one short step: ${f.level}", f.level < 0.5f)
     }
+
+    // ---- Issue #29: the room flashes while the sleep timer goes off ----
+
+    @Test fun theAlarmsRedIsOnTheInstantItGoesOffAndForHalfOfEveryFlash() {
+        val half = AlarmFlash.PERIOD_MS / 2
+        assertEquals("lit from the first frame", AlarmFlash.PEAK, AlarmFlash.level(0), eps)
+        assertEquals(AlarmFlash.PEAK, AlarmFlash.level(half - 1), eps)
+        assertEquals(0f, AlarmFlash.level(half), eps)
+        assertEquals(0f, AlarmFlash.level(AlarmFlash.PERIOD_MS - 1), eps)
+        assertEquals(AlarmFlash.PEAK, AlarmFlash.level(AlarmFlash.PERIOD_MS), eps)
+        assertEquals(AlarmFlash.level(100), AlarmFlash.level(100 + 7 * AlarmFlash.PERIOD_MS), eps)
+        assertEquals("a time before the alarm is its start", AlarmFlash.PEAK, AlarmFlash.level(-5), eps)
+    }
+
+    @Test fun theAlarmsRedIsAllOrNothingAndNoFasterThanThreeFlashesASecond() {
+        // The owner's word (issue #29): full red with no fade. Every frame is the whole of it or none.
+        val levels = (0..2000).map { AlarmFlash.level(it.toLong()) }
+        assertTrue(levels.all { it == 0f || it == AlarmFlash.PEAK })
+        assertEquals("the whole sky, not a share of it", 1f, AlarmFlash.PEAK, eps)
+        assertEquals("lit half the time", 1000, levels.take(2000).count { it == AlarmFlash.PEAK })
+        // Above three flashes a second a full-field flash can set off a seizure. Keep under it.
+        assertTrue("${AlarmFlash.PERIOD_MS} ms a flash", 1000f / AlarmFlash.PERIOD_MS <= 3f)
+        assertEquals(500L, AlarmFlash.PERIOD_MS)
+    }
 }

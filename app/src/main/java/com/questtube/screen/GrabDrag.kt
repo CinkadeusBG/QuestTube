@@ -25,6 +25,9 @@ data class Aim(val yawDegrees: Float, val pitchDegrees: Float) {
  * turned past [deadZoneDegrees], so a finger resting on the grip does not nudge the screen. From then on the
  * rig's yaw and pitch follow the aim's change one for one; its distance is left alone (the stick owns it).
  * Grip pressed while pointing elsewhere is ignored until it is released.
+ *
+ * As the drag starts, the pose is first described about your head where it is now ([update]'s `recentre`,
+ * issue #32), so the screen travels round you and faces you, wherever you sit or lie.
  */
 class GrabDrag(private val deadZoneDegrees: Float = 3f) {
     enum class Phase { IDLE, ARMED, DRAGGING, IGNORED }
@@ -44,7 +47,11 @@ class GrabDrag(private val deadZoneDegrees: Float = 3f) {
         data object Released : Result
     }
 
-    fun update(grip: Boolean, onScreen: Boolean, aim: Aim, pose: RigPose): Result {
+    /**
+     * [recentre] is asked once, as the dead zone is passed: it returns [pose] described about the viewer's head
+     * (`RigPose.recentredOn`). The screen stays where it is and turns to face them; the drag goes on from there.
+     */
+    fun update(grip: Boolean, onScreen: Boolean, aim: Aim, pose: RigPose, recentre: (RigPose) -> RigPose = { it }): Result {
         when (phase) {
             Phase.IDLE -> if (grip) {
                 if (onScreen) { phase = Phase.ARMED; anchorAim = aim } else phase = Phase.IGNORED
@@ -54,7 +61,8 @@ class GrabDrag(private val deadZoneDegrees: Float = 3f) {
                 !grip -> phase = Phase.IDLE
                 angle(aim, anchorAim) > deadZoneDegrees -> {
                     // Start from here, so passing the dead zone does not make the screen jump.
-                    phase = Phase.DRAGGING; anchorAim = aim; anchorPose = pose
+                    phase = Phase.DRAGGING; anchorAim = aim; anchorPose = recentre(pose)
+                    if (anchorPose != pose) return Result.Move(anchorPose)
                 }
             }
             Phase.DRAGGING -> {
@@ -69,9 +77,13 @@ class GrabDrag(private val deadZoneDegrees: Float = 3f) {
     }
 
     companion object {
-        /** Keeps the screen out of the floor and from going overhead. */
+        /**
+         * Keeps the screen out of the floor and short of straight overhead, where left and right lose their
+         * meaning. 60° until issue #32: measured from a head lying down, not from 1.5 m up, the same place in
+         * the room is higher, and someone lying back wants the screen well up.
+         */
         const val MIN_PITCH = -30f
-        const val MAX_PITCH = 60f
+        const val MAX_PITCH = 80f
 
         fun wrap(deg: Float): Float { var d = deg % 360f; if (d > 180f) d -= 360f; if (d < -180f) d += 360f; return d }
 
@@ -87,8 +99,9 @@ class GrabDrag(private val deadZoneDegrees: Float = 3f) {
             pose: RigPose, halfWidth: Float, halfHeight: Float, margin: Float = 0.1f,
         ): Boolean {
             val (px, py, pz) = pose.position()
-            val yaw = Math.toRadians(pose.yawDegrees.toDouble()); val pitch = Math.toRadians(pose.pitchDegrees.toDouble())
-            // n: from the sphere's centre out to the screen. h and u lie in the screen's plane.
+            // The screen's own plane: square to its facing direction, which the tilt setting turns (issue #32).
+            val yaw = Math.toRadians(pose.yawDegrees.toDouble()); val pitch = Math.toRadians(pose.facingPitchDegrees.toDouble())
+            // n: the way the screen's back faces, away from the viewer. h and u lie in the screen's plane.
             val nx = (sin(yaw) * cos(pitch)).toFloat(); val ny = sin(pitch).toFloat(); val nz = (cos(yaw) * cos(pitch)).toFloat()
             val hx = cos(yaw).toFloat(); val hz = -sin(yaw).toFloat()
             val ux = (-sin(yaw) * sin(pitch)).toFloat(); val uy = cos(pitch).toFloat(); val uz = (-cos(yaw) * sin(pitch)).toFloat()
