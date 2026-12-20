@@ -51,6 +51,9 @@ object QtIcons {
     val Play = icon(solid("M8 5.5 L18.5 12 L8 18.5 Z"))
     /** Hills under a moon: the environment, in the top bar and Settings (Phase 9). */
     val Environment = icon(line("M2.5 19.5 L9 9.5 L13 15.5 L15.5 12 L21.5 19.5 Z"), line("M17.5 3.5 a2.25 2.25 0 1 0 0 4.5 a2.25 2.25 0 1 0 0 -4.5 Z"))
+    /** A stopwatch: the sleep timer, in the top bar, its dialog and under the clock (issue #29). */
+    val Timer = icon(line("M12 6 a7.5 7.5 0 1 0 0 15 a7.5 7.5 0 1 0 0 -15 Z"), line("M9.5 2.5 H14.5"), line("M12 2.5 V6"),
+        line("M12 9.5 V13.5 L14.8 15.6"))
     /** A cog: Settings, in the top bar (19 Dec 2026). Eight teeth round a hub. */
     val Cog = icon(line(gearPath()), line("M12 9 a3 3 0 1 0 0 6 a3 3 0 1 0 0 -6 Z"))
     /** A tall rounded screen with a play mark: Shorts (issue #25). */

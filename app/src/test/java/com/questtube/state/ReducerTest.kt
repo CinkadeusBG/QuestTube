@@ -138,4 +138,43 @@ class ReducerTest {
         )
         assertEquals(home, end)
     }
+
+    // ---- Issue #30: Settings while watching opens over the video ----
+
+    private val watchingV1 = Watching(videoId = "v1", positionMs = 7000, menusVisible = true, stack = subs.stack)
+
+    @Test fun settingsWhileWatchingKeepsTheVideo() {
+        val s = reduce(watchingV1, Intent.Navigate(Page.Settings))
+        assertEquals(watchingV1.copy(overlay = Page.Settings), s)
+    }
+
+    @Test fun theCogAgainClosesSettingsOverTheVideo() =
+        assertEquals(watchingV1, reduce(watchingV1, Intent.Navigate(Page.Settings), Intent.Navigate(Page.Settings)))
+
+    @Test fun bAndBackCloseSettingsAndLeaveTheVideoAsItWas() {
+        val open = watchingV1.copy(overlay = Page.Settings)
+        assertEquals(watchingV1, reduce(open, Intent.PressB))
+        assertEquals(watchingV1, reduce(open, Intent.Back))
+        // Once closed they mean what they always did.
+        assertEquals(watchingV1.copy(menusVisible = false), reduce(open, Intent.PressB, Intent.PressB))
+        assertEquals(subs, reduce(open, Intent.Back, Intent.Back))
+    }
+
+    @Test fun holdingBStillLeavesTheVideoFromSettings() =
+        assertEquals(subs, reduce(watchingV1.copy(overlay = Page.Settings), Intent.HoldB))
+
+    @Test fun theNextVideoPlaysOnBehindOpenSettings() {
+        val next = reduce(watchingV1.copy(overlay = Page.Settings), Intent.SelectVideo("v2")) as Watching
+        assertEquals("v2", next.videoId)
+        assertEquals(Page.Settings, next.overlay)
+    }
+
+    @Test fun otherPagesStillLeaveTheVideo() {
+        val open = watchingV1.copy(overlay = Page.Settings)
+        assertEquals(Page.Account, (reduce(open, Intent.Navigate(Page.Account)) as Browsing).page)
+        assertEquals(home, reduce(open, Intent.GoHome))
+    }
+
+    @Test fun settingsWhileBrowsingIsStillAPage() =
+        assertEquals(Page.Settings, (reduce(subs, Intent.Navigate(Page.Settings)) as Browsing).page)
 }

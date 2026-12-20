@@ -121,4 +121,53 @@ class ScreenLayoutTest {
         val browsing = AppState.Browsing(AppState.HOME)
         assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = true, topWithTransport = true))
     }
+
+    // ---- Issue #31: pushed all the way out, everything can still be pointed at ----
+
+    @Test fun thePointerReachesEveryPanelWithTheScreenAsFarAsItGoes() {
+        for (curved in listOf(false, true)) {
+            val far = ScreenLayout.farthestCorner(ScreenPlacement.MAX_DISTANCE_METERS, curved)
+            // A metre to spare: the pointer starts at the hand, which may be behind or beside the head.
+            assertTrue("farthest corner $far m (curved $curved) within reach", far + 1f <= ScreenPlacement.POINTER_REACH_METERS)
+            assertTrue(far >= ScreenPlacement.MAX_DISTANCE_METERS)
+        }
+        // What went wrong: the SDK's pointer stops at 5 m, and the screen goes well past that.
+        assertTrue(ScreenPlacement.MAX_DISTANCE_METERS > 5f)
+        assertTrue("at the default distance the old reach was enough", ScreenLayout.farthestCorner(ScreenPlacement.DISTANCE_METERS) < 5f)
+    }
+
+    // ---- Issue #30: Settings over the playing video ----
+
+    @Test fun settingsOverAVideoShowsThePageInFrontOfThePictureWhichStays() {
+        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME, overlay = com.questtube.state.Page.Settings)
+        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.SCREEN_UI, PanelId.TOP), PanelVisibility.visible(watching, videoReady = true))
+        // With the menus up the side panels stay; the transport panel goes, since it floats in front of the page.
+        val menus = PanelVisibility.visible(watching.copy(menusVisible = true), videoReady = true)
+        assertEquals(PanelId.entries.toSet() - PanelId.TRANSPORT, menus)
+        // Nor does a seek readout or the top-bar setting bring the transport panel back over the page.
+        assertTrue(PanelId.TRANSPORT !in PanelVisibility.visible(watching, videoReady = true, transportPeek = true, topWithTransport = true))
+        // A video still loading: the page alone, as before.
+        assertEquals(setOf(PanelId.SCREEN_UI, PanelId.TOP), PanelVisibility.visible(watching, videoReady = false))
+        // Closed again: the picture alone.
+        assertEquals(setOf(PanelId.SCREEN_VIDEO), PanelVisibility.visible(watching.copy(overlay = null), videoReady = true))
+    }
+
+    // ---- Issue #29: the sleep timer ----
+
+    @Test fun theSleepTimersDialogShowsOverAVideoLikeSettings() {
+        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME)
+        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.SCREEN_UI, PanelId.TOP), PanelVisibility.visible(watching, videoReady = true, dialog = true))
+        // While browsing the page is there already; nothing else changes.
+        val browsing = AppState.Browsing(AppState.HOME)
+        assertEquals(PanelVisibility.visible(browsing), PanelVisibility.visible(browsing, videoReady = true, dialog = true))
+    }
+
+    @Test fun anAlarmBringsTheTopBarUpOverABareVideo() {
+        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME)
+        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.TOP), PanelVisibility.visible(watching, videoReady = true, alarm = true))
+        // The sign-in page has no top bar and no timer.
+        assertEquals(setOf(PanelId.SCREEN_UI), PanelVisibility.visible(AppState.SignedOut(), videoReady = true, alarm = true))
+        val browsing = AppState.Browsing(AppState.HOME)
+        assertTrue(PanelId.TOP in PanelVisibility.visible(browsing, videoReady = true, alarm = true))
+    }
 }

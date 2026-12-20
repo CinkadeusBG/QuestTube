@@ -41,16 +41,21 @@ object Reducer {
     }
 
     private fun watching(state: Watching, intent: Intent): AppState = when (intent) {
-        Intent.PressB -> state.copy(menusVisible = !state.menusVisible)
+        // With Settings open over the video (issue #30), B and Back close it and nothing else.
+        Intent.PressB -> if (state.overlay != null) state.copy(overlay = null) else state.copy(menusVisible = !state.menusVisible)
+        Intent.Back -> if (state.overlay != null) state.copy(overlay = null) else Browsing(state.stack)
         // Leaving keeps the browsing stack, so Back lands on the page and scroll position left behind.
-        Intent.HoldB, Intent.Back -> Browsing(state.stack)
+        Intent.HoldB -> Browsing(state.stack)
+        // The next video keeps Settings open if it was: Up next and autoplay go on behind it.
         is Intent.SelectVideo -> if (intent.videoId == state.videoId) state
-            else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive, stack = state.stack)
+            else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive, stack = state.stack, overlay = state.overlay)
         is Intent.SelectChannel -> browsing(Browsing(state.stack), Intent.Navigate(Page.Channel(intent.channelId)))
         is Intent.PositionChanged -> state.copy(positionMs = intent.positionMs)
         // The top bar works while watching too: it leaves the video for the page asked for.
         Intent.GoHome -> Browsing(AppState.HOME)
-        is Intent.Navigate -> browsing(Browsing(state.stack), intent)
+        // Issue #30: Settings opens over the video, which plays on. The cog again closes it.
+        is Intent.Navigate -> if (intent.page == Page.Settings) state.copy(overlay = if (state.overlay == Page.Settings) null else Page.Settings)
+            else browsing(Browsing(state.stack), intent)
         else -> state
     }
 }

@@ -214,6 +214,7 @@ It will. `youtube-cli doctor` runs every capability once and prints a pass or fa
   - The choice (`environment`) and the dim level (`environment_dim`) are saved in the `settings` preferences. An unknown id is the void.
   - The control is an icon in the top bar, just before the cog (each press moves to the next environment), and an Environment card in Settings.
   - **Stars as points of light.** An environment may also name a star file (`EnvironmentSpec.stars`; only Stars does). Its stars are not in the picture: `StarPoints.kt` (pure Kotlin) turns each into a small square facing the viewer, and the shader `questtube_stars` draws a round point in it, as sharp as the display, where a star in a 4096-wide picture is a blur. `StarField` holds them: meshes of at most 16,000 stars, 480 m out, light added to the sky behind (`BlendMode.ADDITIVE`, drawn after the solid things, no depth written), with the sky's dimming, fade, tilt and turn. The picture keeps what is soft: the band and the faintest dust. *19 Dec 2026: built and tested on the PC, not yet seen on the headset.*
+  - **The sleep timer's flash (issue #29).** It is there to wake someone, and is harsh by the owner's word. While the alarm goes off the whole dome is full red or as it was, with nothing in between: lit from the first frame and for the first half of every 500 ms (`AlarmFlash`; `skyParams.z` is 1 or 0, and the shader puts red in the sky's place, so it is the same red in every environment). Two flashes a second, and no faster: more than three a second of a full field, saturated red above all, is the range that can set off a seizure in a photosensitive person, and a unit test holds the period above that. In the dark room, where the dome is otherwise not drawn, the dome shows for as long: red, then black.
   - Pictures live in `app/src/main/assets/environments/`. `tools/environments/` holds the scripts that made them and the list of sources and licences. Test pictures are in the debug build only.
   - What the SDK does that the docs do not say (found in `spikes/P9-environments.md`): no `setStereoMode` on a custom material; mesh vertices are in the app's axes; one texture is kept and refilled, because a destroyed texture's memory is not returned promptly; the shader's values are re-sent every frame.
 - A large floor plane, dark and slightly glossy, so it catches light without mirroring.
@@ -275,14 +276,16 @@ Six panel entities, plus one small hidden one if the glow takes option G1 (secti
 
 | Entity | Type | Visible | Shows |
 | --- | --- | --- | --- |
-| Screen UI | Compose | Browsing | Feed grids, channel pages, playlists, search results, sign-in, settings |
+| Screen UI | Compose | Browsing; watching, over the picture, while Settings or the sleep timer's dialog is open | Feed grids, channel pages, playlists, search results, sign-in, settings, the sleep timer's dialog |
 | Screen video | Video surface | Watching | The picture |
 | Left | Compose | Browsing; watching with menus | Navigation when browsing. Video details, actions and comments when watching. |
 | Right | Compose | Watching with menus | Suggested videos, autoplay toggle |
-| Top | Compose | Browsing; watching with menus | Clock and battery (STA-1). Back, search, home, account. |
+| Top | Compose | Browsing; watching with menus; watching while Settings or the sleep timer's dialog is open, and while the alarm goes off | Clock and battery (STA-1), and under the clock the time left on a running sleep timer. Back, search, home, sleep timer, environment, settings, account. |
 | Transport | Compose | Watching with menus; alone while paused and for 1.5 s after a seek | Seek bar, a play/pause button (issue #12, 18 Dec 2026), elapsed and total time, and a Settings button. The other transport buttons stay gone: the owner dropped them on 17 Dec 2026 as redundant with the controller. The panel is transparent and 1.52 m tall (1.24 m until issue #12, which was too short for a four-row quality menu). The bar is its bottom 0.36 m, and the settings menu (quality, speed, screen, floor) opens in the space above, inside the same panel. |
 
-Screen UI and Screen video occupy the same place and are never visible together.
+Screen UI and Screen video occupy the same place. They show together only when something is drawn over the playing video: Settings (issue #30) or the sleep timer's dialog (issue #29). The page is then see-through round its cards, with a black scrim, and the video plays on behind it. The transport panel is hidden meanwhile: it floats in front of the screen and is far taller than its bar, so it would take the pointer from the page. What was drawn stays drawn for the 200 ms the page takes to fade out.
+
+A scrim over the video needs a stronger alpha than one over a page. The headset blends a panel's layer over the video's in linear light: black at 60% left 65% of the picture's level, not 40% (measured 20 Dec 2026). `Qt.overVideoAlpha(dim)` gives the alpha that looks like `dim`; with it the same frame measured 40%.
 
 The side panels are 1.125 m wide and 1.8 m tall (0.9 m wide until issue #12). They use the SDK's transparent panel theme and draw their own card with rounded corners, as the top and transport panels draw their own buttons.
 
@@ -302,13 +305,17 @@ Clock comes from the system time. Battery comes from Android's `BatteryManager`.
 **Moving** is a grab with the grip trigger.
 
 - Point at the screen, hold grip, and move the controller. The screen follows left, right, up and down.
-- It keeps its distance and turns to keep facing you, so it travels over a sphere centred on your head.
+- It keeps its distance and turns to keep facing you, so it travels over a sphere centred on your head. The centre is where your head is as the drag starts (`scene.getViewerPose()`, issue #32): the screen stays where it is, turns to face that point, and the drag goes on round it. Until issue #32 the centre was a fixed point 1.5 m up at the room's origin, above the head of anyone lying down, so the screen faced over them. The screen can go up to 80° overhead and 30° below.
 - Release grip and it stays where it is.
 - While the screen is grabbed, the thumbstick's forward and back axis always moves it closer or farther.
 - A grab starts only once the controller has moved past a small dead zone, so a finger resting on the grip does not nudge the screen.
 - The index trigger is never part of a grab. It stays free for selecting.
 
-The side panels, top bar and transport controls travel with the screen in both cases. Where the screen was left is saved between sessions, and settings has a reset that puts it back straight ahead at the default distance.
+The side panels, top bar and transport controls travel with the screen in both cases. Where the screen was left is saved between sessions (with the centre it faces), and settings has a reset that puts it back at its first place in the room, facing your head where it is then.
+
+**Screen tilt** (issue #32) is a setting on the Screen card: the screen's face turned up or down from facing you, 2° a press, up to 30° either way. It turns the rig about its own level axis and moves nothing. The grab's hit test uses the tilted plane.
+
+**The pointer reaches 12 m** (issue #31). The app's input is the SDK's Interaction SDK system (`VRFeature`'s default), whose scene pointer distance is 5 m unless set (`IsdkSystem.setScenePointerDistance`; the simple `InputSystem` has the same default as `maxPointerDistance`). The screen goes out to 8 m, and past about 5 m nothing on any panel could be pointed at. `ScreenLayoutTest` holds the reach a metre past the farthest corner of any panel at the farthest distance.
 
 Internally both are changes to the rig's transform: distance from the stick, direction from the grab. The grab is handled by QuestTube's own input system on the rig as a whole, not by a grab component on each panel, so everything hanging from the rig comes along. No panel is rebuilt, so the video keeps playing and Compose state survives. There is no corner handle and there are no size presets.
 
@@ -349,7 +356,7 @@ A sideways flick is one 10-second step. Held, it repeats four times a second aft
 
 The stick arrives as four digital direction bits (`ButtonThumbRU`, `RD`, `RL`, `RR`), and a diagonal push can set two at once. A push therefore belongs to one axis: the first direction to register owns the stick until it returns to centre. A seek flick cannot move the screen, and a pull toward you cannot seek.
 
-Grip is `ButtonSqueezeR` and the index trigger is `ButtonTriggerR`. B acts on release, so holding it to leave a video does not flash the menus first. On the first page of the back stack B does nothing.
+Grip is `ButtonSqueezeR` and the index trigger is `ButtonTriggerR`. B acts on release, so holding it to leave a video does not flash the menus first. On the first page of the back stack B does nothing. With Settings open over a video, B and Back close Settings and nothing else; with the sleep timer's dialog open, Back closes the dialog first.
 
 **P3-7 found** that the SDK does scroll a panel under the pointer by itself: in 0.15.0 `PanelInputListener` feeds the thumbstick bits through `PanelScrollState` and injects scroll events, scaled by `Scene.setPanelControllerScrollFactor`. The app sets that factor to 0 and routes the stick itself: lists mark themselves (`Modifier.stickScrollable`), and while the pointer is on one the forward/back axis scrolls it; anywhere else it moves the screen. Trigger-drag scrolling is Compose's own touch drag and is unaffected.
 
@@ -378,7 +385,8 @@ stateDiagram-v2
 ```
 
 - `Browsing` holds a back stack of pages: Home, Subscriptions, Watch Later, History, Liked, Playlists, a playlist, a channel, search results, settings.
-- `Watching` holds the video, playback position, menu visibility, and whether the picture is flat or immersive.
+- `Watching` holds the video, playback position, menu visibility, whether the picture is flat or immersive, and the page open over the video, if any (`overlay`; only Settings, issue #30). The cog while watching opens and closes it; every other page still leaves the video.
+- **The sleep timer** (issue #29) is not in the store: it belongs to no page and outlives them all. `state/SleepTimer.kt` is its rules, pure and tested: off, counting down, or going off. The activity holds it, looks at it four times a second, and at zero pauses the video, starts the sky's flash and the alarm (`playback/SleepAlarm.kt`: a made tone, played as an alarm, rising over 12 s), and brings the top bar up. The alarm stops only at the timer's icon, which starts the same length again and resumes a video the alarm paused. A timer that runs out with the headset off turns itself off without an alarm. The length last used is saved; the timer itself does not outlive the app. Signing out cancels it.
 - Leaving `Watching` keeps the browsing stack, so Back returns to the page and scroll position you left.
 - Scroll positions are not in the store. Each page's pager, and its Compose grid state (item and offset), are kept by the activity, keyed by page, while signed in, and dropped on sign-out. The stack names pages; the grid state remembers where each one was (P4-6). Two entries for the same page share one position.
 

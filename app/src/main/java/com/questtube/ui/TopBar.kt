@@ -6,7 +6,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -37,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,10 +52,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.questtube.screen.PanelFade
+import com.questtube.screen.PanelId
+import com.questtube.state.SleepTimer
 import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -74,8 +85,9 @@ private fun batteryFrom(i: Intent): Battery? {
 
 /**
  * The top panel (`03-architecture.md` 6.3, STA-1): clock on the left, battery on the right, and back,
- * search, home, the environment, settings and account between them. The clock follows the device's 12 or 24 hour setting. The battery
- * follows the system's battery broadcast, so putting the headset on its charger shows at once.
+ * search, home, the sleep timer, the environment, settings and account between them. The clock follows the
+ * device's 12 or 24 hour setting. The battery follows the system's battery broadcast, so putting the headset
+ * on its charger shows at once. A running sleep timer counts down under the clock (issue #29).
  */
 @Composable
 fun TopBar(
@@ -86,6 +98,14 @@ fun TopBar(
     onPointerOver: (Boolean) -> Unit = {},
     /** The environment icon, just before the cog (Phase 9, your word 19 Dec 2026): each press moves to the next one. */
     onEnvironment: () -> Unit = {},
+    /**
+     * The sleep timer (issue #29): its icon sits just before the environment's. Off or counting down, a press
+     * opens its dialog; going off, the icon flashes and a press stops the alarm and starts the timer again.
+     */
+    sleep: SleepTimer = SleepTimer(),
+    onSleep: () -> Unit = {},
+    /** The timer's clock, milliseconds: `SystemClock.elapsedRealtime` on the headset. */
+    clock: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalTime.now()) }
@@ -105,7 +125,7 @@ fun TopBar(
         ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { app.unregisterReceiver(receiver) }
     }
-    val clock = if (android.text.format.DateFormat.is24HourFormat(context)) {
+    val timeOfDay = if (android.text.format.DateFormat.is24HourFormat(context)) {
         now.format(DateTimeFormatter.ofPattern("HH:mm"))
     } else {
         now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
@@ -116,7 +136,10 @@ fun TopBar(
         Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
             Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The clock and the battery share what the buttons leave, so the buttons stay centred.
-                Text(clock, color = Qt.Text, style = status, maxLines = 1, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(timeOfDay, color = Qt.Text, style = status, maxLines = 1)
+                    SleepCountdown(sleep, clock)
+                }
                 // Issue #23: a row of icons in one rounded capsule, in place of icon-and-word buttons.
                 Row(
                     Modifier.pointerOver(onPointerOver)
@@ -129,6 +152,7 @@ fun TopBar(
                     Divider()
                     NavIcon(QtIcons.Search, TopBarTags.SEARCH, onClick = onSearch)
                     NavIcon(QtIcons.Home, TopBarTags.HOME, onClick = onHome)
+                    NavIcon(QtIcons.Timer, TopBarTags.SLEEP, on = sleep.running, flashing = sleep.ringing, onClick = onSleep)
                     NavIcon(QtIcons.Environment, TopBarTags.ENVIRONMENT, onClick = onEnvironment)
                     NavIcon(QtIcons.Cog, TopBarTags.SETTINGS, onClick = onSettings)
                     NavIcon(QtIcons.Account, TopBarTags.ACCOUNT, onClick = onAccount)
@@ -144,7 +168,14 @@ fun TopBar(
  * piece; pointing lifts a disc behind the icon, grows it a little and rings it, eased like every control.
  */
 @Composable
-private fun NavIcon(icon: ImageVector, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun NavIcon(
+    icon: ImageVector, tag: String, enabled: Boolean = true,
+    /** Something this icon stands for is running (the sleep timer): the icon takes the accent colour. */
+    on: Boolean = false,
+    /** It wants pressing now (the sleep timer going off): the disc behind it pulses in the accent colour. */
+    flashing: Boolean = false,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
@@ -160,13 +191,43 @@ private fun NavIcon(icon: ImageVector, tag: String, enabled: Boolean = true, onC
     )
     val ring by animateColorAsState(Qt.Text.copy(alpha = if (live) 0.95f else 0f), tween(Qt.QUICK_MS), label = "nav ring")
     val grow by animateFloatAsState(if (live) 1.08f else 1f, tween(Qt.QUICK_MS), label = "nav grow")
+    // Only while flashing is there anything running here: at rest the bar redraws nothing.
+    val pulse = if (flashing) {
+        rememberInfiniteTransition(label = "nav flash")
+            .animateFloat(0f, 1f, infiniteRepeatable(tween(SLEEP_FLASH_MS / 2), RepeatMode.Reverse), label = "nav pulse").value
+    } else 0f
     Box(
         Modifier.testTag(tag).size(Qt.MinTarget + 12.dp)
-            .graphicsLayer { scaleX = grow; scaleY = grow }
-            .clip(CircleShape).background(bg).border(2.dp, ring, CircleShape)
+            .graphicsLayer { scaleX = grow * (1f + 0.06f * pulse); scaleY = grow * (1f + 0.06f * pulse) }
+            .clip(CircleShape).background(if (flashing) lerp(bg, Qt.Accent, pulse) else bg)
+            .border(2.dp, if (flashing) Qt.Text.copy(alpha = 0.95f) else ring, CircleShape)
             .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { QtIcon(icon, size = 44.dp, tint = if (enabled) Qt.Text else Qt.Faint) }
+    ) { QtIcon(icon, size = 44.dp, tint = when { !enabled -> Qt.Faint; on && !flashing -> Qt.Accent; else -> Qt.Text }) }
+}
+
+/** One pulse of the sleep timer's icon, there and back: once a second, two of the room's flashes. */
+private const val SLEEP_FLASH_MS = 1000
+
+/**
+ * The sleep timer under the clock (issue #29): its icon and the time left, counting down, or "0:00" in the
+ * accent colour while it goes off. Nothing when the timer is off. It counts only while the top bar is on
+ * show, so a hidden bar redraws nothing.
+ */
+@Composable
+private fun SleepCountdown(sleep: SleepTimer, clock: () -> Long) {
+    if (sleep.phase == SleepTimer.Phase.OFF) return
+    val shown = PanelFade.isWanted(PanelId.TOP)
+    val now by produceState(clock(), sleep, shown) {
+        value = clock()
+        while (shown && sleep.running) { delay(250); value = clock() }
+    }
+    val ink = if (sleep.ringing) Qt.Accent else Qt.Text
+    Row(Modifier.testTag(TopBarTags.SLEEP_LEFT), verticalAlignment = Alignment.CenterVertically) {
+        QtIcon(QtIcons.Timer, size = 24.dp, tint = ink)
+        Spacer(Modifier.width(8.dp))
+        Text(sleep.label(now).orEmpty(), color = ink, maxLines = 1, style = statusStyle().copy(fontSize = 28.sp))
+    }
 }
 
 /** The top bar's icons, in their order, for the layout tests. */
@@ -174,10 +235,13 @@ object TopBarTags {
     const val BACK = "top-back"
     const val SEARCH = "top-search"
     const val HOME = "top-home"
+    const val SLEEP = "top-sleep"
     const val ENVIRONMENT = "top-environment"
     const val SETTINGS = "top-settings"
     const val ACCOUNT = "top-account"
-    val inOrder = listOf(BACK, SEARCH, HOME, ENVIRONMENT, SETTINGS, ACCOUNT)
+    /** The time left on the sleep timer, under the clock. */
+    const val SLEEP_LEFT = "top-sleep-left"
+    val inOrder = listOf(BACK, SEARCH, HOME, SLEEP, ENVIRONMENT, SETTINGS, ACCOUNT)
 }
 
 /** A hairline between Back and the places it does not belong with. */

@@ -23,6 +23,10 @@ class ScreenLayoutSystem(
     private val immersive: () -> Boolean = { false },
     /** Issue #26: the setting "Show top nav with progress bar". */
     private val topWithTransport: () -> Boolean = { false },
+    /** Issue #29: the sleep timer's dialog is open over the screen. */
+    private val dialog: () -> Boolean = { false },
+    /** Issue #29: the sleep timer is going off, so the top bar and its icon show. */
+    private val alarm: () -> Boolean = { false },
 ) : SystemBase() {
     private var shown: Set<PanelId>? = null
     private var wanted: Set<PanelId>? = null
@@ -37,7 +41,7 @@ class ScreenLayoutSystem(
             rig.applyLayout()
         }
         val s = state.value
-        var visible = PanelVisibility.visible(s, videoReady(), transportPeek(), topWithTransport())
+        var visible = PanelVisibility.visible(s, videoReady(), transportPeek(), topWithTransport(), dialog(), alarm())
         if (directPlayback() && s !is AppState.Watching) visible = visible - PanelId.SCREEN_UI + PanelId.SCREEN_VIDEO
         if (immersive()) visible = visible - PanelId.SCREEN_VIDEO
         // What each panel should show goes to the panels, which fade toward it; an entity that is going

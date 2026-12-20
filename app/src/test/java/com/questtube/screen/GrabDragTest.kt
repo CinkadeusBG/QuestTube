@@ -85,4 +85,57 @@ class GrabDragTest {
         assertTrue(GrabDrag.hitsScreen(0f, h, 0f, 1f, 0f, 0f, side, hw, hh))
         assertFalse(GrabDrag.hitsScreen(0f, h, 0f, 0f, 0f, 1f, side, hw, hh))
     }
+
+    // ---- Issue #32 ----
+
+    @Test fun aDragStartsByFacingTheScreenToYourHeadAndGoesOnFromThere() {
+        val g = GrabDrag(deadZoneDegrees = 3f)
+        var asked = 0
+        val head: (RigPose) -> RigPose = { asked++; it.recentredOn(0f, 0.5f, 0f) }
+        g.update(true, true, ahead, pose, head)
+        assertEquals("nothing until the dead zone is passed", 0, asked)
+        // Past the dead zone: the screen stays put and turns to face the head.
+        val turned = moved(g.update(true, true, Aim(4f, 0f), pose, head))
+        assertEquals(pose.recentredOn(0f, 0.5f, 0f), turned)
+        val (x0, y0, z0) = pose.position(); val (x1, y1, z1) = turned.position()
+        assertEquals(x0, x1, 1e-3f); assertEquals(y0, y1, 1e-3f); assertEquals(z0, z1, 1e-3f)
+        // From there the drag travels round the head, one for one with the aim.
+        val p = moved(g.update(true, true, Aim(14f, -5f), turned, head))
+        assertEquals(turned.yawDegrees + 10f, p.yawDegrees, 1e-3f)
+        assertEquals(turned.pitchDegrees - 5f, p.pitchDegrees, 1e-3f)
+        assertEquals(0.5f, p.centreY, 1e-4f)
+        assertEquals("the head is asked for once a drag, not every frame", 1, asked)
+    }
+
+    @Test fun aHeadThatHasNotMovedStartsTheDragWithoutAStep() {
+        val g = GrabDrag(deadZoneDegrees = 3f)
+        g.update(true, true, ahead, pose) { it }
+        assertEquals(GrabDrag.Result.None, g.update(true, true, Aim(4f, 0f), pose) { it })
+        assertEquals(GrabDrag.Phase.DRAGGING, g.phase)
+    }
+
+    @Test fun theScreenCanBeDraggedHighOverheadForLyingDown() {
+        val g = GrabDrag()
+        g.update(true, true, ahead, pose)
+        g.update(true, true, Aim(0f, 5f), pose)
+        val p = moved(g.update(true, true, Aim(0f, 89f), pose))
+        assertEquals(GrabDrag.MAX_PITCH, p.pitchDegrees, 1e-4f)
+        assertTrue("far enough up to watch lying flat: ${GrabDrag.MAX_PITCH}", GrabDrag.MAX_PITCH >= 75f)
+    }
+
+    @Test fun thePointerFindsATiltedScreenWhereItReallyIs() {
+        val halfW = 1.6f; val halfH = 0.9f
+        // From the sphere's centre toward a point just over the top edge of the screen standing straight.
+        fun hit(p: RigPose, y: Float, z: Float): Boolean {
+            val len = kotlin.math.sqrt(y * y + z * z)
+            return GrabDrag.hitsScreen(0f, RigPose.CENTER_HEIGHT, 0f, 0f, y / len, z / len, p, halfW, halfH)
+        }
+        assertTrue("straight: within the edge's margin", hit(pose, 0.95f, pose.distance))
+        // Tilted to face up by 30 degrees, the top edge has gone back and that ray passes over it.
+        val tilted = pose.withTilt(30f)
+        assertFalse(hit(tilted, 0.95f, pose.distance))
+        // A point on the tilted screen's own upper half is still a hit, and so is its centre.
+        assertTrue(hit(tilted, 0.7f * kotlin.math.cos(Math.toRadians(30.0)).toFloat(), pose.distance + 0.7f * 0.5f))
+        assertTrue(hit(tilted, 0f, pose.distance))
+    }
 }

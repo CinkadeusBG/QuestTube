@@ -70,6 +70,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import coil3.request.crossfade
 import com.questtube.screen.FadeInOnChange
+import com.questtube.screen.FadePanel
 import com.questtube.screen.PanelId
 import com.questtube.screen.setFadingContent
 import com.meta.spatial.toolkit.CylinderShapeOptions
@@ -214,6 +215,7 @@ class QuestTubeActivity : AppSystemActivity() {
     /** B or Back: closes a dialog over the page when one is open, else goes to the store. */
     private fun back(i: Intent) {
         when {
+            sleepDialog.value -> closeSleepDialog()
             playlistEdits.closeDialog() -> Log.i(QuestLog.tag("Actions"), "playlist dialog closed")
             tileFeedback.close() -> Log.i(QuestLog.tag("Actions"), "hide dialog closed")
             else -> store.dispatch(i)
@@ -495,7 +497,103 @@ class QuestTubeActivity : AppSystemActivity() {
     /** The environment chosen, by id, and how far a playing video dims its sky (Phase 9). Saved. */
     private val environmentSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.EnvironmentCatalog.VOID)
     private val environmentDimSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.EnvironmentController.DEFAULT_DIM)
+    /** Issue #32: the screen's tilt from facing you, as Settings shows it. Saved with the screen's pose. */
+    private val screenTiltSetting = androidx.compose.runtime.mutableStateOf(0f)
     private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
+
+    /** The sleep timer (issue #29): its state, its dialog and the time in the dialog's box. */
+    private val sleepTimer = androidx.compose.runtime.mutableStateOf(com.questtube.state.SleepTimer())
+    private val sleepDialog = androidx.compose.runtime.mutableStateOf(false)
+    private val sleepDraft = androidx.compose.runtime.mutableIntStateOf(com.questtube.state.SleepTimer.DEFAULT_MINUTES)
+    private val sleepAlarm by lazy { com.questtube.playback.SleepAlarm(scope) }
+    private var sleepJob: kotlinx.coroutines.Job? = null
+    /** The alarm paused the video, so stopping the alarm starts it again. A video you paused yourself stays paused. */
+    private var pausedForSleep = false
+
+    /** The top bar's timer icon. Going off: stop the alarm and start again at the same length. Otherwise: the dialog. */
+    private fun onSleepIcon(): String {
+        val t = sleepTimer.value
+        if (t.ringing) {
+            stopRinging()
+            sleepTimer.value = t.restart(SystemClock.elapsedRealtime())
+            watchSleepTimer()
+            val resume = pausedForSleep && store.state.value is AppState.Watching
+            pausedForSleep = false
+            if (resume) playback.resume()
+            Log.i(QuestLog.tag("Sleep"), "alarm stopped at the icon; timer started again for ${t.lengthMs / 1000} s" + if (resume) ", video resumed" else "")
+            return "alarm stopped, timer restarted"
+        }
+        if (sleepDialog.value) closeSleepDialog() else {
+            sleepDraft.intValue = t.minutes
+            sleepDialog.value = true
+            Log.i(QuestLog.tag("Sleep"), "dialog opened, timer ${t.phase}")
+        }
+        return "sleep dialog open ${sleepDialog.value}"
+    }
+
+    private fun closeSleepDialog() {
+        sleepDialog.value = false
+        Log.i(QuestLog.tag("Sleep"), "dialog closed")
+    }
+
+    /** The dialog's Start: the time in the box, from now. Starts over if a timer was already counting down. */
+    private fun startSleepTimer(minutes: Int, lengthMs: Long? = null) {
+        stopRinging()
+        pausedForSleep = false
+        val now = SystemClock.elapsedRealtime()
+        val t = if (lengthMs == null) sleepTimer.value.start(minutes, now) else sleepTimer.value.startFor(minutes, lengthMs, now)
+        sleepTimer.value = t
+        sleepDialog.value = false
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("sleep_minutes", t.minutes).apply()
+        watchSleepTimer()
+        Log.i(QuestLog.tag("Sleep"), "timer started for ${t.lengthMs / 1000} s")
+    }
+
+    /** The dialog's Cancel, and signing out: no timer. */
+    private fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        stopRinging()
+        pausedForSleep = false
+        if (sleepTimer.value.phase != com.questtube.state.SleepTimer.Phase.OFF) Log.i(QuestLog.tag("Sleep"), "timer cancelled")
+        sleepTimer.value = sleepTimer.value.cancel()
+        sleepDialog.value = false
+    }
+
+    /** Looks at the running timer four times a second, and sets the alarm off when it reaches zero. */
+    private fun watchSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = scope.launch {
+            while (sleepTimer.value.running) {
+                delay(250)
+                settleSleepTimer(headsetOn)
+            }
+        }
+    }
+
+    /** Zero with the headset on: the alarm. Zero with it off: the timer turns itself off, and says nothing. */
+    private fun settleSleepTimer(worn: Boolean) {
+        val was = sleepTimer.value
+        val t = was.tick(SystemClock.elapsedRealtime(), worn)
+        if (t === was) return
+        sleepTimer.value = t
+        if (t.ringing) ring() else Log.i(QuestLog.tag("Sleep"), "timer ran out with the headset off: timer off, no alarm")
+    }
+
+    /** Zero: the video pauses, the room flashes, the alarm sounds, and the top bar shows its flashing icon. */
+    private fun ring() {
+        val playing = store.state.value is AppState.Watching && playback.playWhenReady
+        if (playing) { playback.pause(); pausedForSleep = true }
+        sleepDialog.value = false
+        environment?.alarm = true
+        // Behind another app or the system's menu it waits to sound until it is back in front (onResume).
+        if (inFront) sleepAlarm.start()
+        Log.i(QuestLog.tag("Sleep"), "timer reached zero: ${if (playing) "video paused at ${playback.positionMs} ms" else "nothing playing"}, alarm on")
+    }
+
+    private fun stopRinging() {
+        environment?.alarm = false
+        sleepAlarm.stop()
+    }
     /** The screen's list, until Phase 4 brings real pages. Kept here so `list` can report its position. */
     private val screenList = androidx.compose.foundation.lazy.LazyListState()
     /** Debug: a bench command (`play`, `run-tests`) is playing outside the store's `Watching`. */
@@ -555,20 +653,31 @@ class QuestTubeActivity : AppSystemActivity() {
         super.onResume()
         Log.i(QuestLog.tag("Lifecycle"), "activity resumed")
         if (BuildConfig.DEBUG) DebugCommands.handler = ::debugCommand
+        inFront = true
+        // An alarm still going off sounds again once the app is back in front.
+        if (sleepTimer.value.ringing) sleepAlarm.start()
     }
 
     override fun onPause() {
         Log.i(QuestLog.tag("Lifecycle"), "activity paused")
         DebugCommands.handler = null
+        inFront = false
+        // The alarm's icon cannot be reached while the app is not in front, so it does not sound there.
+        sleepAlarm.stop()
         super.onPause()
     }
 
     // P7-4: taking the headset off pauses a playing video; putting it back on resumes it, but only
     // when the pause was ours. A video you paused yourself stays paused.
     private var pausedForHeadset = false
+    /** The headset is on a head. A sleep timer that runs out while it is not turns itself off (issue #29). */
+    @Volatile private var headsetOn = true
+    /** Between onResume and onPause. */
+    private var inFront = false
 
     override fun onHMDUnmounted() {
         super.onHMDUnmounted()
+        headsetOn = false
         val playing = store.state.value is AppState.Watching && playback.playWhenReady
         if (playing) { playback.pause(); pausedForHeadset = true }
         Log.i(QuestLog.tag("Lifecycle"), "headset off: ${if (playing) "paused at ${playback.positionMs} ms" else "nothing playing"}")
@@ -576,7 +685,14 @@ class QuestTubeActivity : AppSystemActivity() {
 
     override fun onHMDMounted() {
         super.onHMDMounted()
-        val resume = pausedForHeadset && store.state.value is AppState.Watching
+        // A timer that ran out while the headset was off is settled as that, before it can go off now.
+        settleSleepTimer(worn = false)
+        headsetOn = true
+        // If the sleep timer was going off when the headset came off, the video waits for its icon like any
+        // video the alarm paused.
+        val ringing = sleepTimer.value.ringing
+        if (ringing && pausedForHeadset) pausedForSleep = true
+        val resume = pausedForHeadset && !ringing && store.state.value is AppState.Watching
         pausedForHeadset = false
         if (resume) playback.resume()
         Log.i(QuestLog.tag("Lifecycle"), "headset on: ${if (resume) "resumed at ${playback.positionMs} ms" else "nothing to resume"}")
@@ -589,6 +705,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     override fun onDestroy() {
         account.stop()
+        sleepAlarm.stop()
         scope.cancel()
         playback.release()
         super.onDestroy()
@@ -623,6 +740,10 @@ class QuestTubeActivity : AppSystemActivity() {
         curvedSetting.value = ScreenRig.startCurved
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
         topWithTransportSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("top_with_transport", false)
+        // Issue #29: the sleep timer's length last used. The timer itself does not outlive the app.
+        sleepTimer.value = com.questtube.state.SleepTimer(
+            com.questtube.state.SleepTimer.clamp(getSharedPreferences("settings", MODE_PRIVATE).getInt("sleep_minutes", com.questtube.state.SleepTimer.DEFAULT_MINUTES)),
+        )
         getSharedPreferences("settings", MODE_PRIVATE).let { p ->
             setFloorGlow(p.getFloat("floor_glow", floorGlowSetting.value))
             setFloorReflection(p.getFloat("floor_reflection", floorReflectionSetting.value))
@@ -644,7 +765,12 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         val screen = ScreenRig.create().also { rig = it }
         setUiLayerZ(UI_Z_INDEX)
-        val motionSystem = ScreenMotionSystem(screen, screenPrefs).also { motion = it }
+        // Issue #32: a grab and Recenter face the screen to your head, wherever it is.
+        val motionSystem = ScreenMotionSystem(screen, screenPrefs, viewer = { scene.getViewerPose().t }).also { motion = it }
+        screenTiltSetting.value = motionSystem.pose.tiltDegrees
+        // Issue #31: the SDK's pointer stops 5 m out and the screen can be pushed to 8 m, where nothing could
+        // then be pointed at or clicked. The pointer now reaches past the farthest the screen goes.
+        setPointerReach(ScreenPlacement.POINTER_REACH_METERS)
         // Section 9: the floor glows while the picture is up.
         systemManager.registerSystem(
             GlowFloorSystem(
@@ -686,7 +812,13 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
         scene.setPanelControllerScrollFactor(0f)
-        systemManager.registerSystem(ScreenLayoutSystem(screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null }, { showTransportAlone() }, { immersive.active }, { topWithTransportSetting.value }))
+        systemManager.registerSystem(
+            ScreenLayoutSystem(
+                screen, store.state, { directPlayback }, { playback.firstFrameShown && playbackProblem.value == null },
+                { showTransportAlone() }, { immersive.active }, { topWithTransportSetting.value },
+                dialog = { sleepDialog.value }, alarm = { sleepTimer.value.ringing },
+            ),
+        )
         store.onTransition = ::onTransition
         account.start()
         playback.onError = ::onPlaybackError
@@ -735,6 +867,11 @@ class QuestTubeActivity : AppSystemActivity() {
         }
         // Another account is next: drop what this one saw.
         if (to is AppState.SignedOut && from !is AppState.SignedOut) forgetAccountData()
+        // Issue #29: the timer's dialog goes with the page it was opened over; signed out there is no timer,
+        // since its icon is in the top bar, which the sign-in page does not have.
+        if (to::class != from::class || (to as? AppState.Browsing)?.page != (from as? AppState.Browsing)?.page ||
+            (to as? AppState.Watching)?.overlay != (from as? AppState.Watching)?.overlay) sleepDialog.value = false
+        if (to is AppState.SignedOut) cancelSleepTimer()
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
         if (to !is AppState.Browsing || (from as? AppState.Browsing)?.page != to.page) { playlistEdits.closeDialog(); tileFeedback.close() }
         transportPinned = false
@@ -1375,6 +1512,33 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Settings"), "environment dim $v")
     }
 
+    /**
+     * Issue #31: how far the pointer reaches, in metres. The app's input is the SDK's Interaction SDK system
+     * (`VRFeature`'s default), whose "scene pointer distance" is 5 m unless set; the SDK's simple input system
+     * has the same limit under another name, and is set too should the app ever be switched to it.
+     */
+    private fun setPointerReach(meters: Float): String {
+        val isdk = systemManager.tryFindSystem<com.meta.spatial.isdk.IsdkSystem>()
+        val simple = systemManager.tryFindSystem<com.meta.spatial.vr.InputSystem>()
+        val was = isdk?.getScenePointerDistance() ?: simple?.maxPointerDistance
+        isdk?.setScenePointerDistance(meters)
+        simple?.maxPointerDistance = meters
+        val now = pointerReach()
+        if (now == null) Log.w(QuestLog.tag("Input"), "no input system found: pointer reach left as the SDK has it")
+        else Log.i(QuestLog.tag("Input"), "pointer reach $now m (was $was m), through ${if (isdk != null) "IsdkSystem" else "InputSystem"}")
+        return "pointer reach $now m (was $was m)"
+    }
+
+    private fun pointerReach(): Float? = systemManager.tryFindSystem<com.meta.spatial.isdk.IsdkSystem>()?.getScenePointerDistance()
+        ?: systemManager.tryFindSystem<com.meta.spatial.vr.InputSystem>()?.maxPointerDistance
+
+    /** Issue #32: the screen's tilt from facing you. Applied at once and saved with the screen's pose. */
+    private fun setScreenTilt(degrees: Float) {
+        val m = motion ?: return
+        m.setTilt(degrees)
+        screenTiltSetting.value = m.pose.tiltDegrees
+    }
+
     private fun setAutoplay(on: Boolean) {
         getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("autoplay", on).apply()
         autoplaySetting.value = on
@@ -1403,7 +1567,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun describe(s: AppState): String = when (s) {
         is AppState.SignedOut -> "SignedOut" + when { s.error != null -> "(error shown)"; s.code != null -> "(code shown)"; else -> "" }
         is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
-        is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"})"
+        is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"}${s.overlay?.let { ", $it over it" } ?: ""})"
     }
 
     /** The left panel: navigation while browsing, video details while watching (Phase 5). */
@@ -1468,6 +1632,8 @@ class QuestTubeActivity : AppSystemActivity() {
                             onSettings = { store.dispatch(Intent.Navigate(Page.Settings)) },
                             onPointerOver = { pointerOnTop = it },
                             onEnvironment = ::nextEnvironment,
+                            sleep = sleepTimer.value,
+                            onSleep = { onSleepIcon() },
                         )
                     }
                 }
@@ -1566,9 +1732,13 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun onTrigger(): String {
         val s = store.state.value as? AppState.Watching ?: return "not watching"
         if (s.menusVisible) return "menus are up"
+        // Settings or the sleep timer's dialog is over the video (issues #29, #30): the press is a click there.
+        if (s.overlay != null || sleepDialog.value) return "a page is over the video"
+        // The top bar is up with the bar, or for the alarm's icon: a press on its icons is a click.
+        val onTopBar = pointerOnTop && (topWithTransportSetting.value || sleepTimer.value.ringing)
         if (!showTransportAlone()) {
-            transportPinned = true
-        } else if (!pointerOnTransport && !(topWithTransportSetting.value && pointerOnTop)) {
+            if (!onTopBar) transportPinned = true
+        } else if (!pointerOnTransport && !onTopBar) {
             transportPinned = false
             transportPeekUntil = 0L
             transportMenu.value = false
@@ -1688,7 +1858,24 @@ class QuestTubeActivity : AppSystemActivity() {
             "controller at ${"%.2f, %.2f, %.2f".format(p.t.x, p.t.y, p.t.z)}, forward ${"%.2f, %.2f, %.2f".format(f.x, f.y, f.z)}, " +
                 "aim yaw ${"%.1f".format(aim.yawDegrees)} pitch ${"%.1f".format(aim.pitchDegrees)}"
         } ?: "no controller pose yet"
-        "reset-screen" -> { motion?.reset(); "screen reset" }
+        "reset-screen" -> { motion?.reset(); motion?.describe() ?: "no rig" }
+        // Issue #31: how far the pointer reaches, as the SDK's input system has it now.
+        "pointer" -> "pointer reach ${pointerReach()} m, screen at most ${ScreenPlacement.MAX_DISTANCE_METERS} m; " +
+            "pointer over: top bar $pointerOnTop, transport $pointerOnTransport, list ${ListFocus.hovered?.name ?: "none"}"
+        // Where the headset says your head is: what a grab and Recenter face the screen to (issue #32).
+        "head" -> scene.getViewerPose().t.let { "head at ${"%.2f, %.2f, %.2f".format(it.x, it.y, it.z)}" }
+        // Issue #29. `sleep` reports; `sleep icon` presses the top bar's icon; `sleep more` and `sleep less` are
+        // the dialog's spinner; `sleep start` and `sleep cancel` its buttons; `sleep start <seconds>` starts a
+        // short one, so a check does not take half an hour.
+        "sleep" -> sleepTimer.value.let { t ->
+            "sleep timer ${t.phase}, ${t.minutes} min chosen, ${t.label(SystemClock.elapsedRealtime()) ?: "-"} left, dialog ${if (sleepDialog.value) "open at ${sleepDraft.intValue} min" else "closed"}, " +
+                "sound ${sleepAlarm.playing}, flash ${environment?.alarm}, paused the video $pausedForSleep, headset ${if (headsetOn) "on" else "off"}"
+        }
+        "sleep icon" -> onSleepIcon()
+        "sleep more" -> { sleepDraft.intValue = com.questtube.state.SleepTimer.step(sleepDraft.intValue, 1); "box ${sleepDraft.intValue} min" }
+        "sleep less" -> { sleepDraft.intValue = com.questtube.state.SleepTimer.step(sleepDraft.intValue, -1); "box ${sleepDraft.intValue} min" }
+        "sleep start" -> { startSleepTimer(sleepDraft.intValue); "timer started for ${sleepTimer.value.minutes} min" }
+        "sleep cancel" -> { cancelSleepTimer(); "timer cancelled" }
         "curved on" -> { setCurved(true); "curved on" }
         "curved off" -> { setCurved(false); "curved off" }
         "autoplay on" -> { setAutoplay(true); "autoplay on" }
@@ -1735,6 +1922,17 @@ class QuestTubeActivity : AppSystemActivity() {
                 v.feedback == null -> "${v.id} offers no Hide"
                 else -> { playlistEdits.closeDialog(); tileFeedback.open(v); "hide dialog open on ${v.id} (${v.channel}), ${v.feedback}" }
             }
+        } else if (command.startsWith("sleep start ")) {
+            val s = command.removePrefix("sleep start ").trim().toLongOrNull()
+            if (s == null || s < 1) "sleep start takes seconds" else { startSleepTimer(sleepTimer.value.minutes, s * 1000); "timer started for $s s" }
+        } else if (command.startsWith("pointer ")) {
+            // `pointer <metres>`: sets the reach, to see the fault of issue #31 come back at the SDK's 5 m.
+            val m = command.removePrefix("pointer ").trim().toFloatOrNull()
+            if (m == null || m <= 0f) "pointer takes metres" else setPointerReach(m)
+        } else if (command.startsWith("tilt ")) {
+            // Issue #32: `tilt <degrees>`: the Settings page's Screen tilt, set outright.
+            val d = command.removePrefix("tilt ").trim().toFloatOrNull()
+            if (d == null) "tilt takes degrees" else { setScreenTilt(d); motion?.describe() ?: "no rig" }
         } else if (command.startsWith("skip ")) {
             // What a push of the stick does on a Short, without a controller. Ignores whether the video is a Short.
             onSkip(if (command.removePrefix("skip ").trim() == "-1") -1 else 1)
@@ -1973,16 +2171,68 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(tag, "probe done")
     }
 
+    /** The Settings page: on its own while browsing, and over the playing video while watching (issue #30). */
+    @androidx.compose.runtime.Composable
+    private fun SettingsPage(overVideo: Boolean) = SettingsScreen(
+        curved = curvedSetting.value,
+        onCurved = ::setCurved,
+        autoplay = autoplaySetting.value,
+        onAutoplay = ::setAutoplay,
+        onResetScreen = { motion?.reset() },
+        floor = floorAdjustSetting.value,
+        onFloor = ::setFloorAdjust,
+        topWithTransport = topWithTransportSetting.value,
+        onTopWithTransport = ::setTopWithTransport,
+        environments = com.questtube.scene.EnvironmentCatalog.offered(BuildConfig.DEBUG),
+        environment = environmentSetting.value,
+        onEnvironment = ::setEnvironment,
+        environmentDim = environmentDimSetting.value,
+        onEnvironmentDim = ::setEnvironmentDim,
+        screenTilt = screenTiltSetting.value,
+        onScreenTilt = ::setScreenTilt,
+        overVideo = overVideo,
+    )
+
+    /**
+     * [value], and for as long as the screen's page takes to fade out, what it last was after it goes null:
+     * what was drawn over the video stays drawn while it fades.
+     */
+    @androidx.compose.runtime.Composable
+    private fun <T : Any> heldWhileFading(value: T?): T? {
+        val last = androidx.compose.runtime.remember { arrayOfNulls<Any>(1) }
+        val expired = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (value != null) last[0] = value
+        LaunchedEffect(value == null) {
+            if (value == null) { delay(com.questtube.screen.PanelFade.OUT_MS + 80L); expired.value = true } else expired.value = false
+        }
+        @Suppress("UNCHECKED_CAST")
+        return value ?: (last[0] as T?).takeIf { !expired.value }
+    }
+
     private fun screenRegistration(): ComposeViewPanelRegistration {
         return ComposeViewPanelRegistration(
             registrationId = R.id.screen_panel,
             composeViewCreator = { _, context ->
                 ComposeView(context).apply {
-                    setFadingContent(PanelId.SCREEN_UI, com.questtube.ui.Qt.Background) {
+                    setContent {
+                      val s by store.state.collectAsState()
+                      val watching = s as? AppState.Watching
+                      // The picture is on the screen: the same test the layout uses to show the video's panel.
+                      val showing by androidx.compose.runtime.produceState(false, watching?.overlay, sleepDialog.value) {
+                          while (true) { value = playback.firstFrameShown && playbackProblem.value == null; delay(100) }
+                      }
+                      // What is drawn over the video (Settings, issue #30; the sleep timer's dialog, issue #29)
+                      // stays drawn while the page fades out after it is closed.
+                      val overlay = heldWhileFading(watching?.overlay)
+                      val dialogHeld = heldWhileFading(if (sleepDialog.value) Unit else null) != null
+                      val dialogUp = s !is AppState.SignedOut &&
+                          (sleepDialog.value || (dialogHeld && watching != null && watching.overlay == null && showing))
+                      // Over a showing video the page is see-through round its cards, so the video plays on behind.
+                      val overVideo = watching != null && showing && (overlay != null || dialogUp)
+                      FadePanel(PanelId.SCREEN_UI, if (overVideo) androidx.compose.ui.graphics.Color.Transparent else com.questtube.ui.Qt.Background) {
                       // A new account in use rebuilds the pages, so none keeps the last account's feed (P7-0).
                       androidx.compose.runtime.key(accountEpoch.value) {
-                        // Placeholder until P3-3 (sign-in) and Phase 4 (pages).
-                        val s by store.state.collectAsState()
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                         // A page change fades the new page in; the same page over time (a feed loading) does not.
                         FadeInOnChange(when (val c = s) { is AppState.Browsing -> c.page; is AppState.Watching -> "watching"; else -> "signed-out" }) {
                         when (val st = s) {
@@ -2008,22 +2258,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                     version = "v${BuildConfig.VERSION_NAME}" + if (BuildConfig.DEBUG) " debug" else "",
                                 )
                             } else if (st.page == Page.Settings) {
-                                SettingsScreen(
-                                    curved = curvedSetting.value,
-                                    onCurved = ::setCurved,
-                                    autoplay = autoplaySetting.value,
-                                    onAutoplay = ::setAutoplay,
-                                    onResetScreen = { motion?.reset() },
-                                    floor = floorAdjustSetting.value,
-                                    onFloor = ::setFloorAdjust,
-                                    topWithTransport = topWithTransportSetting.value,
-                                    onTopWithTransport = ::setTopWithTransport,
-                                    environments = com.questtube.scene.EnvironmentCatalog.offered(BuildConfig.DEBUG),
-                                    environment = environmentSetting.value,
-                                    onEnvironment = ::setEnvironment,
-                                    environmentDim = environmentDimSetting.value,
-                                    onEnvironmentDim = ::setEnvironmentDim,
-                                )
+                                SettingsPage(overVideo = false)
                             } else if (st.page == Page.Diagnostics) {
                                 // The resolvers' state is read on arrival and again after each check run.
                                 LaunchedEffect(diagnosticsRunning.value) { refreshResolverHealth() }
@@ -2049,7 +2284,10 @@ class QuestTubeActivity : AppSystemActivity() {
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
                                 ?: PlaceholderList(st.page.toString(), screenList)
-                            is AppState.Watching -> {
+                            is AppState.Watching -> if (overlay == Page.Settings) {
+                                // Issue #30: Settings over the video, which plays on behind it.
+                                SettingsPage(overVideo = showing)
+                            } else if (!overVideo) {
                                 // This page stays composed behind the playing video. Its spinner turns only until
                                 // the first frame shows, so it costs nothing during playback (issue #12).
                                 val playing by androidx.compose.runtime.produceState(false) {
@@ -2065,6 +2303,20 @@ class QuestTubeActivity : AppSystemActivity() {
                             }
                         }
                         }
+                        // Issue #29: the sleep timer's dialog, over whatever the screen shows.
+                        if (dialogUp) {
+                            com.questtube.ui.SleepTimerDialog(
+                                minutes = sleepDraft.intValue,
+                                onMinutes = { sleepDraft.intValue = it },
+                                timer = sleepTimer.value,
+                                onStart = { startSleepTimer(sleepDraft.intValue) },
+                                onCancel = ::cancelSleepTimer,
+                                onClose = ::closeSleepDialog,
+                                overVideo = overVideo,
+                            )
+                        }
+                        }
+                      }
                       }
                     }
                 }
