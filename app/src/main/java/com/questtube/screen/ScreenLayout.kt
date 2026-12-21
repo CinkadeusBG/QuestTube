@@ -60,8 +60,18 @@ object ScreenLayout {
      */
     const val CURVE_ENTITY_Z = -CURVE_RADIUS
 
+    /**
+     * How far behind the screen's page the video sits. The two fill the same place, and with Settings or the
+     * sleep timer's dialog over a video both are on show (issues #29, #30). At exactly the same depth the
+     * pointer has no reason to land on the page and not on the video behind it, which takes no input: the
+     * stick then found no list under the pointer, and presses went astray (the owner's report, 20 Dec 2026).
+     * A centimetre is far too little to see and plenty for the pointer, which takes the nearer panel.
+     */
+    const val VIDEO_BEHIND = 0.01f
+
     fun pose(id: PanelId, curved: Boolean = false): LocalPose = when (id) {
-        PanelId.SCREEN_UI, PanelId.SCREEN_VIDEO -> LocalPose(0f, 0f, if (curved) CURVE_ENTITY_Z else 0f, 0f)
+        PanelId.SCREEN_UI -> LocalPose(0f, 0f, if (curved) CURVE_ENTITY_Z else 0f, 0f)
+        PanelId.SCREEN_VIDEO -> LocalPose(0f, 0f, (if (curved) CURVE_ENTITY_Z else 0f) + VIDEO_BEHIND, 0f)
         PanelId.LEFT -> side(-1f, curved)
         PanelId.RIGHT -> side(1f, curved)
         PanelId.TOP -> LocalPose(0f, SCREEN.height / 2 + GAP + TOP.height / 2, 0f, 0f)

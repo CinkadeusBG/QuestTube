@@ -285,6 +285,8 @@ Six panel entities, plus one small hidden one if the glow takes option G1 (secti
 
 Screen UI and Screen video occupy the same place. They show together only when something is drawn over the playing video: Settings (issue #30) or the sleep timer's dialog (issue #29). The page is then see-through round its cards, with a black scrim, and the video plays on behind it. The transport panel is hidden meanwhile: it floats in front of the screen and is far taller than its bar, so it would take the pointer from the page. What was drawn stays drawn for the 200 ms the page takes to fade out.
 
+**The pointer where two panels share a place.** The layers' order decides which panel is drawn in front, not which one the pointer hits. At the same depth the pointer had no reason to take the page and not the video behind it, which takes no input: with Settings over a video the owner found the stick moving the screen (no list under the pointer) and the Screen tilt buttons taking two presses (20 Dec 2026). So the video sits one centimetre behind the page (`ScreenLayout.VIDEO_BEHIND`), flat and curved alike: too little to see, and the pointer takes the nearer panel, as it always has with the transport bar 4 cm in front. **Do not use `IsdkSystem.setPanelCollisionPriority` for this.** The 0.15.0 reference offers it for exactly this case ("Higher priority values will win collision resolution when panels overlap at the same depth"), but called for the rig's panels it aborted the app inside `libMetaSpatialSDKIsdk.so` (SIGABRT, no message) on its second call, a second after launch (20 Dec 2026).
+
 A scrim over the video needs a stronger alpha than one over a page. The headset blends a panel's layer over the video's in linear light: black at 60% left 65% of the picture's level, not 40% (measured 20 Dec 2026). `Qt.overVideoAlpha(dim)` gives the alpha that looks like `dim`; with it the same frame measured 40%.
 
 The side panels are 1.125 m wide and 1.8 m tall (0.9 m wide until issue #12). They use the SDK's transparent panel theme and draw their own card with rounded corners, as the top and transport panels draw their own buttons.
@@ -341,7 +343,7 @@ Everything works from the right controller alone. On Quest controllers A and B a
 | --- | --- | --- | --- |
 | Point + trigger | Select. Drag to scroll a list. | Nothing | Select. Drag to scroll a list. |
 | Thumbstick left / right | Nothing | Back / forward 10 s. On a Short: Previous / Next | Back / forward 10 s. On a Short: Previous / Next |
-| Thumbstick forward / back | On a list: scroll it. Elsewhere: screen farther / closer. | Screen farther / closer | On a list: scroll it. Elsewhere: screen farther / closer. |
+| Thumbstick forward / back | On a list: scroll it. Elsewhere: screen farther / closer. | Screen farther / closer. With Settings over the video: scroll Settings. | On a list: scroll it. Elsewhere: screen farther / closer. |
 | Hold grip on the screen, move the controller | Drag the screen left, right, up, down | Drag the screen left, right, up, down | Drag the screen left, right, up, down |
 | Thumbstick forward / back while grabbing | Screen farther / closer | Screen farther / closer | Screen farther / closer |
 | A | Select | Play / pause | Play / pause |
@@ -358,7 +360,7 @@ The stick arrives as four digital direction bits (`ButtonThumbRU`, `RD`, `RL`, `
 
 Grip is `ButtonSqueezeR` and the index trigger is `ButtonTriggerR`. B acts on release, so holding it to leave a video does not flash the menus first. On the first page of the back stack B does nothing. With Settings open over a video, B and Back close Settings and nothing else; with the sleep timer's dialog open, Back closes the dialog first.
 
-**P3-7 found** that the SDK does scroll a panel under the pointer by itself: in 0.15.0 `PanelInputListener` feeds the thumbstick bits through `PanelScrollState` and injects scroll events, scaled by `Scene.setPanelControllerScrollFactor`. The app sets that factor to 0 and routes the stick itself: lists mark themselves (`Modifier.stickScrollable`), and while the pointer is on one the forward/back axis scrolls it; anywhere else it moves the screen. Trigger-drag scrolling is Compose's own touch drag and is unaffected.
+**P3-7 found** that the SDK does scroll a panel under the pointer by itself: in 0.15.0 `PanelInputListener` feeds the thumbstick bits through `PanelScrollState` and injects scroll events, scaled by `Scene.setPanelControllerScrollFactor`. The app sets that factor to 0 and routes the stick itself: lists mark themselves (`Modifier.stickScrollable`), and while the pointer is on one the forward/back axis scrolls it; anywhere else it moves the screen. One exception: with Settings open over a video the axis scrolls Settings wherever the pointer is, and never moves the screen, which would resize the picture behind the page (`ListFocus.always`; the owner's word, 20 Dec 2026). A grab still moves the screen. Trigger-drag scrolling is Compose's own touch drag and is unaffected.
 
 Locomotion stays unregistered so the sticks are never claimed by the SDK.
 
