@@ -48,7 +48,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import com.questtube.browse.FeedState
+import com.questtube.state.WatchProgress
 import com.questtube.input.stickScrollable
 import com.questtube.youtube.feeds.ChannelItem
 import com.questtube.youtube.feeds.FeedItem
@@ -76,6 +82,8 @@ fun FeedGrid(
     tileActions: TileActions? = null,
     /** A failed thumbnail press, shown under the title. */
     notice: String? = null,
+    /** Percent of a video watched here since the app started, by video ID (issue #37). */
+    watchedHere: (String) -> Int? = { null },
 ) {
     // Near the end: ask for more. The pager ignores the call while a page is in flight or after the last.
     LaunchedEffect(state, feed.items.size) {
@@ -107,7 +115,8 @@ fun FeedGrid(
                 if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
                 items(feed.items, key = { it.id }) { item ->
                     // A tile that arrives fades in; one removed fades out; the rest slide, not jump.
-                    FeedTile(item, tileActions, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onSelect(item) }
+                    FeedTile(item, tileActions, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)),
+                        watchedHere = watchedHere(item.id)) { onSelect(item) }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText) }
             }
@@ -151,11 +160,12 @@ fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
 }
 
 @Composable
-fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = Modifier, watchedHere: Int? = null, onClick: () -> Unit) {
     HoverTile(onClick, modifier) { hovered ->
         when (item) {
             is VideoItem -> {
                 Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item)) {
+                    WatchedMark(WatchProgress.shown(item.watchedPercent, watchedHere))
                     // As on the website: the buttons show while the pointer is over the tile, top right. They
                     // ease in and out (issue #12), so a pointer crossing the grid does not make them flash.
                     if (actions != null) AnimatedVisibility(
@@ -222,6 +232,47 @@ private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: St
         }
         overlay()
     }
+}
+
+/**
+ * Issue #37, "something to indicate I've already seen this one": how much of the video has been watched,
+ * drawn as YouTube draws it, a red bar along the foot of the thumbnail. From [WatchProgress.WATCHED_PERCENT]
+ * on it also says "Watched", bottom left, where a glance across the grid finds it. Nothing for [percent] null.
+ * [small] is the Up next list's thumbnail.
+ */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.WatchedMark(percent: Int?, small: Boolean = false) {
+    if (percent == null || percent <= 0) return
+    if (WatchProgress.isWatched(percent)) {
+        Text(
+            "Watched",
+            style = if (small) WatchedSmall else MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = Qt.Text,
+            maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).padding(if (small) 4.dp else 10.dp)
+                .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(if (small) 4.dp else 8.dp))
+                .padding(horizontal = if (small) 6.dp else 10.dp, vertical = 2.dp),
+        )
+    }
+    Box(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (small) 4.dp else 6.dp)
+            .background(Color.White.copy(alpha = 0.35f))
+            .testTag(WatchedTags.BAR)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f) },
+    ) {
+        // Never a sliver too thin to see: a three-hour video left after a minute is still one you started.
+        Box(Modifier.fillMaxHeight().fillMaxWidth(maxOf(percent, MIN_DRAWN_PERCENT) / 100f).background(Qt.Accent).testTag(WatchedTags.FILL))
+    }
+}
+
+private val WatchedSmall = androidx.compose.ui.text.TextStyle(fontSize = 18.sp)
+private const val MIN_DRAWN_PERCENT = 6
+
+/** Where a test finds a tile's watched bar and its red part. */
+object WatchedTags {
+    const val BAR = "watched-bar"
+    const val FILL = "watched-fill"
 }
 
 /** "360°" or "VR180" for an immersive video's tile, as YouTube labels them; null when flat. */

@@ -101,10 +101,11 @@ object TvFeedParser {
             ?.let(JsonTree::text)
     }
 
-    /** One tile to an item, or null for ads, Shorts, and anything unrecognised. */
+    /** One tile to an item, or null for ads, Shorts, films to buy or rent, and anything unrecognised. */
     fun tile(t: JsonObject): FeedItem? {
         val type = (t["contentType"] as? JsonPrimitive)?.content ?: return null // ads carry none
         if (JsonTree.objects(t).any { it.containsKey("adBadgeViewModel") }) return null
+        if (PaidContent.isPaid(t)) return null // films to buy or rent: never shown
         val meta = t.obj("metadata")?.obj("tileMetadataRenderer")
         val title = JsonTree.text(meta?.get("title"))?.takeIf { it.isNotBlank() } ?: return null
         val header = t.obj("header")?.obj("tileHeaderRenderer")
@@ -138,6 +139,7 @@ object TvFeedParser {
                     playlistId = watch?.str("playlistId"),
                     immersive = com.questtube.youtube.streams.VideoProjection.fromBadges(badges),
                     feedback = FeedbackMenu.fromTile(t),
+                    watchedPercent = WatchedPercent.of(header),
                 )
             }
             "TILE_CONTENT_TYPE_PLAYLIST" -> {

@@ -19,6 +19,8 @@ The one-line version: a native Quest 3 app that behaves the way the original You
 | BRW-2 | A side navigation to the left of the screen with the normal YouTube shortcuts: Subscriptions, Watch Later, History and the rest. |
 | BRW-3 | A channel's page can be shown on the main screen. |
 | BRW-4 | Playlists are available, including the user's own. |
+| BRW-5 | A video's tile shows how much of it has been watched: a red bar along the thumbnail, and "Watched" once it is nearly all seen (issue #37). |
+| BRW-6 | Nothing that has to be paid for is ever listed: films and shows to buy or rent, and paid channels' trials, are left out of every list (owner, 21 Dec 2026). Films that are free with ads stay. |
 | PLY-1 | Selecting a video plays it full screen. |
 | PLY-2 | The thumbsticks seek backward and forward 10 seconds. |
 | PLY-3 | While a video plays, no left or right cards are shown. |
@@ -40,7 +42,7 @@ Each appears in the reference images and was chosen on 16 Dec 2026.
 
 | ID | Requirement |
 | --- | --- |
-| EXT-1 | Search. |
+| EXT-1 | Search. Results can be ordered (relevance, popularity) and narrowed by upload date and by one format: 2D, VR180, 360°, 3D, live, 4K, HDR (issue #36). |
 | EXT-2 | Like, subscribe, and save to Watch Later. |
 | EXT-3 | Live streams. |
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
 import kotlinx.coroutines.delay
@@ -91,6 +92,10 @@ val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
  * shows what a press does, pause while playing and play while paused, and pressing it does that through
  * [onPlayPause], as A does. The other transport buttons stay gone: you found them redundant with the
  * controller (17 Dec 2026). [read] is polled on the main thread.
+ *
+ * Above the seek bar is the video's [title] on one line (the owner, 21 Dec 2026), so the bar alone says what
+ * is playing, without the details panel. Its line is kept while the title is not known yet, so nothing
+ * moves when it arrives.
  */
 @Composable
 fun TransportBar(
@@ -101,6 +106,7 @@ fun TransportBar(
     onMenu: (Boolean) -> Unit,
     onGoLive: () -> Unit = {},
     onPlayPause: () -> Unit = {},
+    title: String? = null,
     /** Whether the pointer is on the bar or the open menu, not the empty, see-through part of the panel. */
     onPointerOver: (Boolean) -> Unit = {},
 ) {
@@ -134,11 +140,21 @@ fun TransportBar(
         // No container fill (your request, 17 Dec 2026): the bar floats over the video.
         Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-                if (menuOpen) SettingsMenu(settings, Modifier.align(Alignment.End).padding(horizontal = 32.dp).pointerOver { overMenu = it })
+                if (menuOpen) SettingsMenu(settings, Modifier.align(Alignment.End).padding(horizontal = 32.dp).testTag(PLAYER_MENU_TAG).pointerOver { overMenu = it })
                 Column(
                     Modifier.fillMaxWidth().height(BAR_HEIGHT).pointerOver { overBar = it }.padding(horizontal = 32.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Box(Modifier.fillMaxWidth().height(TITLE_HEIGHT), contentAlignment = Alignment.CenterStart) {
+                        if (!title.isNullOrBlank()) Text(
+                            title,
+                            Modifier.testTag(TRANSPORT_TITLE_TAG),
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = TextShadow),
+                            color = Qt.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     SeekBar(
                         fraction = TransportTime.fraction(shownMs, duration),
                         buffered = TransportTime.fraction(snap.bufferedMs, duration),
@@ -387,14 +403,21 @@ private fun SeekBar(
 
 /** Names the seek bar for the UI test that drops on it (issue #17). */
 internal const val SEEK_BAR_TAG = "seek-bar"
+internal const val TRANSPORT_TITLE_TAG = "transport-title"
+internal const val PLAYER_MENU_TAG = "player-menu"
 
 private const val POLL_MS = 250L
 private const val PLAYING_POLL_MS = 50L
 /** Keeps the times readable over bright video now that the bar has no background. */
 private val SEEK_BAR_HEIGHT = 56.dp
 private val TIME_WIDTH = 300.dp
-/** The bar's own height at the bottom of the panel; the rest of the panel is room for the menu. */
-private val BAR_HEIGHT = 180.dp
+/** The title's line above the seek bar: one line of the bar's type, with room for its shadow. */
+private val TITLE_HEIGHT = 44.dp
+/**
+ * The bar's own height at the bottom of the panel; the rest of the panel is room for the menu. 180 dp until
+ * the title's line was added above the seek bar (44 dp and the 8 dp gap under it).
+ */
+private val BAR_HEIGHT = 232.dp
 private val CHOICE_WIDTH = 190.dp
 private val LEVEL_WIDTH = 320.dp
 private val STEP_VALUE_WIDTH = 100.dp

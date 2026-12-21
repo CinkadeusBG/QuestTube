@@ -140,6 +140,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     /** The account in use changes: drop its pages and feed cache, and rebuild the screen's pages (P7-0). */
     private fun forgetAccountData() {
+        watchedHere.clear()
         pagers.clear()
         grids.clear()
         channelPages.clear()
@@ -298,6 +299,21 @@ class QuestTubeActivity : AppSystemActivity() {
     private val transportMenu = androidx.compose.runtime.mutableStateOf(false)
     private val speedSetting = androidx.compose.runtime.mutableStateOf(1f)
     private var watchJob: kotlinx.coroutines.Job? = null
+    /**
+     * Issue #37: percent of each video watched since the app started, by video ID. The lists on screen were
+     * loaded before these videos were played, so YouTube's own figure on their tiles is behind; a tile shows
+     * the larger of the two ([com.questtube.state.WatchProgress]). Dropped with the account's pages.
+     */
+    private val watchedHere = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    /** A video is being left, with the player still on it: keep how far it got. */
+    private fun noteWatched(videoId: String) {
+        val percent = com.questtube.state.WatchProgress.percent(playback.positionMs, playback.durationMs, playback.isLive) ?: return
+        val kept = com.questtube.state.WatchProgress.shown(watchedHere[videoId], percent) ?: return
+        watchedHere[videoId] = kept
+        Log.i(QuestLog.tag("Watch"), "$videoId left at $percent%, marked $kept% watched")
+    }
+
     /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
     private val pagers = HashMap<String, FeedPager>()
     /** Each page's grid position, kept with its pager. */
@@ -363,7 +379,12 @@ class QuestTubeActivity : AppSystemActivity() {
             })
         }
         is Page.Search -> page.query.takeIf { it.isNotBlank() }?.let { q ->
-            "search:$q".let { key -> PageSource(key, null, pager(key, { true }) { c -> feeds.search(q, c) }, "No results for \u201c$q\u201d.") }
+            // The filters are part of the key (issue #36): each combination is its own list, loaded once and
+            // found again as it was when a filter is switched back.
+            "search:${page.filters.key}:$q".let { key ->
+                PageSource(key, null, pager(key, { true }) { c -> feeds.search(q, c, page.filters) },
+                    "No results for \u201c$q\u201d" + if (page.filters.isDefault) "." else " with these filters.")
+            }
         }
         else -> null
     }
@@ -371,9 +392,23 @@ class QuestTubeActivity : AppSystemActivity() {
     /** The search bar's text, hoisted so the debug `type` command can type into it. */
     private val searchText = androidx.compose.runtime.mutableStateOf("")
 
+    /**
+     * The search filters last chosen (issue #36). A new search starts with them, so "VR180" set once holds
+     * for the searches that follow; they are on show on the search page. Not saved: a fresh start of the app
+     * searches everything again.
+     */
+    private var searchFilters = com.questtube.youtube.feeds.SearchFilters.NONE
+
+    /** A filter was picked on the search page: the page on show is replaced, not stacked. */
+    private fun refineSearch(page: Page.Search, filters: com.questtube.youtube.feeds.SearchFilters) {
+        searchFilters = filters
+        Log.i(QuestLog.tag("Browse"), "search filters ${filters.key}")
+        store.dispatch(Intent.Refine(page.copy(filters = filters)))
+    }
+
     /** A grid page: its pager started once, its own grid position, and a channel's header when it has one. */
     @androidx.compose.runtime.Composable
-    private fun GridPage(page: Page, src: PageSource) {
+    private fun GridPage(page: Page, src: PageSource, searchFilterBar: (@androidx.compose.runtime.Composable () -> Unit)? = null) {
         // Everything inside the key, collector included. collectAsState keeps its last value for a frame when
         // its flow changes, so collected outside it, going back showed the old page's items in this page's grid
         // for one frame: the grid's position was clamped and a page loaded that nobody asked for (P4-6).
@@ -401,11 +436,12 @@ class QuestTubeActivity : AppSystemActivity() {
                 onLoadMore = pager::loadMore,
                 onRetry = pager::retry,
                 onSelect = ::select,
-                header = channel?.let { ch -> { ChannelHeader(ch, ::select) } },
+                header = channel?.let { ch -> { ChannelHeader(ch, ::select) } } ?: searchFilterBar,
                 onRefresh = if (page is Page.Search) null else ({ refresh(src) }),
                 emptyText = src.emptyText,
                 tileActions = tileActions(src.key),
                 notice = playlistEdits.notice.value,
+                watchedHere = { id -> watchedHere[id] },
             )
             playlistEdits.dialog.value?.let { d ->
                 PlaylistDialogView(d, onToggle = playlistEdits::toggle, onClose = { playlistEdits.closeDialog() })
@@ -881,6 +917,8 @@ class QuestTubeActivity : AppSystemActivity() {
         val nowVideo = (to as? AppState.Watching)?.videoId
         if (nowVideo != null && nowVideo != wasVideo && !trailMoving) watchTrail.chose(wasVideo)
         if (nowVideo == null) watchTrail.clear()
+        // Issue #37: before anything below stops the player, which still holds the video being left.
+        if (wasVideo != null && wasVideo != nowVideo && to !is AppState.SignedOut) noteWatched(wasVideo)
         if (nowVideo != null && nowVideo != wasVideo) {
             directPlayback = false
             reResolved = null
@@ -1187,6 +1225,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onRelated = ::playRelated,
                                 onLoadMore = { info?.related?.loadMore() },
                                 onRetry = { info?.related?.retry() },
+                                watchedHere = { id -> watchedHere[id] },
                             )
                         }
                     }
@@ -1628,7 +1667,7 @@ class QuestTubeActivity : AppSystemActivity() {
                         TopBar(
                             canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
                             onBack = { back(Intent.Back) },
-                            onSearch = { store.dispatch(Intent.Navigate(Page.Search(""))) },
+                            onSearch = { store.dispatch(Intent.Navigate(Page.Search("", searchFilters))) },
                             onHome = { store.dispatch(Intent.GoHome) },
                             onAccount = { store.dispatch(Intent.Navigate(Page.Account)) },
                             onSettings = { store.dispatch(Intent.Navigate(Page.Settings)) },
@@ -1703,6 +1742,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             onMenu = { transportMenu.value = it },
                             onGoLive = { playback.goLive() },
                             onPlayPause = { dispatch(PlayerIntent.TogglePause) },
+                            title = playingTitle(),
                             onPointerOver = { pointerOnTransport = it },
                         )
                     }
@@ -1748,6 +1788,15 @@ class QuestTubeActivity : AppSystemActivity() {
         return "bar alone ${showTransportAlone()}"
     }
 
+    /**
+     * The playing video's title for the transport bar, from the same details the left panel shows. Null until
+     * they load. Read in composition: [watchInfo] is replaced at every video, which redraws the bar.
+     */
+    private fun playingTitle(): String? {
+        val id = (store.state.value as? AppState.Watching)?.videoId ?: return null
+        return watchInfo.value?.takeIf { it.videoId == id }?.page?.details?.title
+    }
+
     private fun transportSnapshot() = resuming.value?.let { r ->
         // While a resume waits (R29) the player is stopped; the bar shows where it will resume.
         TransportSnapshot(r.targetMs.longValue, r.durationMs, 0, playing = false)
@@ -1784,6 +1833,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "display" -> displayRate?.describe() ?: "no display system yet"
         "pause" -> { dispatch(PlayerIntent.TogglePause); "playing ${playback.playWhenReady}" }
         "pos" -> "position ${playback.positionMs} ms"
+        "bar-title" -> playingTitle()?.let { "bar title: $it" } ?: "no bar title"
         "details" -> watchInfo.value?.let { w ->
             val d = w.page?.details
             val c = w.comments?.state?.value
@@ -1846,8 +1896,18 @@ class QuestTubeActivity : AppSystemActivity() {
             else (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
         "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
             // As if enter were pressed in the search bar.
-            searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q))) } ?: "search bar empty"
+            searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q, it.filters))) } ?: "search bar empty"
         } ?: "not on search"
+        // Issue #37: the watched marks on the page showing: YouTube's own, and those from this run of the app.
+        "watched" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items?.filterIsInstance<VideoItem>()?.let { videos ->
+            val marks = videos.mapNotNull { v -> com.questtube.state.WatchProgress.shown(v.watchedPercent, watchedHere[v.id])?.let { v.id to it } }
+            "${marks.size} of ${videos.size} videos marked (${videos.count { it.watchedPercent != null }} by YouTube, ${videos.count { watchedHere[it.id] != null }} from this run): " +
+                marks.take(12).joinToString(" ") { (id, p) -> "$id=$p%" }
+        } ?: "not on a grid page; ${watchedHere.size} videos watched in this run"
+        // Issue #36: what the search page is filtered by. `search-filter <word>...` sets it.
+        "search-filter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }
+            ?.let { "search \u201c${it.query}\u201d, filters ${it.filters.key}, bar \u201c${searchText.value.replace("\n", "\\n")}\u201d" }
+            ?: "not on search; the next search starts with ${searchFilters.key}"
         "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
             src.pager.state.value.let { f ->
                 "${src.key}: ${f.items.size} items (fingerprint ${"%08x".format(f.items.map { it.id }.hashCode())}), ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
@@ -2104,6 +2164,13 @@ class QuestTubeActivity : AppSystemActivity() {
             directPlayback = store.state.value !is AppState.Watching
             testJob = scope.launch { target.play(id, maxHeight, "$id ${maxHeight ?: "auto"} ${args.getOrNull(2) ?: "chain"}") }
             "play requested"
+        } else if (command.startsWith("search-filter ")) {
+            // `search-filter popularity vr180 week`: any of the sort, format and uploaded names; `none` clears.
+            val page = (store.state.value as? AppState.Browsing)?.page as? Page.Search ?: return "not on search"
+            val f = com.questtube.ui.SearchFilterWords.apply(page.filters, command.removePrefix("search-filter "))
+                ?: return "search-filter takes none, anytime, or the names of a sort, a format and an upload date"
+            refineSearch(page, f)
+            describe(store.state.value)
         } else if (command.startsWith("probe ")) {
             val ids = command.removePrefix("probe ").split(' ').filter { it.length == 11 }
             probeTestList(ids.map { it to it })
@@ -2128,7 +2195,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "settings" -> Page.Settings
         "account" -> Page.Account
         "diagnostics" -> Page.Diagnostics
-        "search" -> Page.Search(name.substringAfter(' ', ""))
+        "search" -> Page.Search(name.substringAfter(' ', ""), searchFilters)
         "playlist" -> name.substringAfter(' ', "").takeIf { it.isNotBlank() }?.let { Page.Playlist(it) }
         else -> null
     }
@@ -2282,8 +2349,10 @@ class QuestTubeActivity : AppSystemActivity() {
                                         query = page.query,
                                         text = searchText,
                                         suggest = feeds::suggestions,
-                                        onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q))) },
-                                    ) { sourceFor(page)?.let { GridPage(page, it) } }
+                                        onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q, page.filters))) },
+                                        filters = page.filters,
+                                        onFilters = { f -> refineSearch(page, f) },
+                                    ) { filterBar -> sourceFor(page)?.let { GridPage(page, it, filterBar) } }
                                 }
                             } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
                                 ?: PlaceholderList(st.page.toString(), screenList)

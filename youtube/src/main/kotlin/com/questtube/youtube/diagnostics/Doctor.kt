@@ -125,6 +125,15 @@ class Doctor(
             need(page.items.isNotEmpty()) { "no results" }
             "${page.items.size} results"
         }
+        // Issue #36: one filter is enough to show YouTube still reads the search `params`.
+        line("search filters") {
+            val videos = feeds.search(Targets.QUERY, filters = com.questtube.youtube.feeds.SearchFilters(format = com.questtube.youtube.feeds.SearchFormat.VR180))
+                .items.filterIsInstance<com.questtube.youtube.feeds.VideoItem>()
+            need(videos.isNotEmpty()) { "no results" }
+            val badged = videos.count { it.immersive == com.questtube.youtube.streams.ProjectionShape.VR180 }
+            need(badged * 2 > videos.size) { "the VR180 filter was not applied: $badged of ${videos.size} results are VR180" }
+            "VR180 filter: $badged of ${videos.size} results are VR180"
+        }
         line("suggestions") {
             val s = feeds.suggestions(Targets.QUERY.dropLast(3))
             need(s.isNotEmpty()) { "none" }

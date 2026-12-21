@@ -82,7 +82,8 @@ internal fun shortsCommand(args: List<String>): Int {
 internal fun describeItem(item: FeedItem): String = when (item) {
     is VideoItem -> listOfNotNull(
         if (item.isLive) "LIVE" else "video",
-        item.id, item.title, item.channel, item.duration, item.views, item.published, item.thumbnailUrl?.substringBefore('?'),
+        item.id, item.title, item.channel, item.duration, item.views, item.published,
+        item.watchedPercent?.let { "watched $it%" }, item.thumbnailUrl?.substringBefore('?'),
     ).joinToString(" | ")
     is PlaylistItem -> listOfNotNull("playlist", item.id, item.title, item.subtitle, item.videoCount, item.thumbnailUrl?.substringBefore('?')).joinToString(" | ")
     is ChannelItem -> listOfNotNull("channel", item.id, item.title, item.subtitle, item.thumbnailUrl?.take(40)).joinToString(" | ")

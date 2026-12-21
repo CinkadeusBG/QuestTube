@@ -24,8 +24,12 @@ interface YouTubeFeeds {
     /** The next part of one channel shelf, from [ChannelShelf.continuation]. */
     suspend fun channelShelf(continuation: String): FeedPage
 
-    /** Search results, or the page after [continuation]. Shorts are left out. */
-    suspend fun search(query: String, continuation: String? = null): FeedPage
+    /**
+     * Search results, or the page after [continuation]. Shorts are left out. [filters] orders and narrows the
+     * results (issue #36); pass the same ones with a continuation, since [SearchFormat.FLAT] is applied to
+     * each page here and not by YouTube.
+     */
+    suspend fun search(query: String, continuation: String? = null, filters: SearchFilters = SearchFilters.NONE): FeedPage
 
     /** Completions for a partly typed query. Not personalised: the suggest service is called signed out. */
     suspend fun suggestions(query: String): List<String>
@@ -59,11 +63,20 @@ class TvYouTubeFeeds(
         TvFeedParser.parse(innerTube.call(ClientProfiles.TV, "browse", body(null, continuation)).json)
     }
 
-    override suspend fun search(query: String, continuation: String?): FeedPage = withContext(Dispatchers.IO) {
-        TvSearchParser.parse(innerTube.call(ClientProfiles.TV, "search", buildJsonObject {
-            if (continuation != null) put("continuation", continuation) else put("query", query)
+    override suspend fun search(query: String, continuation: String?, filters: SearchFilters): FeedPage = withContext(Dispatchers.IO) {
+        val page = TvSearchParser.parse(innerTube.call(ClientProfiles.TV, "search", buildJsonObject {
+            if (continuation != null) put("continuation", continuation) else {
+                put("query", query)
+                filters.params?.let { put("params", it) }
+            }
         }).json)
+        page.copy(items = page.items.filter(filters::keeps))
     }
+
+    /** One search with hand-made `params`, for the bench to try what YouTube honours. Not for the app. */
+    fun searchWithParams(query: String, params: String): FeedPage = TvSearchParser.parse(
+        innerTube.call(ClientProfiles.TV, "search", buildJsonObject { put("query", query); put("params", params) }).json,
+    )
 
     override suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()

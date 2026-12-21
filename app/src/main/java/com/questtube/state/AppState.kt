@@ -17,7 +17,11 @@ sealed interface Page {
     data object Shorts : Page
     data class Playlist(val id: String) : Page
     data class Channel(val id: String) : Page
-    data class Search(val query: String) : Page
+    /**
+     * Search results for [query], ordered and narrowed by [filters] (issue #36). A blank query is the search
+     * page before anything is searched for; it still holds the filters the next search will use.
+     */
+    data class Search(val query: String, val filters: com.questtube.youtube.feeds.SearchFilters = com.questtube.youtube.feeds.SearchFilters.NONE) : Page
     data object Settings : Page
     /** Who is signed in, switching, signing out, help (split from Settings, 19 Dec 2026). */
     data object Account : Page
@@ -80,6 +84,11 @@ sealed interface Intent {
 
     // Browsing
     data class Navigate(val page: Page) : Intent
+    /**
+     * The search page's filters changed (issue #36). The search page on show is replaced by [page], so Back
+     * leaves the search and does not step back through every filter tried. Ignored on any other page.
+     */
+    data class Refine(val page: Page.Search) : Intent
     /** The top bar's Home button: back to a stack holding only Home. */
     data object GoHome : Intent
     data class SelectVideo(val videoId: String) : Intent

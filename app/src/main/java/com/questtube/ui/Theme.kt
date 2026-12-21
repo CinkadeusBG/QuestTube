@@ -130,6 +130,10 @@ fun QtCard(dense: Boolean = false, content: @Composable () -> Unit) {
     }
 }
 
+/** The controls inside take the smaller type of a dense card, where many sit in a row (the search filters). */
+@Composable
+fun QtDense(content: @Composable () -> Unit) = CompositionLocalProvider(LocalDense provides true, content = content)
+
 private val LocalDense = compositionLocalOf { false }
 private val DenseLabel = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Medium)
 
