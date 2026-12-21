@@ -4,6 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
+- **Version 5 is committed, pushed and in pull request #38, and the release build is on the headset.** Your word, 21 Dec 2026: "approved. commit, push, PR, and deploy release". Commit cbe7bb9 on `issues-35-36`; https://github.com/CinkadeusBG/QuestTube/pull/38 closes #35, #36 and #37 and carries the paid-film filter and the title above the progress bar. Not merged: that is yours to do. The four bullets below say what each part is; where they say "not committed", this bullet is the newer word.
 - **The video's title above the progress bar** (your word in chat, 21 Dec 2026: "above the progress bar, can we put the video title? So that when the progress bar is shown it shows the title without having to open the info card?"): coded on the same branch, tested on the PC, seen on the headset in the debug build. **Not committed; waiting on your look**, with the rest of version 5. No GitHub issue exists for it.
 - **Paid films are never listed** (your word in chat, 21 Dec 2026: "Is it possible to filter out all purchasable content like movies and films you have to purchase? I never want to see any of that."): coded on the same branch, tested on the PC, in the debug build on the headset. **Not committed; waiting on your look**, with #35 to #37. Still version 5. No GitHub issue exists for it. Anything YouTube badges as "Buy or rent", "Buy" or "Try now" is dropped from every list by the two parsers in `:youtube`; films badged "Free with ads" stay.
 - **Issue #37, watched marks on the tiles** (your GitHub issue, 21 Dec 2026): coded on the same branch, `issues-35-36`, tested on the PC and checked on the headset in the debug build. **Not committed; waiting on your look.** Still version 5: it goes in the same pull request as #35 and #36. A red bar along the foot of a video's thumbnail shows how much of it you have watched, and from 90% the thumbnail also says "Watched", bottom left. It is on every grid (Home, Subscriptions, History, playlists, channels, search) and on Up next. The figure is YouTube's own, sent with each tile, so it costs no request; a video you watch and come back from is marked at once, without reloading the page.
@@ -100,6 +101,16 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-21 — Version 5 committed, pull request #38, release build installed on the headset
+
+Your word: "approved. commit, push, PR, and deploy release".
+
+- **Commit** cbe7bb9 on `issues-35-36`, 34 files: issues #35, #36 and #37, the paid-film filter, the title above the progress bar, `appVersion` 4 to 5. The diff was searched for tokens and account details before it was staged: none. The ID of the video you had playing was taken out of this file first. Captures stay git-ignored.
+- **Pushed**, and **pull request #38** opened to `main`, naming version 5. Not merged.
+- **Release build:** `gradlew :app:assembleRelease`: BUILD SUCCESSFUL, version 5. The release app was not running and not in front (checked first). `adb install -r`: Success. The headset reports `com.questtube` versionCode 5, versionName 5, updated 2026-12-21 09:57:47 (it was version 4 of 20 Dec). It was not opened: it is your account, and its sign-in is untouched by an update in place.
+- **Left on the headset:** the release app at version 5, not started; the debug app (version 5, test account) in front, where it was.
+- **Still yours to judge**, under "Waiting on you": the keyboard's own Enter key and the filter buttons under your pointer (you said "works as expected"), the watched bar's thickness, the title's size over a bright picture, and whether free-with-ads films should go too.
 
 ### 2026-12-21 — The video's title above the progress bar (version 5, same branch)
 
