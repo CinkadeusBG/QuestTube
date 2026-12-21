@@ -9,12 +9,13 @@ import kotlinx.serialization.json.JsonPrimitive
  * Reads a `lockupViewModel`, the item format of TV search results (seen 17 Dec 2026):
  * `contentType` (VIDEO, MUSIC, CHANNEL, PLAYLIST, SHORT), `contentId`, a title in
  * `metadata.lockupMetadataViewModel.title.content`, and rows of text parts beneath it.
- * Shorts and unknown types are left out.
+ * Shorts, films (`MOVIE`), anything to buy or rent ([PaidContent]) and unknown types are left out.
  */
 object LockupParser {
     fun lockup(l: JsonObject): FeedItem? {
         val type = l.str("contentType") ?: return null
         val id = l.str("contentId") ?: return null
+        if (PaidContent.isPaid(l)) return null // films to buy or rent: never shown
         val meta = l.obj("metadata")?.obj("lockupMetadataViewModel")
         val title = meta?.obj("title")?.str("content")?.takeIf { it.isNotBlank() } ?: return null
         val rows = (meta.obj("metadata")?.obj("contentMetadataViewModel")?.get("metadataRows") as? JsonArray).orEmpty().map { row ->
@@ -46,6 +47,7 @@ object LockupParser {
                     thumbnailUrl = thumb,
                     isLive = live,
                     immersive = com.questtube.youtube.streams.VideoProjection.fromBadges(rowBadges),
+                    watchedPercent = WatchedPercent.of(image),
                 )
             }
             "LOCKUP_CONTENT_TYPE_PLAYLIST" -> PlaylistItem(

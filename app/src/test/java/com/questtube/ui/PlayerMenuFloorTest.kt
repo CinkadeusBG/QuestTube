@@ -54,8 +54,8 @@ class PlayerMenuFloorTest {
     private var floor by mutableStateOf(FloorAdjust())
 
     private fun show() = compose.setContent {
-        // The transport panel: 2.8 m by 1.52 m at the SDK's default 500 dp per metre (DpPerMeterDisplayOptions).
-        Box(Modifier.size(1400.dp, 760.dp)) {
+        // The transport panel: 2.8 m by 1.64 m at the SDK's default 500 dp per metre (DpPerMeterDisplayOptions).
+        Box(Modifier.size(1400.dp, 820.dp)) {
             TransportBar(
                 read = { TransportSnapshot(positionMs = 0, durationMs = 1_818_000, bufferedMs = 0, playing = true) },
                 onSeekTo = {},

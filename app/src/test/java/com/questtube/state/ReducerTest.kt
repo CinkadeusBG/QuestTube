@@ -175,6 +175,28 @@ class ReducerTest {
         assertEquals(home, reduce(open, Intent.GoHome))
     }
 
+    // Issue #36: a filter change replaces the search page; it is not one more step for Back.
+    private val vr180 = com.questtube.youtube.feeds.SearchFilters(format = com.questtube.youtube.feeds.SearchFormat.VR180)
+
+    @Test fun aFilterChangeReplacesTheSearchPage() {
+        val searching = reduce(subs, Intent.Navigate(Page.Search("cats"))) as Browsing
+        val refined = reduce(searching, Intent.Refine(Page.Search("cats", vr180))) as Browsing
+        assertEquals(Page.Search("cats", vr180), refined.page)
+        assertEquals("no deeper than before", searching.stack.size, refined.stack.size)
+        assertEquals("Back leaves the search", subs, reduce(refined, Intent.Back))
+    }
+
+    @Test fun theSameWordsWithOtherFiltersAreAnotherPage() {
+        val searching = reduce(home, Intent.Navigate(Page.Search("cats"))) as Browsing
+        assertEquals(3, (reduce(searching, Intent.Navigate(Page.Search("cats", vr180))) as Browsing).stack.size)
+    }
+
+    @Test fun aFilterChangeAwayFromSearchDoesNothing() {
+        assertSame(subs, reduce(subs, Intent.Refine(Page.Search("cats", vr180))))
+        val watching = Watching(videoId = "v1", stack = home.stack)
+        assertSame(watching, reduce(watching, Intent.Refine(Page.Search("cats", vr180))))
+    }
+
     @Test fun settingsWhileBrowsingIsStillAPage() =
         assertEquals(Page.Settings, (reduce(subs, Intent.Navigate(Page.Settings)) as Browsing).page)
 }

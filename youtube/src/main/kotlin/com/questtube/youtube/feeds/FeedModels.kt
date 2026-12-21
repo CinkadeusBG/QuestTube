@@ -24,7 +24,57 @@ data class VideoItem(
     val immersive: com.questtube.youtube.streams.ProjectionShape = com.questtube.youtube.streams.ProjectionShape.FLAT,
     /** How to tell YouTube to show less of this (issues #20, #21). Null when the tile offers nothing. */
     val feedback: TileFeedback? = null,
+    /**
+     * How much of it this account has watched, 1 to 100, from the red bar YouTube draws on the tile
+     * (issue #37). Null when the tile has no bar: not watched, or YouTube does not say.
+     */
+    val watchedPercent: Int? = null,
 ) : FeedItem
+
+/**
+ * A tile's watch progress as YouTube sends it (seen in captures of 17 and 18 Dec 2026): a `tileRenderer` has
+ * `thumbnailOverlayResumePlaybackRenderer.percentDurationWatched` among its header's overlays, a search
+ * `lockupViewModel` has `thumbnailOverlayProgressBarViewModel.startPercent` in its image's bottom overlay.
+ * Both are whole numbers up to 100.
+ */
+internal object WatchedPercent {
+    fun of(tileOrImage: kotlinx.serialization.json.JsonObject?): Int? {
+        tileOrImage ?: return null
+        return com.questtube.youtube.innertube.JsonTree.objects(tileOrImage).firstNotNullOfOrNull { o ->
+            number(o["thumbnailOverlayResumePlaybackRenderer"], "percentDurationWatched")
+                ?: number(o["thumbnailOverlayProgressBarViewModel"], "startPercent")
+        }?.let { Math.round(it).coerceIn(0, 100) }?.takeIf { it > 0 }
+    }
+
+    private fun number(holder: kotlinx.serialization.json.JsonElement?, key: String): Float? =
+        ((holder as? kotlinx.serialization.json.JsonObject)?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toFloatOrNull()
+}
+
+/**
+ * Films and shows from YouTube's shop. YouTube marks every one with a commerce badge (seen 21 Dec 2026 in TV
+ * `search` and `next` responses): a `tileRenderer` carries a `metadataBadgeRenderer` of style
+ * `BADGE_STYLE_TYPE_YPC`, a `lockupViewModel` a `badgeViewModel` of style `BADGE_COMMERCE`. The badge's words
+ * say the terms: "Buy or rent", "Buy", "Try now" (a paid channel's trial), or "Free with ads".
+ *
+ * The owner never wants to be offered something to pay for, so an item with the badge is left out of every
+ * list unless its words are known to mean free. A wording not seen before is treated as paid.
+ */
+internal object PaidContent {
+    private val FREE = setOf("free with ads", "free")
+
+    fun isPaid(tileOrLockup: kotlinx.serialization.json.JsonObject): Boolean =
+        com.questtube.youtube.innertube.JsonTree.objects(tileOrLockup).any { o ->
+            paid(o["metadataBadgeRenderer"], "style", "BADGE_STYLE_TYPE_YPC", "label") ||
+                paid(o["badgeViewModel"], "badgeStyle", "BADGE_COMMERCE", "badgeText")
+        }
+
+    private fun paid(badge: kotlinx.serialization.json.JsonElement?, styleKey: String, commerce: String, wordsKey: String): Boolean {
+        val b = badge as? kotlinx.serialization.json.JsonObject ?: return false
+        if ((b[styleKey] as? kotlinx.serialization.json.JsonPrimitive)?.content != commerce) return false
+        val words = (b[wordsKey] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.lowercase()
+        return words !in FREE
+    }
+}
 
 /**
  * Where a tile's "Not interested" and "Don't recommend channel" are. Both are the `feedback` call with an

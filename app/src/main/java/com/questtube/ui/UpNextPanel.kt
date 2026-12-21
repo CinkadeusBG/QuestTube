@@ -63,6 +63,8 @@ fun UpNextPanel(
     onRelated: (String) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    /** Percent of a video watched here since the app started, by video ID (issue #37). */
+    watchedHere: (String) -> Int? = { null },
 ) {
     val relatedVideos = related?.items.orEmpty().filterIsInstance<VideoItem>()
     val nearEnd by remember(listState) {
@@ -93,10 +95,10 @@ fun UpNextPanel(
                         val count = if (at >= 0) " · ${at + 1} of ${queue.videos.size}" else ""
                         Text((queue.title ?: "Playlist") + count, style = Small, color = Qt.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onQueued(v.id) } }
+                    items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)), watchedHere(v.id)) { onQueued(v.id) } }
                     item { Text("Related", style = Heading, color = Qt.Text, modifier = Modifier.padding(top = 12.dp)) }
                 }
-                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160))) { onRelated(v.id) } }
+                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)), watchedHere(v.id)) { onRelated(v.id) } }
                 item {
                     when {
                         related == null || related.loading -> Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
@@ -117,7 +119,7 @@ fun UpNextPanel(
 
 /** One video: thumbnail on the left, title and channel on the right. The playing one has an accent edge. */
 @Composable
-private fun VideoRow(v: VideoItem, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun VideoRow(v: VideoItem, playing: Boolean, modifier: Modifier = Modifier, watchedHere: Int? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val bg by animateColorAsState(
@@ -134,6 +136,8 @@ private fun VideoRow(v: VideoItem, playing: Boolean, modifier: Modifier = Modifi
     ) {
         Box(Modifier.width(THUMB_WIDTH).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Qt.Raised)) {
             AsyncImage(v.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // The video playing now is left unmarked: its bar would be stale by the minute.
+            if (!playing) WatchedMark(com.questtube.state.WatchProgress.shown(v.watchedPercent, watchedHere), small = true)
             val badge = if (v.isLive) "LIVE" else v.duration
             if (badge != null) Text(
                 badge,

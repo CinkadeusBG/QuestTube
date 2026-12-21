@@ -30,6 +30,7 @@ object Reducer {
 
     private fun browsing(state: Browsing, intent: Intent): AppState = when (intent) {
         is Intent.Navigate -> if (intent.page == state.page) state else Browsing(state.stack + PageEntry(intent.page))
+        is Intent.Refine -> if (state.page is Page.Search && state.page != intent.page) Browsing(state.stack.dropLast(1) + PageEntry(intent.page)) else state
         Intent.GoHome -> Browsing(AppState.HOME)
         // On the first page B and Back do nothing (section 7).
         Intent.PressB, Intent.Back -> if (state.stack.size > 1) Browsing(state.stack.dropLast(1)) else state

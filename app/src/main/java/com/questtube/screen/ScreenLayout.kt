@@ -29,12 +29,13 @@ object ScreenLayout {
     val SIDE = PanelSize(1.125f, 1.8f)
     val TOP = PanelSize(2.6f, 0.22f)
     /**
-     * The bar is the bottom 0.36 m (180 dp). The panel reaches 1.52 m up so the player settings menu (P5-5)
-     * opens above the bar inside it; the panel is transparent, so the extra height is invisible. It was
-     * 1.24 m until issue #12: a menu with four rows of qualities is 1.13 m tall, and at 1.24 m it squeezed
-     * the bar's times and buttons out of the panel.
+     * The bar is the bottom 0.464 m (232 dp): the video's title, the seek bar, and the times and buttons. The
+     * panel reaches 1.64 m up so the player settings menu (P5-5) opens above the bar inside it; the panel is
+     * transparent, so the extra height is invisible. It was 1.24 m until issue #12: a menu with four rows of
+     * qualities is 1.13 m tall, and at 1.24 m it squeezed the bar's times and buttons out of the panel. Then
+     * 1.52 m until the title's line was added to the bar (21 Dec 2026), which took 0.104 m of the menu's room.
      */
-    val TRANSPORT = PanelSize(2.8f, 1.52f)
+    val TRANSPORT = PanelSize(2.8f, 1.64f)
 
     const val SIDE_ANGLE_DEGREES = 25f
     const val GAP = 0.05f
