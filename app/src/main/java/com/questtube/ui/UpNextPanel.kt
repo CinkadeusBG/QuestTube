@@ -44,7 +44,13 @@ import com.questtube.input.stickScrollable
 import com.questtube.youtube.feeds.VideoItem
 
 /** The playlist part of Up next: its title and loaded videos, with the one playing marked. */
-data class QueueView(val title: String?, val videos: List<VideoItem>, val currentId: String)
+data class QueueView(
+    val title: String?,
+    val videos: List<VideoItem>,
+    val currentId: String,
+    /** How many the list will hold once all of it is loaded, when that is known and more than is loaded (a media server's folder). */
+    val total: Int? = null,
+)
 
 /**
  * The right panel while watching (P5-4): the autoplay toggle, the playlist being played (if any) with the
@@ -65,6 +71,8 @@ fun UpNextPanel(
     onRetry: () -> Unit,
     /** Percent of a video watched here since the app started, by video ID (issue #37). */
     watchedHere: (String) -> Int? = { null },
+    /** False for a file from a media server (Phase 10): the folder's videos are the whole list, with nothing related. */
+    showRelated: Boolean = true,
 ) {
     val relatedVideos = related?.items.orEmpty().filterIsInstance<VideoItem>()
     val nearEnd by remember(listState) {
@@ -92,14 +100,14 @@ fun UpNextPanel(
                 if (queue != null) {
                     item {
                         val at = queue.videos.indexOfFirst { it.id == queue.currentId }
-                        val count = if (at >= 0) " · ${at + 1} of ${queue.videos.size}" else ""
+                        val count = if (at >= 0) " · ${at + 1} of ${maxOf(queue.total ?: 0, queue.videos.size)}" else ""
                         Text((queue.title ?: "Playlist") + count, style = Small, color = Qt.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     items(queue.videos, key = { "q:" + it.id }) { v -> VideoRow(v, playing = v.id == queue.currentId, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)), watchedHere(v.id)) { onQueued(v.id) } }
-                    item { Text("Related", style = Heading, color = Qt.Text, modifier = Modifier.padding(top = 12.dp)) }
+                    if (showRelated) item { Text("Related", style = Heading, color = Qt.Text, modifier = Modifier.padding(top = 12.dp)) }
                 }
-                items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)), watchedHere(v.id)) { onRelated(v.id) } }
-                item {
+                if (showRelated) items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)), watchedHere(v.id)) { onRelated(v.id) } }
+                if (showRelated) item {
                     when {
                         related == null || related.loading -> Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             QtSpinner(diameter = 48.dp, spinning = active)
@@ -135,7 +143,8 @@ private fun VideoRow(v: VideoItem, playing: Boolean, modifier: Modifier = Modifi
         verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.width(THUMB_WIDTH).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Qt.Raised)) {
-            AsyncImage(v.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (v.thumbnailUrl == null) QtIcon(QtIcons.Film, Modifier.align(Alignment.Center), size = 48.dp, tint = Qt.Faint)
+            else AsyncImage(v.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             // The video playing now is left unmarked: its bar would be stale by the minute.
             if (!playing) WatchedMark(com.questtube.state.WatchProgress.shown(v.watchedPercent, watchedHere), small = true)
             val badge = if (v.isLive) "LIVE" else v.duration

@@ -1,6 +1,6 @@
 # QuestTube
 
-A native Meta Quest 3 YouTube client for one person's headset. A big screen in a dark room, the signed-in YouTube on it, playback that gets out of the way. Kotlin, Meta Spatial SDK, Media3 ExoPlayer, and our own client for YouTube's internal API.
+A native Meta Quest 3 YouTube client for one person's headset. A big screen in a dark room, the signed-in YouTube on it, playback that gets out of the way. It also plays video files from media servers on the home network (DLNA). Kotlin, Meta Spatial SDK, Media3 ExoPlayer, and our own client for YouTube's internal API.
 
 This file holds the rules for any AI coding agent working in this repo, whichever tool runs it. It is the only place they live. `CLAUDE.md` is a one-line import of this file for tools that look for that name. Do not add rules to a tool-specific file.
 
@@ -34,6 +34,8 @@ The work can change hands between sessions and between tools at any task boundar
 - `:app` never builds an InnerTube request. It calls `:youtube` interfaces.
 - `:youtube-cli` is the test bench. Every `:youtube` capability gets a subcommand. `doctor` runs all the read-only ones, and `doctor --writes` adds the write round-trips on the test account.
 - Client names, versions and user agents live only in `ClientProfiles.kt`.
+- `:dlna` is pure Kotlin/JVM, like `:youtube`: no Android imports. It finds and browses media servers on the local network (`planning/08-dlna.md`). The bench drives it with the `dlna` commands. It never logs a title; captured listings hold the owner's library and stay in `captures/`.
+- `:app` reaches `:dlna` only through `lan/LanLibrary.kt`. A file from a media server is never a YouTube video: it is its own kind in the state (`Watching.lan`), under a made-up `lan:` key, and nothing about it goes to YouTube. `:app` logs a file by that key only, never by title or address, in every build.
 
 ## Spatial SDK notes
 

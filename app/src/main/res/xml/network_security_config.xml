@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phase 10 (planning/08-dlna.md, decision D17). Media servers on a home network speak plain http, which
+  Android refuses by default. This allows it in general and keeps every host the app talks to for YouTube
+  and Google on https only, as they were. A rule cannot name an address range, so "local addresses only" is
+  not a choice this file offers. A new YouTube or Google host the app comes to use belongs in this list.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">youtube.com</domain>
+        <domain includeSubdomains="true">youtube-nocookie.com</domain>
+        <domain includeSubdomains="true">googlevideo.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">googleusercontent.com</domain>
+        <domain includeSubdomains="true">gstatic.com</domain>
+        <domain includeSubdomains="true">ytimg.com</domain>
+        <domain includeSubdomains="true">ggpht.com</domain>
+    </domain-config>
+</network-security-config>

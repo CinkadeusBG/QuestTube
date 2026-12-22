@@ -11,7 +11,7 @@ import java.io.File
 import kotlin.system.exitProcess
 
 /**
- * PC test bench for the :youtube module.
+ * PC test bench for the :youtube module, and (under `dlna`) the :dlna module.
  * The command text is never echoed: a mistyped argument must not land in a log.
  * Nothing here prints a token.
  */
@@ -41,6 +41,9 @@ fun main(args: Array<String>) {
         println("  playlist-add PLAYLIST_ID VIDEO_ID                      (round trip on the test account only, undone)")
         println("  feedback-menu [--capture]   which Home tiles offer Not interested / Don't recommend channel (read-only)")
         println("  not-interested | dont-recommend [VIDEO_ID] [--capture]  (test account only; CANNOT be undone)")
+        println("  dlna scan [--host ADDRESS]                 media servers on the local network (nothing goes to YouTube)")
+        println("  dlna browse SERVER [OBJECT_ID] [--start N] [--count N] [--capture]   SERVER: an address, or a description's http:// address")
+        println("  dlna probe SERVER OBJECT_ID                one byte of each way the server offers a video: is it there, can it seek")
         return
     }
     val code = try {
@@ -64,6 +67,7 @@ fun main(args: Array<String>) {
             "report-play" -> reportPlayCommand(args.drop(1))
             "doctor" -> doctorCommand(args.drop(1))
             "shorts" -> shortsCommand(args.drop(1))
+            "dlna" -> dlnaCommand(args.drop(1))
             in FEED_COMMANDS.keys, "playlist" -> feedCommand(cmd, args.drop(1))
             else -> { System.err.println("unknown command"); 2 }
         }
@@ -71,6 +75,9 @@ fun main(args: Array<String>) {
         System.err.println("failed: ${e.message}")
         1
     } catch (e: InnerTubeException) {
+        System.err.println("failed: ${e.message}")
+        1
+    } catch (e: com.questtube.dlna.DlnaException) {
         System.err.println("failed: ${e.message}")
         1
     }

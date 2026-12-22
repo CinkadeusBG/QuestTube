@@ -27,6 +27,17 @@ sealed interface Page {
     data object Account : Page
     /** Resolver health and the read-only checks (P7-2), from Settings. */
     data object Diagnostics : Page
+    /** The media servers on the local network (Phase 10, `planning/08-dlna.md`). */
+    data object Network : Page
+    /**
+     * A folder on a media server: [serverId] is the server's own id, [folderId] the folder's id on it (the
+     * server's text, which may be a whole file path), [title] what to call the page.
+     */
+    data class NetworkFolder(val serverId: String, val folderId: String, val title: String) : Page {
+        /** The key of this folder's list. A hash: the folder's name and path never reach the log through it. */
+        val key: String get() = LanKeys.of(serverId, folderId)
+        override fun toString() = "NetworkFolder($key)"
+    }
 }
 
 /**
@@ -45,7 +56,11 @@ sealed interface AppState {
         val page: Page get() = stack.last().page
     }
 
-    /** A video on the screen. [stack] is the browsing stack left behind, kept for the way back. */
+    /**
+     * A video on the screen. [stack] is the browsing stack left behind, kept for the way back. It is a
+     * YouTube video, [videoId], unless [lan] is set: then it is a file from a media server, and [videoId] is
+     * that file's key, which is never sent to YouTube.
+     */
     data class Watching(
         val videoId: String,
         val positionMs: Long = 0,
@@ -57,7 +72,14 @@ sealed interface AppState {
          * the cog in the top bar opens it and Back or B closes it. Every other page still leaves the video.
          */
         val overlay: Page? = null,
-    ) : AppState
+        /** The file from a media server being played (Phase 10); null for a YouTube video. */
+        val lan: LanVideo? = null,
+    ) : AppState {
+        init {
+            require((lan != null) == LanKeys.isLan(videoId)) { "a LAN key and a LAN video go together" }
+            require(lan == null || lan.key == videoId) { "the id is the LAN video's key" }
+        }
+    }
 
     companion object {
         val INITIAL: AppState = SignedOut()
@@ -93,6 +115,8 @@ sealed interface Intent {
     data object GoHome : Intent
     data class SelectVideo(val videoId: String) : Intent
     data class SelectChannel(val channelId: String) : Intent
+    /** A video file on a media server was picked (Phase 10). */
+    data class SelectLan(val video: LanVideo) : Intent
 
     // Buttons, by meaning rather than by key code (section 7)
     /** B released after a short press. Browsing: back. Watching: show or hide the menus. */

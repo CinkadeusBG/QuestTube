@@ -57,7 +57,8 @@ NewPipeExtractor is GPL-3.0. That is fine for a personal build. It would matter 
 QuestTube/
 ├── app/            Quest app: activity, scene, panels, input, playback
 ├── youtube/        Pure Kotlin/JVM: sign-in, InnerTube client, parsers, stream resolvers
-├── youtube-cli/    JVM console app that exercises :youtube against the real service
+├── youtube-cli/    JVM console app that exercises :youtube against the real service, and :dlna
+├── dlna/           Pure Kotlin/JVM: find media servers on the local network, browse them (Phase 10)
 ├── planning/       These files
 ├── SAMPLES/        Reference images
 └── AGENTS.md       Rules for the coding agent, whichever tool runs it
@@ -67,6 +68,7 @@ Rules that keep this honest:
 
 - `:youtube` imports nothing from Android or Spatial SDK. It exposes suspend functions and plain data classes.
 - `:app` never builds an InnerTube request itself. It calls `:youtube` interfaces.
+- `:dlna` imports nothing from Android either. `:app` reaches it only through `lan/LanLibrary.kt`, and never builds a DLNA request itself. Section 13.
 - `:youtube-cli` has one subcommand per capability (`signin`, `browse`, `home`, `subs`, `history`, `watchlater`, `liked`, `playlists`, `playlist`, `channel`, `search`, `shorts`, `watch`, `comments`, `resolve`, `live`, `like`, `subscribe`, `save`, `report-play`, `doctor`). Each prints a short human-readable result and exits non-zero on failure. This is how the agent proves a capability works before any UI exists, and how a break is diagnosed later.
 - The bench knows which account it is signed in to. You name the test account once, in the bench's local config. The write subcommands (`like`, `subscribe`, `save`, and the history test) compare the signed-in account with that name and refuse on a mismatch. `doctor` is read-only. `doctor --writes` adds the write round-trips, under the same guard.
 
@@ -79,6 +81,7 @@ com.questtube
 ├── scene/                   ScreenRig, ScreenLayoutSystem, floor, GlowController
 ├── input/                   ControllerInputSystem, debug command receiver
 ├── playback/                PlaybackController, format selection, media source building
+├── lan/                     LanLibrary (media servers and their folders), LanTiles
 ├── ui/                      one package per panel, shared components and theme
 └── data/                    token store, settings store, wiring to :youtube
 ```
@@ -387,7 +390,7 @@ stateDiagram-v2
 ```
 
 - `Browsing` holds a back stack of pages: Home, Subscriptions, Watch Later, History, Liked, Playlists, a playlist, a channel, search results, settings.
-- `Watching` holds the video, playback position, menu visibility, whether the picture is flat or immersive, and the page open over the video, if any (`overlay`; only Settings, issue #30). The cog while watching opens and closes it; every other page still leaves the video.
+- `Watching` holds one of two kinds of thing: a YouTube video (its id), or a file from a media server (`lan: LanVideo`, under a made-up `lan:` key in the id's place; section 13). It cannot hold a file key without its file, nor a file under a YouTube id. It also holds playback position, menu visibility, whether the picture is flat or immersive, and the page open over the video, if any (`overlay`; only Settings, issue #30). The cog while watching opens and closes it; every other page still leaves the video.
 - **The sleep timer** (issue #29) is not in the store: it belongs to no page and outlives them all. `state/SleepTimer.kt` is its rules, pure and tested: off, counting down, or going off. The activity holds it, looks at it four times a second, and at zero pauses the video, starts the sky's flash and the alarm (`playback/SleepAlarm.kt`: a made tone, played as an alarm, rising over 12 s), and brings the top bar up. The alarm stops only at the timer's icon, which starts the same length again and resumes a video the alarm paused. A timer that runs out with the headset off turns itself off without an alarm. The length last used is saved; the timer itself does not outlive the app. Signing out cancels it.
 - **A search page holds its words and its filters** (issue #36): `Page.Search(query, filters)`. A new search is a new page on the stack. A filter change is not: `Intent.Refine` replaces the search page on show, so Back leaves the search and does not step through every filter tried. Each combination of words and filters has its own pager, so switching a filter back finds its list as it was and asks YouTube nothing. The filters last chosen start the next search, until the app closes. `:youtube` builds the request (`SearchFilters.params`); the one filter YouTube does not have, 2D, is applied there to each page by the tiles' badges, so `:app` only names the choice.
 - **Enter in the search bar** (issue #35) is the app's to catch, in `ui/SearchPage.kt`, because the UI Set's bar asks the keyboard for nothing (`06-research.md`). Three ways in, one way out (`enter()`): the keyboard's action, through `SubmitOnEnter`, which also tells the keyboard the field is a one-line search field; a line break typed into the text; and the Enter key, taken whole at the bar and acted on at its release. Acting on the press let the release land on the next control once the bar gave up the focus.
@@ -444,6 +447,8 @@ The projection comes from the signed-in TV `player` answer, fetched once before 
 - The PC test bench keeps its token outside the repo, in `.questtube/` under the user's home folder. The same folder holds the name of the test account.
 - Captured API responses contain account data: your feed, your history. They live in `captures/` at the repo root, which is git-ignored. Only hand-trimmed, anonymised fixtures are committed, and a unit test fails if a fixture holds anything shaped like a token or an email address. This matters because the repo has a GitHub remote.
 - To cut off the app's access at any time: Google Account, security, third-party connections, remove the YouTube TV entry.
+- **Plain http** is allowed, because a media server on the home network has nothing else (D17). `res/xml/network_security_config.xml` keeps YouTube's and Google's hosts https-only; Android's rule cannot name an address range, so the allowance is by default and the refusals by name. A new YouTube or Google host must be added there (R40).
+- **A media server's listing is the owner's library.** The app keeps it in memory only, remembers servers by name and address (not what they hold), sends nothing about it anywhere, and logs a folder or file by a made-up key, never by title, path or address.
 - The native player requests video and audio streams only. Ads are not part of those streams, which matches what a Premium account sees anyway. Nothing in the app blocks or strips anything.
 
 ## 12. How the agent verifies its own work
@@ -460,3 +465,15 @@ The projection comes from the signed-in TV `player` answer, fetched once before 
 What only a person can judge goes on the per-phase headset checklist in the roadmap: sharpness, smoothness, comfort, whether the controls feel right, whether the glow looks good.
 
 The agent looks up Spatial SDK, Media3 and InnerTube details from live sources every time. Meta's CLI searches the current developer docs. The reference clients' source shows current InnerTube behaviour. Training data is out of date for all three.
+
+## 13. Local network media (DLNA)
+
+Added in Phase 10 (21 Dec 2026). The proposal, the reasons and what was rejected are in `08-dlna.md`.
+
+- **`:dlna`** is the client: `DlnaClient.discover()` (one search: three small messages, 3 s of listening, then silence), `findAt(host)`, `describe(location)`, `browse(server, folderId, start, count)`. Pure Kotlin, OkHttp and the JDK's XML parser. It logs counts, never titles.
+- **`lan/LanLibrary.kt`** is the app's side. It holds the servers found and remembered (`LanServers`, a `StateFlow` the Network page draws), scans once when the page first opens and when asked, holds the multicast lock only for the length of a scan, and remembers up to 20 servers by id, name and address in the app's preferences. It gives each folder and file a key (`LanKeys.of`: `lan:` and 16 hex digits of a SHA-1 of the server's id and the entry's id) and remembers what each key is while the app runs.
+- **Folders are feed pages.** `LanLibrary.page(folder, continuation)` returns a `FeedPage`: a folder as a `PlaylistItem`, a file as a `VideoItem`, both under their keys; the continuation is the next start index, pages of 50. So the grid, `FeedPager`, the scroll memory, `PlayQueue`, Up next, autoplay, the skip trail and the watched marks are the same code as for YouTube. The thumbnail buttons are off on these pages, and a tile without a picture shows a folder or a film icon.
+- **A file is not a video id.** Selecting a file's tile sends `Intent.SelectLan(video)`, never `SelectVideo`; the reducer ignores `SelectVideo` with a file key. `onTransition` starts a file with `startLan`, which asks YouTube nothing; `startVideo`, the details load, history tracking and the engagement buttons each refuse a file key. The count of requests to YouTube (debug `requests`) shows it on the headset.
+- **Playing.** `PlaybackController.playFile`: a progressive source over plain http with Android's own user agent, 4 s to connect and one retry inside the player. When the server gave no picture size, the player starts with its surface held back, `onTracksChanged` reads the size (`FileTracks.shownSize`: pixels squared, turned if the file says so), the screen takes the shape, and then the surface is attached, so the curved screen is not rebuilt under a running decoder (R42). When the container states no frame rate, `FrameRateMeter` measures it from the first frames, for the display rate.
+- **What a file holds** is read before anything is decoded (`FileTracks`): the left panel shows it (`ui/LanDetailsPanel.kt`), and a picture or sound with no decoder is known at once. Picture: the file stops with the reason. Sound only: it stops once and offers to play silent. A server that stops answering goes through the same 2, 5 and 10 s tries as a lost connection on YouTube, then "The media server isn't answering."
+- **Not built:** subtitles, resume positions, music and photos, a decoder for DTS or TrueHD (D15), a Jellyfin-API source (D16), the Network page without a YouTube sign-in.

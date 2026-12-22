@@ -338,6 +338,37 @@ Steps 2 to 4 (your room, places, rooms) are in `07-environments.md` and are not 
 
 ---
 
+## Phase 10 — Local network media (DLNA)
+
+**Goal:** find media servers on the home network, browse their folders, play their video files. Video only. The design and the reasons are in `08-dlna.md`. The owner approved the proposal and the spike on 21 Dec 2026, and the feature the same day (D14 to D17: "Logged in. D14-17 Go with your best decision. No need for DTS/TrueHD at this time nor a JellyfinAPI, just browsing sources and playing files from them."). **P10-1 to P10-7 are done; the evidence is in `STATUS.md`, 21 Dec 2026. Version 6.** Branch `dlna`.
+
+| Task | Work | Check |
+| --- | --- | --- |
+| P10-0 | Spike, report in `planning/spikes/P10-dlna.md`: the `:dlna` module (search, description, browse), bench commands, and in the debug build the permission, the network rule and `lan` debug commands; which codecs the headset decodes; a few files played. *Done 21 Dec 2026. The headset found two servers and played six files with working seeks. The owner's Jellyfin has no DLNA plugin loaded and could not be browsed.* | Discovery and browsing work on the PC and the headset. H.264 files play with no dropped frames and seek. YouTube playback unchanged. The report lists what cannot play. |
+| P10-1 | State: `Page.Network`, `Page.NetworkFolder`, and `Watching` holding either a YouTube video or a LAN file. `:dlna` and the manifest entries move from the debug build to all builds. *Done 21 Dec 2026: the app's count of requests to YouTube did not move across six file sessions on the headset.* | Reducer tests on the PC. Every existing `:app` test still passes. With a LAN file in `Watching`, no request goes to YouTube (seen in the log). |
+| P10-2 | The Network page: a left-menu row, servers found, Scan again, Add by address, servers remembered between runs. *Done 21 Dec 2026.* | Layout tests. On the headset: the page lists the servers the spike found; a remembered server that is off shows greyed. A scan sends three messages and stops. |
+| P10-3 | Folder pages: folder and video tiles on the existing grid and pager, tiles that look right without a thumbnail, Back through the folders. *Done 21 Dec 2026: a 3,240-entry folder loaded in 65 pages at about 100 ms each.* | Layout tests. On the headset: a folder of several thousand entries pages without a stall; Back returns to the same scroll position. |
+| P10-4 | Playing: plain http with no YouTube headers; the picture's shape read before the surface is attached (R42); display rate matched; none of the YouTube paths (details, comments, history, 403 recovery). *Done 21 Dec 2026. Added: the frame rate is measured for files that state none (Matroska), and a file's server gets 4 s to connect.* | One session line per file. The spike's file kinds play again with 0 dropped frames at 4K and below. A file that is not 16:9, from a server that gives no resolution, starts on the curved screen with no surface rebuild in the log. |
+| P10-5 | Side panels while watching: the file's details on the left, the folder's other videos on the right as the queue (Next, Previous, Autoplay). *Done 21 Dec 2026.* | Layout tests. `skip 1` and `skip -1` move through the folder. |
+| P10-6 | Failures: "This file can't play here" with the reason (picture codec, sound codec, server not answering). *Done 21 Dec 2026. Sound alone not decodable stops once and offers "Play without sound".* | A file with no decodable video, one with no decodable sound, and a server switched off each give their own message; none crashes or hangs on the spinner. |
+| P10-7 | Version raised by one. Requirements, architecture, `AGENTS.md` opening line and `STATUS.md` updated. *Done 21 Dec 2026: version 6.* | The debug build installs and starts. The release build is yours to ask for. |
+
+**You check in the headset**
+
+- Sound: present, in sync, and coming from the right place. The agent cannot hear.
+- A film of yours with Dolby sound (AC-3 or E-AC-3), and one with DTS or TrueHD if you have any: what happens (D15).
+- A 4K HDR film: does it look washed out (R39)?
+- A wide film (2.39:1) on the curved screen: the shape, and the start.
+- The Network page and folder tiles: readable from your seat, sensible without pictures.
+- Typing a server's address with the headset's keyboard.
+- Posters, on a server that sends them.
+- Jellyfin, once its DLNA plugin is on (R44).
+- Your Jellyfin, once its DLNA plugin is on: found by the scan, or only by address?
+
+Subtitles, resume positions, 3D and VR180 files, Network without a YouTube sign-in, and a Jellyfin-API source are in `08-dlna.md` section 6 and are not planned.
+
+---
+
 ## Requirement coverage
 
 | Requirement | Phase | Where in the design |

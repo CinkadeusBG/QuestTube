@@ -95,6 +95,34 @@ Take exact values from current reference source at build time, never from memory
 
 **(unverified)**: Media3 ships a parser for the mesh box (`androidx.media3.exoplayer.video.spherical.ProjectionDecoder`). Some 360 videos are served in an equi-angular cubemap layout, which neither SDK shape handles.
 
+## Local network media (DLNA)
+
+Added 21 Dec 2026 for Phase 10 (`08-dlna.md`).
+
+| Finding | Source |
+| --- | --- |
+| Horizon OS supports Dolby Digital, Dolby Digital Plus and Dolby Atmos sound; AC-4 is not supported. `CHANGE_WIFI_MULTICAST_STATE` is the permission named for network discovery. | [AOSP features on Horizon OS](https://developers.meta.com/vr/documentation/android-apps/features-overview/), updated 2026-12-07 |
+| Media3 reads MP4, Matroska, WebM, MPEG-TS, MPEG-PS and FLV (FLV not seekable) from a plain address; AVI is not listed. Which codecs play depends on the device's decoders. Its FFmpeg audio decoder is not published as a binary and has to be built. | [Media3 supported formats](https://developer.android.com/media/media3/exoplayer/supported-formats) |
+| Jellyfin's DLNA has been a separate first-party plugin since 10.9. In Docker it needs host networking, and UDP 1900 open, to be found. | [Jellyfin DLNA docs](https://jellyfin.org/docs/general/post-install/networking/dlna) |
+| The plugin serves `/Dlna/{serverId}/description.xml` and `/Dlna/{serverId}/ContentDirectory/Control`, open to the local network without a login. | [jellyfin-plugin-dlna](https://github.com/jellyfin/jellyfin-plugin-dlna), `DlnaServerController.cs`, read 21 Dec 2026 |
+| Seen on the Quest 3, 21 Dec 2026 (`MediaCodecList`): hardware H.264, HEVC, AV1 (7680×4320 at up to 60) and VP9 (7680×4320 at up to 35); MPEG-4 part 2 and VP8 in software; no MPEG-2 or VC-1; sound decoders for AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3 and E-AC-3 JOC; none for DTS, DTS-HD, TrueHD or AC-4. | `spikes/P10-dlna.md` |
+| Seen: SSDP answers reach the app on the headset with and without a `WifiManager.MulticastLock`. Answers are sent to the asker's own address, not to the group. | `spikes/P10-dlna.md` |
+| Seen: Skybox AirScreen is a DLNA media server. It lists each video with a MIME type and size only (no length, resolution or thumbnail), serves files with byte ranges from a second port, and uses whole file paths as ids. | `spikes/P10-dlna.md` |
+| Android's network security config sets plain-http permission per host name, with a base default. It has no way to name an address range. | [Network security configuration](https://developer.android.com/privacy-and-security/security-config); the per-host rule was tried on the headset, 21 Dec 2026 |
+| jUPnP is the maintained fork of Cling, a full UPnP stack with its own transport and HTTP server. Not used. | [jUPnP](https://github.com/jupnp/jupnp) |
+| Seen on the Quest 3, 21 Dec 2026: Media3 gives no frame rate for a Matroska file's picture (the same picture in MP4 has one). The rate measured from the first 30 frames' times is right to the display rate even with Matroska's whole-millisecond times. | `STATUS.md`, P10-4; `FrameRateMeterTest` |
+| Seen: with Media3's defaults (8 s to connect, three more tries), a media server that is off takes 35 s to fail a seek past the buffer. With 4 s and one more try: 8 s. | `STATUS.md`, P10-6 |
+| Seen: a Dolby Digital track plays (`c2.dolby.eac3.decoder`, which takes AC-3 too); the decoder takes 1.2 to 2.1 s to start. With a DTS track and a Dolby track in one file, Media3 picks the Dolby one by itself. | `STATUS.md`, P10-4 and P10-6 |
+| Seen: Horizon OS will not start an immersive app while the headset's tracking is off ("Can't Open App. Turn on tracking to use this app."). The dialog is in the UI tree (`uiautomator dump`) and takes `adb shell input tap`. | `STATUS.md`, 21 Dec 2026 |
+| Seen: Jellyfin's DLNA plugin (server 10.11) writes `childCount="0"` on its Genres folders, which hold entries; every other folder's `childCount` matched the `TotalMatches` of browsing it (158 compared). A `Browse` asking for one entry returns the folder's real `TotalMatches`. Its root is the libraries; each library is a folder of views; a series is a folder of seasons. | `STATUS.md`, 21 Dec 2026, "Folder counts on Jellyfin" |
+
+**(unverified)**:
+
+- That the id in Jellyfin's `/Dlna/{serverId}/` addresses is the `Id` its `/System/Info/Public` reports. `DlnaClient.findAt` assumes it.
+- What Jellyfin's DLNA listings hold, which profile an unknown client gets, and whether converted copies seek.
+- Jellyfin publishes a prebuilt Media3 FFmpeg decoder (GPL-3.0) at [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media). Its Maven coordinates, and whether its build includes DTS and TrueHD, are not confirmed.
+- HDR10 on the readable video surface. Whether Dolby sound is heard as it should be (the decoder runs; the agent cannot hear).
+
 ## Tooling for an agent-built Quest app
 
 | Finding | Source |

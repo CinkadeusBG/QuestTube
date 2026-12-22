@@ -78,12 +78,16 @@ fun FeedGrid(
     /** Shows a Refresh button beside the title. */
     onRefresh: (() -> Unit)? = null,
     emptyText: String = "Nothing here yet.",
+    /** What to do about a page that did not load, under "Couldn't load this page." */
+    errorHelp: String = "Check the headset's connection, then try again.",
     /** The Watch later and playlist buttons on video thumbnails (issues #6, #7). */
     tileActions: TileActions? = null,
     /** A failed thumbnail press, shown under the title. */
     notice: String? = null,
     /** Percent of a video watched here since the app started, by video ID (issue #37). */
     watchedHere: (String) -> Int? = { null },
+    /** What a tile shows where its thumbnail would be when it has none (a media server's folders and files). */
+    placeholder: (FeedItem) -> androidx.compose.ui.graphics.vector.ImageVector? = { null },
 ) {
     // Near the end: ask for more. The pager ignores the call while a page is in flight or after the last.
     LaunchedEffect(state, feed.items.size) {
@@ -116,23 +120,23 @@ fun FeedGrid(
                 items(feed.items, key = { it.id }) { item ->
                     // A tile that arrives fades in; one removed fades out; the rest slide, not jump.
                     FeedTile(item, tileActions, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)),
-                        watchedHere = watchedHere(item.id)) { onSelect(item) }
+                        watchedHere = watchedHere(item.id), placeholder = placeholder(item)) { onSelect(item) }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Footer(feed, onRetry, emptyText, errorHelp) }
             }
         }
     }
 }
 
 @Composable
-private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String) {
+private fun Footer(feed: FeedState, onRetry: () -> Unit, emptyText: String, errorHelp: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
         when {
             feed.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // The first page failing means the page is empty; a later one means only "more" is missing.
                 Text(if (feed.items.isEmpty()) "Couldn't load this page." else "Couldn't load more.",
                     style = MaterialTheme.typography.bodyLarge, color = Qt.Error)
-                Text("Check the headset's connection, then try again.", style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
+                Text(errorHelp, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
                 Spacer(Modifier.height(16.dp))
                 QtButton("Try again", icon = QtIcons.Refresh, onClick = onRetry)
             }
@@ -160,11 +164,12 @@ fun HoverTile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
 }
 
 @Composable
-fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = Modifier, watchedHere: Int? = null, onClick: () -> Unit) {
+fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = Modifier, watchedHere: Int? = null,
+             placeholder: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     HoverTile(onClick, modifier) { hovered ->
         when (item) {
             is VideoItem -> {
-                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item)) {
+                Thumbnail(item.thumbnailUrl, if (item.isLive) "LIVE" else item.duration, live = item.isLive, immersive = immersiveLabel(item), placeholder = placeholder) {
                     WatchedMark(WatchProgress.shown(item.watchedPercent, watchedHere))
                     // As on the website: the buttons show while the pointer is over the tile, top right. They
                     // ease in and out (issue #12), so a pointer crossing the grid does not make them flash.
@@ -188,7 +193,7 @@ fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = 
                 Lines(item.title, item.channel, TileText.meta(item))
             }
             is PlaylistItem -> {
-                Thumbnail(item.thumbnailUrl, item.videoCount ?: "Playlist", live = false)
+                Thumbnail(item.thumbnailUrl, item.videoCount ?: "Playlist", live = false, placeholder = placeholder)
                 Lines(item.title, item.subtitle, null)
             }
             is ChannelItem -> {
@@ -204,9 +209,12 @@ fun FeedTile(item: FeedItem, actions: TileActions? = null, modifier: Modifier = 
 
 @Composable
 private fun Thumbnail(url: String?, badge: String?, live: Boolean, immersive: String? = null,
+                      placeholder: androidx.compose.ui.graphics.vector.ImageVector? = null,
                       overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Qt.Thumbnail).background(Qt.Panel)) {
-        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // No picture to fetch: the tile says what it is with an icon, large and faint (Phase 10).
+        if (url == null && placeholder != null) QtIcon(placeholder, Modifier.align(Alignment.Center).testTag(TileTags.PLACEHOLDER), size = 96.dp, tint = Qt.Faint)
+        else AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (immersive != null) {
             // P8-1: immersive videos are badged top left, away from the duration.
             Text(
@@ -268,6 +276,11 @@ fun androidx.compose.foundation.layout.BoxScope.WatchedMark(percent: Int?, small
 
 private val WatchedSmall = androidx.compose.ui.text.TextStyle(fontSize = 18.sp)
 private const val MIN_DRAWN_PERCENT = 6
+
+/** Where a test finds the icon a tile shows in place of a thumbnail. */
+object TileTags {
+    const val PLACEHOLDER = "tile-placeholder"
+}
 
 /** Where a test finds a tile's watched bar and its red part. */
 object WatchedTags {
