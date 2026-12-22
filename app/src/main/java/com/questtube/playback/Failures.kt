@@ -18,6 +18,20 @@ object Failures {
     const val CONNECTION_LOST = "Connection lost. Trying again…"
     const val COULDNT_CONTINUE = "Couldn't continue this video."
 
+    /** Phase 10: a media server on the local network stopped answering, and the tries are used up. */
+    const val SERVER_SILENT = "The media server isn't answering."
+
+    /**
+     * Phase 10: why a file from a media server stopped, in words for the screen. [httpCode] is the server's
+     * refusal when there was one; [codeName] is the player's name for anything else.
+     */
+    fun file(httpCode: Int?, codeName: String): String = when {
+        httpCode != null -> "The media server didn't send this file (HTTP $httpCode)."
+        codeName.startsWith("ERROR_CODE_PARSING_") -> "This file can't play here: the player can't read this kind of file."
+        codeName.startsWith("ERROR_CODE_DECOD") -> "This file can't play here: the headset couldn't decode it."
+        else -> "This file can't play here."
+    }
+
     /** Waits before each new try after the connection drops; after the last, the screen offers Try again. */
     val NETWORK_RETRY_DELAYS_MS = listOf(2_000L, 5_000L, 10_000L)
 

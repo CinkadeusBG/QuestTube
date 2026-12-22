@@ -214,13 +214,13 @@ private fun SuggestionRow(label: String, onClick: () -> Unit) {
 }
 
 const val SUGGEST_DELAY_MS = 300L
-private const val SEARCH_BAR_SCALE = 3f
+internal const val SEARCH_BAR_SCALE = 3f
 
 /**
  * Fills the available width, measuring the content at 1/[scale] of it, and draws it [scale] times larger
  * from its top-left corner. The layout takes the scaled size, so what follows sits below the scaled content.
  */
-private fun Modifier.scaledUp(scale: Float): Modifier = layout { measurable, constraints ->
+internal fun Modifier.scaledUp(scale: Float): Modifier = layout { measurable, constraints ->
     val width = constraints.maxWidth
     val inner = Constraints.fixedWidth((width / scale).toInt())
     val placeable = measurable.measure(inner)

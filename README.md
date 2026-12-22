@@ -10,7 +10,8 @@ Phases 0 to 6 are closed, and Phase 7 (hardening) is nearly done. What the app d
 | --- | --- |
 | `:app` | The Quest app: scene, panels, input, playback. It never builds an InnerTube request. |
 | `:youtube` | Pure Kotlin: sign-in, feeds, actions, stream lookup. No Android. |
-| `:youtube-cli` | The PC test bench for `:youtube`. Each capability has a command; `doctor` runs all the read-only ones. |
+| `:youtube-cli` | The PC test bench for `:youtube`. Each capability has a command; `doctor` runs all the read-only ones. Its `dlna` commands drive `:dlna`. |
+| `:dlna` | Pure Kotlin: find media servers on the local network and browse them (DLNA). No Android. The app's Network page plays their video files. See `planning/08-dlna.md`. |
 
 Rules for anyone changing the code are in `AGENTS.md`.
 

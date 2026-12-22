@@ -34,7 +34,9 @@ object Reducer {
         Intent.GoHome -> Browsing(AppState.HOME)
         // On the first page B and Back do nothing (section 7).
         Intent.PressB, Intent.Back -> if (state.stack.size > 1) Browsing(state.stack.dropLast(1)) else state
-        is Intent.SelectVideo -> Watching(videoId = intent.videoId, stack = state.stack)
+        // A file's key is not a YouTube id: only SelectLan, which carries the file, can play one.
+        is Intent.SelectVideo -> if (LanKeys.isLan(intent.videoId)) state else Watching(videoId = intent.videoId, stack = state.stack)
+        is Intent.SelectLan -> Watching(videoId = intent.video.key, stack = state.stack, lan = intent.video)
         is Intent.SelectChannel -> browsing(state, Intent.Navigate(Page.Channel(intent.channelId)))
         Intent.SignOut -> SignedOut()
         Intent.AddAccount -> SignedOut()
@@ -48,8 +50,11 @@ object Reducer {
         // Leaving keeps the browsing stack, so Back lands on the page and scroll position left behind.
         Intent.HoldB -> Browsing(state.stack)
         // The next video keeps Settings open if it was: Up next and autoplay go on behind it.
-        is Intent.SelectVideo -> if (intent.videoId == state.videoId) state
+        is Intent.SelectVideo -> if (intent.videoId == state.videoId || LanKeys.isLan(intent.videoId)) state
             else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive, stack = state.stack, overlay = state.overlay)
+        // The folder's next file, or a file picked in Up next. A file is never immersive.
+        is Intent.SelectLan -> if (intent.video.key == state.videoId) state
+            else Watching(videoId = intent.video.key, menusVisible = false, stack = state.stack, overlay = state.overlay, lan = intent.video)
         is Intent.SelectChannel -> browsing(Browsing(state.stack), Intent.Navigate(Page.Channel(intent.channelId)))
         is Intent.PositionChanged -> state.copy(positionMs = intent.positionMs)
         // The top bar works while watching too: it leaves the video for the page asked for.

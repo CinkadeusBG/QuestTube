@@ -133,8 +133,13 @@ class QuestTubeActivity : AppSystemActivity() {
     private val accountEpoch = androidx.compose.runtime.mutableIntStateOf(0)
     /** The handle of the account in use, as Settings shows it. */
     private val activeHandle = androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Requests sent to YouTube's API since the app started. A number only: it shows that a file from a media server sends none (R43). */
+    private val innerTubeRequests = java.util.concurrent.atomic.AtomicInteger()
     private val innerTube by lazy {
-        InnerTube(accessToken = { auth.accessToken() }, visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json")))
+        InnerTube(
+            http = okhttp3.OkHttpClient.Builder().addInterceptor { chain -> innerTubeRequests.incrementAndGet(); chain.proceed(chain.request()) }.build(),
+            accessToken = { auth.accessToken() }, visitor = FileVisitorStore(java.io.File(filesDir, "visitor.json")),
+        )
     }
     private val account by lazy { AccountSession(auth, innerTube, store, scope, shelf, ::refreshAccounts, ::forgetAccountData) }
 
@@ -314,6 +319,38 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Watch"), "$videoId left at $percent%, marked $kept% watched")
     }
 
+    // Phase 10 (`planning/08-dlna.md`): media servers on the local network. Nothing here talks to YouTube.
+    private val lanTag = QuestLog.tag("Lan")
+    private val lan by lazy {
+        val prefs = getSharedPreferences("lan", MODE_PRIVATE)
+        com.questtube.lan.LanLibrary(
+            scope,
+            com.questtube.lan.DlnaSource(com.questtube.dlna.DlnaClient(log = { Log.i(lanTag, it) })),
+            load = { prefs.getString("servers", null) },
+            save = { prefs.edit().putString("servers", it).apply() },
+            multicast = { search -> withMulticastLock(search) },
+            log = { Log.i(lanTag, it) },
+        )
+    }
+    /** The Network page's list position, and the text in its "add by address" box (hoisted for the debug `type`). */
+    private val lanList = androidx.compose.foundation.lazy.LazyListState()
+    private val lanAddress = androidx.compose.runtime.mutableStateOf("")
+    /** What the player read from the file playing: its picture and sound, for the details panel. */
+    private val lanTracks = androidx.compose.runtime.mutableStateOf<com.questtube.playback.FileTracks?>(null)
+    /** The file you chose to play without its sound, which the headset cannot decode. Asked once per file. */
+    private var lanSilentOk: String? = null
+
+    /**
+     * Android's Wi-Fi drops multicast packets unless an app holds this lock. The search's answers came
+     * without it on the Quest 3 (P10-0), but it costs nothing and other networks may differ. Held for the
+     * three seconds of a search and no longer.
+     */
+    private fun <T> withMulticastLock(search: () -> T): T {
+        val wifi = applicationContext.getSystemService(WIFI_SERVICE) as android.net.wifi.WifiManager
+        val lock = wifi.createMulticastLock("questtube-lan-scan").apply { setReferenceCounted(false); acquire() }
+        return try { search() } finally { lock.release() }
+    }
+
     /** One pager per feed page, kept while signed in so going back finds the page as it was (P4-6). */
     private val pagers = HashMap<String, FeedPager>()
     /** Each page's grid position, kept with its pager. */
@@ -349,7 +386,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     /** Refresh: past the feed cache, from the top. */
     private fun refresh(src: PageSource) {
-        feeds.invalidate()
+        if (!com.questtube.state.LanKeys.isLan(src.key)) feeds.invalidate()
         src.pager.refresh()
         scope.launch { gridFor(src.key).scrollToItem(0) }
     }
@@ -378,6 +415,8 @@ class QuestTubeActivity : AppSystemActivity() {
                 }
             })
         }
+        // Phase 10: a folder on a media server. Its pages are asked of the server, never of YouTube.
+        is Page.NetworkFolder -> PageSource(page.key, page.title, pager(page.key, { true }) { c -> lan.page(page, c) }, "No folders or videos here.")
         is Page.Search -> page.query.takeIf { it.isNotBlank() }?.let { q ->
             // The filters are part of the key (issue #36): each combination is its own list, loaded once and
             // found again as it was when a filter is switched back.
@@ -415,7 +454,9 @@ class QuestTubeActivity : AppSystemActivity() {
         androidx.compose.runtime.key(src.key) {
             val pager = src.pager
             val feed by pager.state.collectAsState()
-            LaunchedEffect(pager) { pager.start() }
+            // A folder that failed while its server was off is asked for again when it is opened again: opening
+            // it is asking. (A YouTube page that failed waits for Try again: AGENTS.md, be gentle with YouTube.)
+            LaunchedEffect(pager) { if (page is Page.NetworkFolder && pager.state.value.pages == 0) pager.retry(); pager.start() }
             // Issue #25: arriving at Shorts from the left menu plays the run's first Short as soon as it loads.
             if (page == Page.Shorts) {
                 val first = feed.items.firstOrNull()
@@ -439,9 +480,12 @@ class QuestTubeActivity : AppSystemActivity() {
                 header = channel?.let { ch -> { ChannelHeader(ch, ::select) } } ?: searchFilterBar,
                 onRefresh = if (page is Page.Search) null else ({ refresh(src) }),
                 emptyText = src.emptyText,
-                tileActions = tileActions(src.key),
-                notice = playlistEdits.notice.value,
+                errorHelp = if (page is Page.NetworkFolder) "The media server didn't answer. Check that it is on, then try again." else "Check the headset's connection, then try again.",
+                // A file on a media server has no Watch later, no playlists and nothing to hide (Phase 10).
+                tileActions = if (page is Page.NetworkFolder) null else tileActions(src.key),
+                notice = if (page is Page.NetworkFolder) null else playlistEdits.notice.value,
                 watchedHere = { id -> watchedHere[id] },
+                placeholder = if (page is Page.NetworkFolder) ({ item -> if (item is PlaylistItem) com.questtube.ui.QtIcons.Folder else com.questtube.ui.QtIcons.Film }) else ({ null }),
             )
             playlistEdits.dialog.value?.let { d ->
                 PlaylistDialogView(d, onToggle = playlistEdits::toggle, onClose = { playlistEdits.closeDialog() })
@@ -488,6 +532,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private var shortsAutoplay = false
 
     private fun select(item: FeedItem) {
+        if (com.questtube.state.LanKeys.isLan(item.id)) { selectLan(item.id); return }
         if (item is VideoItem) {
             // Playlists, Watch later, Liked and Shorts play on in order; any other page starts no queue.
             val page = (store.state.value as? AppState.Browsing)?.page
@@ -504,6 +549,33 @@ class QuestTubeActivity : AppSystemActivity() {
             is ChannelItem -> Intent.SelectChannel(item.id)
         },
     )
+
+    /**
+     * A tile on a media server's folder page (Phase 10): a folder opens, a file plays, and the folder's other
+     * files are what plays next, in the server's order.
+     */
+    private fun selectLan(key: String) {
+        when (val entry = lan.entry(key)) {
+            is com.questtube.lan.LanEntry.Folder -> store.dispatch(Intent.Navigate(entry.page))
+            is com.questtube.lan.LanEntry.Video -> {
+                val folder = (store.state.value as? AppState.Browsing)?.page as? Page.NetworkFolder
+                if (folder != null) playQueue.value = PlayQueue(folder.key, folder.title, key)
+                store.dispatch(Intent.SelectLan(entry.video))
+            }
+            null -> Log.w(lanTag, "$key is not on any folder page loaded")
+        }
+    }
+
+    /** Playing [id]: a file's key plays the file; anything else is a YouTube video. */
+    private fun playIntent(id: String): Intent =
+        if (com.questtube.state.LanKeys.isLan(id)) lan.video(id)?.let { Intent.SelectLan(it) } ?: Intent.SelectVideo(id) else Intent.SelectVideo(id)
+
+    /** True, with a warning in the log, for a file's key: the YouTube paths below turn it away (R43). */
+    private fun notYouTube(id: String, what: String): Boolean {
+        if (!com.questtube.state.LanKeys.isLan(id)) return false
+        Log.w(lanTag, "$what was asked for a file's key and refused: nothing was sent to YouTube")
+        return true
+    }
 
     private fun gridFor(key: String) = grids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
     private var testJob: kotlinx.coroutines.Job? = null
@@ -660,6 +732,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private var stoppedAtMs = 0L
     /** What Try again does on the problem page, and whether it offers Play next (P5-9). */
     private var problemRetry: () -> Unit = {}
+    /** What the problem page's first button says: "Try again", or what else can be done (P10-6). */
+    private val problemRetryLabel = androidx.compose.runtime.mutableStateOf<String?>("Try again")
     private var problemOffersNext = false
     private var networkAttempts = 0
     private var networkJob: kotlinx.coroutines.Job? = null
@@ -770,6 +844,7 @@ class QuestTubeActivity : AppSystemActivity() {
         val screenPrefs = getSharedPreferences("screen", MODE_PRIVATE)
 
         CodecProbe.logDecoders()
+        CodecProbe.logLocalMediaDecoders()
         val glowFloor = GlowFloor(this).also { floor = it }
         // The screen rig: six panels hanging from one parent, shown by state (P3-2).
         ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
@@ -859,6 +934,7 @@ class QuestTubeActivity : AppSystemActivity() {
         account.start()
         playback.onError = ::onPlaybackError
         playback.onEnded = ::onVideoEnded
+        playback.onTracks = ::onFileTracks
         // The video panel is rebuilt for a new shape on the curved screen: the player lets go of its surface
         // first, and takes the shape from the chosen stream before the decoder starts, so it seldom has to.
         screen.beforeVideoRebuild = { playback.detachSurface() }
@@ -934,10 +1010,19 @@ class QuestTubeActivity : AppSystemActivity() {
             // Video to video (a skip, Up next, autoplay): the old one stops now and the spinner shows, instead of
             // it playing on for the several seconds the new one takes to resolve, which looks like nothing happened.
             if (wasVideo != null) playback.stop()
-            startVideo(nowVideo, 0, "$nowVideo watch")
-            loadWatchInfo(nowVideo)
-            trackHistory(nowVideo)
+            lanTracks.value = null
+            val file = (to as AppState.Watching).lan
+            if (file != null) {
+                // Phase 10: a file from a media server. No lookup, no details, no comments, no history report.
+                startLan(file)
+            } else {
+                startVideo(nowVideo, 0, "$nowVideo watch")
+                loadWatchInfo(nowVideo)
+                trackHistory(nowVideo)
+            }
         } else if (nowVideo == null && wasVideo != null) {
+            lanTracks.value = null
+            lanSilentOk = null
             showProjection(com.questtube.youtube.streams.VideoProjection.FLAT)
             testJob?.cancel()
             resuming.value = null
@@ -957,6 +1042,7 @@ class QuestTubeActivity : AppSystemActivity() {
      * reporting for this video; nothing is retried.
      */
     private fun trackHistory(videoId: String) {
+        if (notYouTube(videoId, "history")) return
         historyJob?.cancel()
         historyTrack = null
         historyStatus = "waiting for the first frame"
@@ -1031,6 +1117,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun press(w: Engagement.Write?) {
         w ?: return
         val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        if (notYouTube(videoId, "a rating, subscription or save")) return
         val channelId = watchInfo.value?.takeIf { it.videoId == videoId }?.page?.details?.channelId
         if (w is Engagement.Write.Subscribe && channelId == null) return
         val before = engagement.value
@@ -1109,13 +1196,13 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun playQueued(videoId: String) {
         playQueue.value = playQueue.value?.copy(videoId = videoId)
         playQueue.value?.let { q -> if (UpNext.queueNearEnd(queueVideos(q).map { it.id }, videoId)) pagers[q.sourceKey]?.loadMore() }
-        store.dispatch(Intent.SelectVideo(videoId))
+        store.dispatch(playIntent(videoId))
     }
 
     /** A related video leaves the playlist, as on YouTube. */
     private fun playRelated(videoId: String) {
         playQueue.value = null
-        store.dispatch(Intent.SelectVideo(videoId))
+        store.dispatch(playIntent(videoId))
     }
 
     /** Next: the playlist's next video, else the first related one. Returns what it chose, or null. */
@@ -1136,7 +1223,9 @@ class QuestTubeActivity : AppSystemActivity() {
      * of the video before it.
      */
     private fun relatedIds(videoId: String): List<String> =
-        watchInfo.value?.takeIf { it.videoId == videoId }?.related?.state?.value?.items.orEmpty().map { it.id }
+        // A file has nothing related: after the folder's last file, nothing plays (and never a YouTube video).
+        if (com.questtube.state.LanKeys.isLan(videoId)) emptyList()
+        else watchInfo.value?.takeIf { it.videoId == videoId }?.related?.state?.value?.items.orEmpty().map { it.id }
             .ifEmpty { previousRelated }
 
     /** The related list of the last video whose details loaded, kept for [relatedIds]. */
@@ -1214,8 +1303,10 @@ class QuestTubeActivity : AppSystemActivity() {
                             val related = info?.related?.state?.collectAsState()?.value
                             val q = playQueue.value
                             val queueItems = q?.let { pagers[it.sourceKey]?.state?.collectAsState()?.value?.items }
+                            val file = st.lan != null
                             UpNextPanel(
-                                queue = q?.let { QueueView(it.title, queueItems.orEmpty().filterIsInstance<VideoItem>(), st.videoId) },
+                                // A folder's "3 of 547" counts the whole folder, not only the pages loaded so far.
+                                queue = q?.let { QueueView(it.title ?: if (file) "Folder" else null, queueItems.orEmpty().filterIsInstance<VideoItem>(), st.videoId, total = if (file) lan.videoCount(it.sourceKey) else null) },
                                 related = related,
                                 active = st.menusVisible,
                                 autoplay = autoplaySetting.value,
@@ -1223,9 +1314,11 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onAutoplay = ::setAutoplay,
                                 onQueued = ::playQueued,
                                 onRelated = ::playRelated,
-                                onLoadMore = { info?.related?.loadMore() },
+                                // A file's list is its folder, which pages as the list nears its end (Phase 10).
+                                onLoadMore = { if (file) q?.let { pagers[it.sourceKey]?.loadMore() } else info?.related?.loadMore() },
                                 onRetry = { info?.related?.retry() },
                                 watchedHere = { id -> watchedHere[id] },
+                                showRelated = !file,
                             )
                         }
                     }
@@ -1243,6 +1336,7 @@ class QuestTubeActivity : AppSystemActivity() {
 
     /** One `next` request for the video's details; comments wait until the left panel shows (P5-3). */
     private fun loadWatchInfo(videoId: String) {
+        if (notYouTube(videoId, "details")) return
         watchJob?.cancel()
         watchInfo.value?.related?.state?.value?.items?.map { it.id }?.takeIf { it.isNotEmpty() }?.let { previousRelated = it }
         watchInfo.value = WatchInfo(videoId)
@@ -1277,7 +1371,74 @@ class QuestTubeActivity : AppSystemActivity() {
         }
     }
 
+    /**
+     * Phase 10 (P10-4): plays a file from a media server, from [startMs]. The file's address goes straight
+     * to the player. Everything a YouTube video brings with it is cleared: its details, its related list,
+     * your rating. The log gets the kind of file and its size, never its name or address.
+     */
+    private fun startLan(file: com.questtube.state.LanVideo, startMs: Long = 0) {
+        testJob?.cancel()
+        watchJob?.cancel()
+        started.value = null
+        watchInfo.value = null
+        previousRelated = emptyList()
+        engagement.value = Engagement()
+        engagementNotice.value = null
+        resuming.value = null
+        upNextList.value = androidx.compose.foundation.lazy.LazyListState()
+        historyStatus = "not reported: a file from a media server"
+        showProjection(com.questtube.youtube.streams.VideoProjection.FLAT)
+        val label = "lan ${file.mime ?: "video"}" + (file.sizeBytes?.let { " " + com.questtube.lan.LanTiles.size(it) } ?: "")
+        Log.i(lanTag, "playing ${file.key} from ${startMs / 1000} s: $label, picture size ${if (file.width != null && file.height != null) "given by the server" else "to be read from the file"}")
+        playback.playFile(file.url, "${file.key} $label", file.width, file.height, startMs)
+    }
+
+    /**
+     * P10-6: what the player read from a file before decoding anything. A picture the headset cannot decode
+     * stops it with the reason. Sound it cannot decode stops it once, to ask: it can play silent.
+     */
+    private fun onFileTracks(tracks: com.questtube.playback.FileTracks) {
+        val file = (store.state.value as? AppState.Watching)?.lan ?: return
+        lanTracks.value = tracks
+        Log.i(lanTag, "${file.key}: picture ${tracks.pictureLine() ?: "none"}; sound ${tracks.soundLine() ?: "none"}" +
+            (if (tracks.pictureCantPlay) "; picture NOT playable" else "") + if (tracks.soundCantPlay) "; sound NOT playable" else "")
+        val cant = tracks.cantPlayReason()
+        val silent = tracks.silentReason()
+        if (cant != null) {
+            playback.stop()
+            // The headset will not grow a decoder: no "Try again", only the folder's next file if there is one.
+            showProblem(cant, offerNext = true, retryLabel = null) { startLan(file) }
+        } else if (silent != null && lanSilentOk != file.key) {
+            playback.stop()
+            showProblem("$silent It can play without sound.", offerNext = true, retryLabel = "Play without sound") { lanSilentOk = file.key; startLan(file) }
+        }
+    }
+
+    /** P10-6: a file stopped. A server that stopped answering is tried again a few times; nothing else is. */
+    private fun onFileError(file: com.questtube.state.LanVideo, f: PlaybackController.Failure) {
+        stoppedAtMs = f.positionMs
+        if (f.httpCode == null && f.network) {
+            val wait = Failures.networkRetryDelay(networkAttempts)
+            if (wait == null) {
+                Log.w(lanTag, "${file.key}: the server still isn't answering after $networkAttempts tries: Try again offered")
+                showProblem(Failures.SERVER_SILENT, offerNext = false) { networkAttempts = 0; retryConnection(file.key) }
+            } else {
+                networkAttempts++
+                Log.i(lanTag, "${file.key}: the server stopped answering at ${f.positionMs / 1000} s: try $networkAttempts in ${wait / 1000} s")
+                showProblem(Failures.CONNECTION_LOST, offerNext = false) { retryConnection(file.key) }
+                networkJob?.cancel()
+                networkJob = scope.launch { kotlinx.coroutines.delay(wait); retryConnection(file.key) }
+            }
+            return
+        }
+        Log.w(lanTag, "${file.key}: stopped at ${f.positionMs / 1000} s, ${f.httpCode?.let { "HTTP $it" } ?: f.codeName}")
+        playback.stop()
+        val at = f.positionMs
+        showProblem(Failures.file(f.httpCode, f.codeName), offerNext = true) { startLan(file, at) }
+    }
+
     private fun startVideo(videoId: String, startMs: Long, label: String, delayMs: Long = 0, startAt: () -> Long = { startMs }) {
+        if (notYouTube(videoId, "a stream lookup")) return
         testJob?.cancel()
         started.value = null
         testJob = scope.launch {
@@ -1333,8 +1494,9 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     /** P5-9: the screen shows [reason] in place of the video, with Try again and, if [offerNext], Play next. */
-    private fun showProblem(reason: String, offerNext: Boolean, retry: () -> Unit) {
+    private fun showProblem(reason: String, offerNext: Boolean, retryLabel: String? = "Try again", retry: () -> Unit) {
         Log.w(QuestLog.tag("Playback"), "showing: $reason")
+        problemRetryLabel.value = retryLabel
         problemRetry = retry
         problemOffersNext = offerNext
         playbackProblem.value = reason
@@ -1346,7 +1508,10 @@ class QuestTubeActivity : AppSystemActivity() {
      * [Recovery.delayMs] allows, and resumes where it stopped, once per video. A second refusal falls back once to a lower quality from the same lookup ([fallBack]); after that it stops with a message and Try again. Nothing else asks again by itself.
      */
     private fun onPlaybackError(f: PlaybackController.Failure) {
-        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        val watching = store.state.value as? AppState.Watching ?: return
+        // Phase 10: a file from a media server has its own, shorter, way of failing. No YouTube recovery.
+        watching.lan?.let { onFileError(it, f); return }
+        val videoId = watching.videoId
         val positionMs = f.positionMs
         stoppedAtMs = positionMs
         val tag = QuestLog.tag("Playback")
@@ -1428,8 +1593,10 @@ class QuestTubeActivity : AppSystemActivity() {
 
     /** Try again on the problem page: your own action, so it may resolve again. */
     private fun retryVideo() {
-        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return
+        val watching = store.state.value as? AppState.Watching ?: return
+        val videoId = watching.videoId
         playbackProblem.value = null
+        watching.lan?.let { startLan(it, stoppedAtMs); return }
         startVideo(videoId, stoppedAtMs, "$videoId watch (try again)")
     }
 
@@ -1622,7 +1789,17 @@ class QuestTubeActivity : AppSystemActivity() {
                         val s by store.state.collectAsState()
                         FadeInOnChange(s::class) {
                         when (val st = s) {
-                            is AppState.Watching -> VideoDetailsPanel(
+                            is AppState.Watching -> if (st.lan != null) {
+                                // P10-5: a file's own facts. The length is the player's when the server gave none.
+                                val length by androidx.compose.runtime.produceState(-1L, st.videoId) {
+                                    while (true) { value = playback.durationMs; delay(1000) }
+                                }
+                                // A Matroska file states no frame rate: the player measures it in the first second.
+                                val rate by androidx.compose.runtime.produceState<Float?>(null, st.videoId) {
+                                    while (value == null) { value = playback.frameRate; delay(1000) }
+                                }
+                                com.questtube.ui.LanDetailsPanel(st.lan, lanTracks.value?.withFrameRate(rate), length)
+                            } else VideoDetailsPanel(
                                 info = watchInfo.value?.takeIf { it.videoId == st.videoId },
                                 active = st.menusVisible,
                                 listState = detailsList.value,
@@ -1793,7 +1970,9 @@ class QuestTubeActivity : AppSystemActivity() {
      * they load. Read in composition: [watchInfo] is replaced at every video, which redraws the bar.
      */
     private fun playingTitle(): String? {
-        val id = (store.state.value as? AppState.Watching)?.videoId ?: return null
+        val w = store.state.value as? AppState.Watching ?: return null
+        w.lan?.let { return it.title }
+        val id = w.videoId
         return watchInfo.value?.takeIf { it.videoId == id }?.page?.details?.title
     }
 
@@ -1859,12 +2038,12 @@ class QuestTubeActivity : AppSystemActivity() {
         "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
         "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
             ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
-        "upnext" -> watchInfo.value?.let { w ->
+        "upnext" -> (store.state.value as? AppState.Watching)?.let { w ->
             val q = playQueue.value
             val ids = q?.let { queueVideos(it).map { v -> v.id } }
-            val related = w.related?.state?.value
-            "up next: " + (if (q != null) "playlist ${ids!!.indexOf(w.videoId) + 1} of ${ids.size}" else "no playlist") +
-                ", related ${related?.items?.size ?: 0} in ${related?.pages ?: 0} pages, next ${UpNext.next(ids, w.videoId, related?.items.orEmpty().map { it.id }) ?: "-"}" +
+            val related = watchInfo.value?.takeIf { it.videoId == w.videoId }?.related?.state?.value
+            "up next: " + (if (q != null) "${if (w.lan != null) "folder" else "playlist"} ${ids!!.indexOf(w.videoId) + 1} of ${ids.size}" else "no playlist") +
+                ", related ${related?.items?.size ?: 0} in ${related?.pages ?: 0} pages, next ${UpNext.next(ids, w.videoId, relatedIds(w.videoId)) ?: "-"}" +
                 ", autoplay ${autoplaySetting.value}"
         } ?: "not watching"
         "next" -> playNext("next")?.let { "next: $it" } ?: "nothing up next"
@@ -1908,6 +2087,10 @@ class QuestTubeActivity : AppSystemActivity() {
         "search-filter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }
             ?.let { "search \u201c${it.query}\u201d, filters ${it.filters.key}, bar \u201c${searchText.value.replace("\n", "\\n")}\u201d" }
             ?: "not on search; the next search starts with ${searchFilters.key}"
+        // How many requests have gone to YouTube: unchanged across a file from a media server (R43).
+        "requests" -> "requests to YouTube since the app started: ${innerTubeRequests.get()} to its API, ${NewPipeResolver().requestCount} by the stream lookup"
+        // The grid's next page, as scrolling near its end asks for it.
+        "more" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.loadMore(); "asked for more of ${it.key}" } ?: "not on a grid page"
         "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
             src.pager.state.value.let { f ->
                 "${src.key}: ${f.items.size} items (fingerprint ${"%08x".format(f.items.map { it.id }.hashCode())}), ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
@@ -2105,6 +2288,12 @@ class QuestTubeActivity : AppSystemActivity() {
             val arg = command.removePrefix("floor").trim()
             if (arg.isEmpty()) f.describe()
             else arg.toFloatOrNull()?.let { f.base = it; f.describe() } ?: "floor takes a linear grey, such as 0.008"
+        } else if (command.startsWith("grid ")) {
+            // `grid <n>`: scrolls the grid showing to its nth tile (from 1), as the stick would, to check that Back keeps the place.
+            val n = command.removePrefix("grid ").trim().toIntOrNull()
+            val src = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)
+            if (n == null || src == null) "grid takes a tile's number, on a grid page"
+            else { scope.launch { gridFor(src.key).scrollToItem(n - 1) }; "scrolling ${src.key} to tile $n" }
         } else if (command.startsWith("open ")) {
             // `open <n>`: select the nth tile (from 1) on the grid showing, as a click would.
             val n = command.removePrefix("open ").trim().toIntOrNull()
@@ -2150,6 +2339,8 @@ class QuestTubeActivity : AppSystemActivity() {
             intent(Intent.SelectVideo(command.removePrefix("select ").trim()))
         } else if (command.startsWith("channel ")) {
             intent(Intent.SelectChannel(command.removePrefix("channel ").trim()))
+        } else if (command == "lan" || command.startsWith("lan ")) {
+            lanCommand(command.removePrefix("lan").trim())
         } else if (command.startsWith("play ")) {
             val args = command.removePrefix("play ").trim().split(' ')
             val id = args[0]
@@ -2183,6 +2374,43 @@ class QuestTubeActivity : AppSystemActivity() {
         return describe(store.state.value)
     }
 
+    /**
+     * Debug, Phase 10: the Network page without a controller. `lan` reports the servers; `lan scan` is the
+     * page's Scan again; `lan add <address>` its Add; `lan open <n>` opens the nth server (from 1) and
+     * `lan forget <n>` forgets it; `lan tracks` says what the player read from the file playing; `lan url
+     * <address>` plays a plain address outside any page, to try the network rule. Folders and files are
+     * opened with `open <n>`, like any grid. Answers carry counts and kinds, never a name or an address.
+     */
+    private fun lanCommand(args: String): String {
+        val servers = lan.state.value
+        val word = args.substringBefore(' ')
+        val rest = args.substringAfter(' ', "").trim()
+        fun nth(): com.questtube.lan.LanServer? = rest.toIntOrNull()?.let { servers.servers.getOrNull(it - 1) }
+        return when (word) {
+            "" -> "${servers.servers.size} servers (${servers.servers.count { it.online == true }} answering, ${servers.servers.count { it.online == false }} not)" +
+                (if (servers.scanning) ", scanning" else "") + (if (servers.adding) ", adding" else "") + (if (servers.scanned) ", scanned" else ", not scanned yet") +
+                ", notice ${servers.notice ?: "-"}"
+            "scan" -> { lan.scan(); "scan asked for" }
+            "add" -> if (rest.isEmpty()) "lan add takes an address" else { lan.add(rest); "add asked for" }
+            "open" -> nth()?.let { s -> if (s.online != true) "that server is not answering" else intent(Intent.Navigate(lan.root(s))) } ?: "lan open takes a server's number, 1 to ${servers.servers.size}"
+            "forget" -> nth()?.let { lan.forget(it.id); "forgotten; ${lan.state.value.servers.size} left" } ?: "lan forget takes a server's number, 1 to ${servers.servers.size}"
+            "tracks" -> lanTracks.value?.let { t ->
+                "picture ${t.pictureLine() ?: "none"} (${if (t.pictureCantPlay) "NOT playable" else "playable"}); sound ${t.soundLine() ?: "none"} " +
+                    "(${if (t.soundCantPlay) "NOT playable" else "playable"}); silent allowed ${lanSilentOk != null}"
+            } ?: "no file's tracks read"
+            "url" -> if (!rest.startsWith("http://") && !rest.startsWith("https://")) "lan url takes an http address"
+                else if (store.state.value is AppState.Watching) "leave the video first (back), then play"
+                else {
+                    testJob?.cancel()
+                    playbackProblem.value = null
+                    directPlayback = true
+                    playback.play(rest, "lan url")
+                    "playing lan url"
+                }
+            else -> "lan takes nothing, scan, add, open, forget, tracks or url"
+        }
+    }
+
     private fun pageFor(name: String): Page? = when (name.substringBefore(' ')) {
         "home" -> Page.Home
         "subscriptions" -> Page.Subscriptions
@@ -2195,6 +2423,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "settings" -> Page.Settings
         "account" -> Page.Account
         "diagnostics" -> Page.Diagnostics
+        "network" -> Page.Network
         "search" -> Page.Search(name.substringAfter(' ', ""), searchFilters)
         "playlist" -> name.substringAfter(' ', "").takeIf { it.isNotBlank() }?.let { Page.Playlist(it) }
         else -> null
@@ -2329,6 +2558,19 @@ class QuestTubeActivity : AppSystemActivity() {
                                 )
                             } else if (st.page == Page.Settings) {
                                 SettingsPage(overVideo = false)
+                            } else if (st.page == Page.Network) {
+                                // Phase 10: the first visit in a run of the app searches the network once.
+                                LaunchedEffect(Unit) { lan.open() }
+                                val servers by lan.state.collectAsState()
+                                com.questtube.ui.NetworkPage(
+                                    state = servers,
+                                    listState = lanList,
+                                    address = lanAddress,
+                                    onScan = { lan.scan() },
+                                    onOpen = { store.dispatch(Intent.Navigate(lan.root(it))) },
+                                    onForget = { lan.forget(it.id) },
+                                    onAdd = { lan.add(it) },
+                                )
                             } else if (st.page == Page.Diagnostics) {
                                 // The resolvers' state is read on arrival and again after each check run.
                                 LaunchedEffect(diagnosticsRunning.value) { refreshResolverHealth() }
@@ -2371,6 +2613,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                     spinning = !playing,
                                     onRetry = { playbackProblem.value = null; problemRetry() },
                                     onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,
+                                    retryLabel = problemRetryLabel.value,
                                 )
                             }
                         }

@@ -13,6 +13,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.common.Player
@@ -72,6 +73,7 @@ class PlaybackController(context: Context) {
         private set
 
     init {
+        player.setVideoFrameMetadataListener { presentationTimeUs, _, _, _ -> measuredRate.frame(presentationTimeUs) }
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoDecoderInitialized(
                 eventTime: AnalyticsListener.EventTime,
@@ -81,6 +83,41 @@ class PlaybackController(context: Context) {
             ) {
                 this@PlaybackController.decoderName = decoderName
                 Log.i(tag, "video decoder $decoderName (${hardwareLabel(decoderName)}), started in ${initializationDurationMs} ms")
+            }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                Log.i(tag, "audio decoder $decoderName")
+            }
+
+            /**
+             * What the file holds and what the headset can play of it, one line a track. A YouTube stream
+             * is chosen to fit the decoders beforehand; a file from a media server is whatever it is, and
+             * this line is where an unplayable sound track or picture shows (P10-0).
+             */
+            override fun onTracksChanged(eventTime: AnalyticsListener.EventTime, tracks: androidx.media3.common.Tracks) {
+                if (tracks.groups.isEmpty()) return
+                val read = fileTracks(tracks)
+                if (awaitingShape) shapeKnown(read.shownSize)
+                onTracks?.invoke(read)
+                for (group in tracks.groups) {
+                    val kind = when (group.type) { C.TRACK_TYPE_VIDEO -> "video"; C.TRACK_TYPE_AUDIO -> "audio"; C.TRACK_TYPE_TEXT -> "text"; else -> continue }
+                    for (i in 0 until group.length) {
+                        val f = group.getTrackFormat(i)
+                        val shape = when (group.type) {
+                            C.TRACK_TYPE_VIDEO -> "${f.width}x${f.height}" + (if (f.frameRate > 0) " at ${"%.3f".format(f.frameRate)}" else "") +
+                                (f.colorInfo?.takeIf { it.isValid }?.let { " colour ${it.toLogString()}" } ?: "")
+                            C.TRACK_TYPE_AUDIO -> "${f.channelCount} ch ${f.sampleRate} Hz"
+                            else -> f.language ?: "-"
+                        }
+                        Log.i(tag, "track $kind ${f.sampleMimeType ?: "?"} (${f.codecs ?: "-"}) $shape: " +
+                            (if (group.isTrackSupported(i)) "playable" else "NOT playable here") + if (group.isTrackSelected(i)) ", chosen" else "")
+                    }
+                }
             }
 
             override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
@@ -145,8 +182,12 @@ class PlaybackController(context: Context) {
     val isPlaying: Boolean get() = player.isPlaying
     val isReady: Boolean get() = player.playbackState == Player.STATE_READY
     val decodedSize: VideoSize get() = videoSize
-    /** The playing video's frame rate as the decoder was given it, or null while unknown (P7-1). */
-    val frameRate: Float? get() = player.videoFormat?.frameRate?.takeIf { it > 0f }
+    /**
+     * The playing video's frame rate as the decoder was given it, or null while unknown (P7-1). A file whose
+     * container states none (Matroska) gets the rate measured from its first frames, about a second in.
+     */
+    val frameRate: Float? get() = player.videoFormat?.frameRate?.takeIf { it > 0f } ?: measuredRate.fps
+    private val measuredRate = FrameRateMeter()
     val hasError: Boolean get() = player.playerError != null
 
     /**
@@ -178,20 +219,107 @@ class PlaybackController(context: Context) {
      */
     var onChosenSize: ((width: Int, height: Int) -> Unit)? = null
 
+    /**
+     * Told on the main thread what the media holds, once the player has read it and before anything is
+     * decoded (Phase 10): for a file from a media server, whether its picture and sound can play here.
+     */
+    var onTracks: ((FileTracks) -> Unit)? = null
+
+    /** The video panel's surface, kept so it can be given back to the player after [awaitingShape]. */
+    private var surface: Surface? = null
+
+    /**
+     * A file whose picture size the server did not give is starting (P10-4, R42). The player holds no surface
+     * until the size is read from the file and the screen has taken its shape, so the curved screen's panel
+     * is never rebuilt under a running decoder. Until then the decoder draws to nothing and no frame counts
+     * as shown.
+     */
+    private var awaitingShape = false
+
     /** Called by the video panel when its surface exists. */
     fun setSurface(surface: Surface) {
+        this.surface = surface
+        if (awaitingShape) {
+            Log.i(tag, "video surface ready; waiting for the picture's shape")
+            return
+        }
         player.setVideoSurface(surface)
         Log.i(tag, "video surface attached")
     }
 
     /** Lets go of the video surface, so its panel can be destroyed. The next panel's surface is set by [setSurface]. */
     fun detachSurface() {
+        surface = null
         player.clearVideoSurface()
         Log.i(tag, "video surface detached")
     }
 
-    /** A plain URL, such as a public test stream. */
-    fun play(uri: String, label: String) = start(label) { player.setMediaItem(MediaItem.fromUri(uri)) }
+    /** The file's picture size is read, or it has none: the screen takes the shape, then the player its surface. */
+    private fun shapeKnown(size: Pair<Int, Int>?) {
+        awaitingShape = false
+        if (size != null) {
+            Log.i(tag, "picture ${size.first}x${size.second} read from the file before the surface is attached")
+            // On the curved screen a new shape rebuilds the video panel, which forgets the surface here
+            // ([detachSurface]); the new panel's surface then arrives through [setSurface].
+            onChosenSize?.invoke(size.first, size.second)
+        }
+        surface?.let { player.setVideoSurface(it); Log.i(tag, "video surface attached") }
+    }
+
+    private fun fileTracks(tracks: androidx.media3.common.Tracks): FileTracks {
+        val video = ArrayList<FileTracks.Track>()
+        val audio = ArrayList<FileTracks.Track>()
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO && group.type != C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                val f = group.getTrackFormat(i)
+                val track = FileTracks.Track(
+                    mime = f.sampleMimeType,
+                    playable = group.isTrackSupported(i),
+                    chosen = group.isTrackSelected(i),
+                    width = maxOf(f.width, 0),
+                    height = maxOf(f.height, 0),
+                    frameRate = if (f.frameRate > 0f) f.frameRate else 0f,
+                    pixelRatio = f.pixelWidthHeightRatio,
+                    rotation = f.rotationDegrees,
+                    channels = maxOf(f.channelCount, 0),
+                    hdr = f.colorInfo?.let { it.colorTransfer == C.COLOR_TRANSFER_ST2084 || it.colorTransfer == C.COLOR_TRANSFER_HLG } == true,
+                )
+                if (group.type == C.TRACK_TYPE_VIDEO) video += track else audio += track
+            }
+        }
+        return FileTracks(video, audio)
+    }
+
+    /**
+     * A plain URL: a public test stream, or a file on a media server on the local network (P10-0). When the
+     * picture's size is known beforehand, the screen is told before the decoder starts, as for YouTube.
+     */
+    fun play(uri: String, label: String, width: Int? = null, height: Int? = null) {
+        streamRequests = null
+        fileSession = true
+        if (width != null && height != null && width > 0 && height > 0) onChosenSize?.invoke(width, height)
+        start(label) { player.setMediaItem(MediaItem.fromUri(uri)) }
+    }
+
+    /**
+     * A file on a media server on the local network, from [startMs] (P10-4): a plain request with none of
+     * YouTube's headers or request rewriting. When the server gave the picture's size the screen takes its
+     * shape now, as for YouTube. When it did not, the player starts with no surface and the shape is read
+     * from the file first ([awaitingShape]).
+     */
+    fun playFile(uri: String, label: String, width: Int?, height: Int?, startMs: Long = 0) {
+        streamRequests = null
+        fileSession = true
+        val known = width != null && height != null && width > 0 && height > 0
+        if (known) onChosenSize?.invoke(width!!, height!!)
+        // A server on the same network answers at once or not at all: a short wait to connect, and one more
+        // try, so a server that is off shows as that within seconds. (The defaults, 8 s four times over, left
+        // an unbuffered seek waiting 35 s: measured 21 Dec 2026.) Data already loaded keeps playing meanwhile.
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(FILE_CONNECT_TIMEOUT_MS)
+        val source = ProgressiveMediaSource.Factory(http).setLoadErrorHandlingPolicy(FilePolicy).createMediaSource(MediaItem.fromUri(uri))
+        start(label, holdSurface = !known) { player.setMediaSource(source, startMs) }
+    }
 
     /**
      * A resolved YouTube video. On demand: the chosen video and audio streams joined by a generated DASH
@@ -199,6 +327,8 @@ class PlaybackController(context: Context) {
      */
     /** The current session's rewritten stream requests (R29), counted for the session line. */
     private var streamRequests: StreamRequests? = null
+    /** The session is a file from a media server ([playFile]); read on the player's thread for the trace. */
+    @Volatile private var fileSession = false
 
     fun play(streams: ResolvedStreams, selection: Selection?, label: String, startMs: Long = 0) {
         // The agent is a default header, so StreamRequests can set the visionOS one per request (R29).
@@ -208,6 +338,7 @@ class PlaybackController(context: Context) {
             .setKeepPostFor302Redirects(true)
             .setAllowCrossProtocolRedirects(false)
         val requests = StreamRequests().also { streamRequests = it }
+        fileSession = false
         // Bounded pieces outside, so each piece is its own request with its own rn (R29).
         val upstream = ChunkedDataSource.Factory(androidx.media3.datasource.ResolvingDataSource.Factory(plain) { requests.transform(it) })
         val http: androidx.media3.datasource.DataSource.Factory =
@@ -224,15 +355,25 @@ class PlaybackController(context: Context) {
         start(label) { player.setMediaSource(source, startMs) }
     }
 
-    private fun start(label: String, setMedia: () -> Unit) {
+    private fun start(label: String, holdSurface: Boolean = false, setMedia: () -> Unit) {
         endSession("replaced")
         firstFrameShown = false
+        if (holdSurface) {
+            // The panel keeps its surface; the player gets it back from [shapeKnown].
+            if (!awaitingShape) player.clearVideoSurface()
+            awaitingShape = true
+        } else if (awaitingShape) {
+            // The file before this one never got as far as its shape: the surface is still held back.
+            awaitingShape = false
+            surface?.let { player.setVideoSurface(it) }
+        }
         startedAt = android.os.SystemClock.elapsedRealtime()
         this.label = label
         sessionLogged = false
         trace.reset()
         stalls = 0
         wasReady = false
+        measuredRate.reset()
         setMedia()
         player.prepare()
         player.playWhenReady = true
@@ -338,7 +479,9 @@ class PlaybackController(context: Context) {
     }
 
     private fun describe(info: LoadEventInfo, data: MediaLoadData): String {
-        val itag = info.dataSpec.uri.getQueryParameter("itag") ?: info.dataSpec.uri.lastPathSegment ?: "?"
+        // A file from a media server: its address ends in its name or its path on the server, which is the
+        // owner's library and stays out of the trace (R46).
+        val itag = if (fileSession) "file" else info.dataSpec.uri.getQueryParameter("itag") ?: info.dataSpec.uri.lastPathSegment ?: "?"
         val type = when (data.trackType) { androidx.media3.common.C.TRACK_TYPE_VIDEO -> "v"; androidx.media3.common.C.TRACK_TYPE_AUDIO -> "a"; else -> "-" }
         val media = if (data.mediaStartTimeMs == androidx.media3.common.C.TIME_UNSET) "" else " media ${data.mediaStartTimeMs / 1000.0}s"
         return "$type itag $itag bytes ${info.dataSpec.position}+${info.dataSpec.length}$media"
@@ -357,6 +500,14 @@ class PlaybackController(context: Context) {
      * AGENTS.md: never retry a 4xx. Media3's default policy retries any HTTP error a few times (R29's trace
      * showed a 403 asked for five times). A 4xx now fails the load at once; other errors keep the default.
      */
+    /** A file from a media server: one more try inside the player, then the app's own tries and message (P10-6). */
+    private object FilePolicy : DefaultLoadErrorHandlingPolicy(1) {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            return if (code != null && code in 400..499) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+        }
+    }
+
     private object NoRetryOn4xx : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
@@ -366,5 +517,7 @@ class PlaybackController(context: Context) {
 
     companion object {
         const val SEEK_STEP_MS = 10_000L
+        /** How long a media server on the local network gets to accept a connection. */
+        const val FILE_CONNECT_TIMEOUT_MS = 4_000
     }
 }

@@ -46,6 +46,20 @@ Each appears in the reference images and was chosen on 16 Dec 2026.
 | EXT-2 | Like, subscribe, and save to Watch Later. |
 | EXT-3 | Live streams. |
 
+## Local network media
+
+Added 21 Dec 2026 at the owner's request (`08-dlna.md`, Phase 10). Video only.
+
+| ID | Requirement |
+| --- | --- |
+| LAN-1 | Find the media servers (DLNA) on the home network: a scan when the Network page opens and when asked. A server can also be added by its address. Servers are remembered. |
+| LAN-2 | Browse a server's folders and video files, with Back through the folders. |
+| LAN-3 | Play a video file on the same screen, with the same controls as a YouTube video. The folder's other videos are Up next. |
+| LAN-4 | Nothing about a file is sent to YouTube. |
+| LAN-5 | A file that cannot play says why: no decoder for its picture, no decoder for its sound (it can play silent), or the server not answering. |
+
+Not in it: subtitles, resume positions, music, photos, DTS and TrueHD sound (D15), a Jellyfin login (D16).
+
 ## Nice to have
 
 | ID | Requirement |

@@ -2,6 +2,7 @@ package com.questtube.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +23,8 @@ fun PlaceholderScreen(
     spinning: Boolean = true,
     onRetry: () -> Unit = {},
     onNext: (() -> Unit)? = null,
+    /** What the first button says: "Try again", or what else can be done about [problem]. Null: nothing can, and there is no such button. */
+    retryLabel: String? = "Try again",
 ) {
     QtTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Qt.Background) {
@@ -39,9 +42,11 @@ fun PlaceholderScreen(
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp),
                     ) {
-                        Text(problem, style = MaterialTheme.typography.titleLarge, color = Qt.Text)
+                        Text(problem, style = MaterialTheme.typography.titleLarge, color = Qt.Text,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 80.dp))
                         androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
-                            QtButton("Try again", icon = QtIcons.Refresh, onClick = onRetry)
+                            if (retryLabel != null) QtButton(retryLabel, icon = if (retryLabel == "Try again") QtIcons.Refresh else QtIcons.Play, onClick = onRetry)
                             if (onNext != null) QtButton("Play next", icon = QtIcons.Play, onClick = onNext)
                         }
                     }

@@ -76,6 +76,24 @@ object QtIcons {
     val Bell = icon(line(BELL), line("M10 21 a2.2 2.2 0 0 0 4 0"))
     val BellOn = icon(solid(BELL), line("M10 21 a2.2 2.2 0 0 0 4 0"))
     val Bolt = icon(solid("M13 2.5 L5.5 13.5 H11.5 L10.5 21.5 L18.5 10 H12.5 Z"))
+    /** Three machines on one wire: the media servers on the local network (Phase 10). */
+    val Network = icon(
+        line("M9 3 H15 V8 H9 Z"), line("M12 8 V12"), line("M5 12 H19"), line("M5 12 V16"), line("M19 12 V16"),
+        line("M2.5 16 H7.5 V21 H2.5 Z"), line("M16.5 16 H21.5 V21 H16.5 Z"),
+    )
+    /** Two drive bays: one media server. */
+    val Server = icon(
+        line("M5 4 H19 a1.5 1.5 0 0 1 1.5 1.5 V9 a1.5 1.5 0 0 1 -1.5 1.5 H5 a1.5 1.5 0 0 1 -1.5 -1.5 V5.5 a1.5 1.5 0 0 1 1.5 -1.5 Z"),
+        line("M5 13.5 H19 a1.5 1.5 0 0 1 1.5 1.5 V18.5 a1.5 1.5 0 0 1 -1.5 1.5 H5 a1.5 1.5 0 0 1 -1.5 -1.5 V15 a1.5 1.5 0 0 1 1.5 -1.5 Z"),
+        line("M7.5 7.25 H7.6"), line("M7.5 16.75 H7.6"),
+    )
+    /** A folder on a media server. */
+    val Folder = icon(line("M3 6.5 a1.5 1.5 0 0 1 1.5 -1.5 H9.5 L11.5 7.5 H19.5 a1.5 1.5 0 0 1 1.5 1.5 V18 a1.5 1.5 0 0 1 -1.5 1.5 H4.5 a1.5 1.5 0 0 1 -1.5 -1.5 Z"))
+    /** A frame with a play mark: a video file that comes with no picture of its own. */
+    val Film = icon(
+        line("M4.5 5 H19.5 a1.5 1.5 0 0 1 1.5 1.5 V17.5 a1.5 1.5 0 0 1 -1.5 1.5 H4.5 a1.5 1.5 0 0 1 -1.5 -1.5 V6.5 a1.5 1.5 0 0 1 1.5 -1.5 Z"),
+        solid("M10 9 L15 12 L10 15 Z"),
+    )
 }
 
 /** An icon in the panel's ink. Icons carry no meaning by themselves here: each sits beside a label or a state. */
