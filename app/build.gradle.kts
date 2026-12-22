@@ -23,7 +23,7 @@ android {
         targetSdk = 34
         // Issue #24: one number, shown as "v1" on Settings' Account card. Raised by one with each pull
         // request to main that changes the app (AGENTS.md). It is the versionCode too, so it only goes up.
-        val appVersion = 6
+        val appVersion = 7
         versionCode = appVersion
         versionName = "$appVersion"
         // Until your own account signs in (end of Phase 7), the app writes (like, subscribe, save) only on

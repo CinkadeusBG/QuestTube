@@ -48,6 +48,8 @@ object LockupParser {
                     isLive = live,
                     immersive = com.questtube.youtube.streams.VideoProjection.fromBadges(rowBadges),
                     watchedPercent = WatchedPercent.of(image),
+                    resumeSeconds = WatchedPercent.resumeSeconds(
+                        l.obj("rendererContext")?.obj("commandContext")?.obj("onTap")?.obj("innertubeCommand")?.obj("watchEndpoint")),
                 )
             }
             "LOCKUP_CONTENT_TYPE_PLAYLIST" -> PlaylistItem(

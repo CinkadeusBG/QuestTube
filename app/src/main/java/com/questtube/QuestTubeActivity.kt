@@ -146,6 +146,8 @@ class QuestTubeActivity : AppSystemActivity() {
     /** The account in use changes: drop its pages and feed cache, and rebuild the screen's pages (P7-0). */
     private fun forgetAccountData() {
         watchedHere.clear()
+        leftAtMs.clear()
+        chosenTile = null
         pagers.clear()
         grids.clear()
         channelPages.clear()
@@ -182,6 +184,9 @@ class QuestTubeActivity : AppSystemActivity() {
      */
     private fun playlistChanged(playlistId: String, videoId: String, added: Boolean) {
         feeds.invalidate()
+        // Issue #40: Watch later ticked in the list while watching shows on the card's button at once.
+        if (playlistId == com.questtube.youtube.actions.YouTubeActions.WATCH_LATER && (store.state.value as? AppState.Watching)?.videoId == videoId &&
+            com.questtube.state.Engagement.Kind.SAVE !in engagement.value.pending) engagement.value = engagement.value.copy(saved = added)
         val id = playlistId.removePrefix("VL")
         // Watch later has its own page, and opens as a playlist from the Playlists page too.
         val keys = listOf("playlist:$id") + if (id == com.questtube.youtube.actions.YouTubeActions.WATCH_LATER) listOf(WATCH_LATER_KEY) else emptyList()
@@ -311,8 +316,39 @@ class QuestTubeActivity : AppSystemActivity() {
      */
     private val watchedHere = androidx.compose.runtime.mutableStateMapOf<String, Int>()
 
+    /**
+     * Where each video left in this run starts when played again, in ms (0: from the beginning), by video ID.
+     * Newer than the start any tile on screen carries, which YouTube sent before the video was played here.
+     */
+    private val leftAtMs = HashMap<String, Long>()
+
+    /** The tile last pressed: its resume point is where that video starts. */
+    private var chosenTile: VideoItem? = null
+
+    /**
+     * Where [videoId] starts (the owner's word, 22 Dec 2026: "resume where the red line left off"): where this
+     * run left it, else the start YouTube sent with its tile, the point the tile's red bar shows. A Short
+     * always starts at its beginning. Returns the ms and where that came from, for the log.
+     */
+    private fun resumeFor(videoId: String): Pair<Long, String> {
+        if (playQueue.value?.sourceKey == SHORTS_KEY) return 0L to "a Short"
+        leftAtMs[videoId]?.let { return it to "where this run left it" }
+        val tile = chosenTile?.takeIf { it.id == videoId }
+            ?: playQueue.value?.let(::queueVideos)?.firstOrNull { it.id == videoId }
+            ?: watchInfo.value?.related?.state?.value?.items?.firstOrNull { it.id == videoId }
+            ?: pagers.values.firstNotNullOfOrNull { p -> p.state.value.items.firstOrNull { it.id == videoId } }
+        val v = (tile as? VideoItem)?.takeIf { !it.isLive } ?: return 0L to "no tile"
+        val ms = com.questtube.state.WatchProgress.tileResumeMs(v.resumeSeconds, v.watchedPercent, v.duration)
+        return ms to when {
+            v.resumeSeconds != null -> "YouTube's resume point"
+            ms > 0 -> "the tile's ${v.watchedPercent}% bar of ${v.duration}"
+            else -> "the tile has no resume point (bar ${v.watchedPercent?.let { "$it%" } ?: "none"})"
+        }
+    }
+
     /** A video is being left, with the player still on it: keep how far it got. */
     private fun noteWatched(videoId: String) {
+        leftAtMs[videoId] = com.questtube.state.WatchProgress.resumeMs(playback.positionMs, playback.durationMs, playback.isLive)
         val percent = com.questtube.state.WatchProgress.percent(playback.positionMs, playback.durationMs, playback.isLive) ?: return
         val kept = com.questtube.state.WatchProgress.shown(watchedHere[videoId], percent) ?: return
         watchedHere[videoId] = kept
@@ -534,6 +570,7 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun select(item: FeedItem) {
         if (com.questtube.state.LanKeys.isLan(item.id)) { selectLan(item.id); return }
         if (item is VideoItem) {
+            chosenTile = item
             // Playlists, Watch later, Liked and Shorts play on in order; any other page starts no queue.
             val page = (store.state.value as? AppState.Browsing)?.page
             val queued = page is Page.Playlist || page == Page.WatchLater || page == Page.Liked || page == Page.Shorts
@@ -987,7 +1024,7 @@ class QuestTubeActivity : AppSystemActivity() {
         // Settings over a video: the stick scrolls the page wherever the pointer is, and never moves the screen.
         ListFocus.always = if ((to as? AppState.Watching)?.overlay == Page.Settings) "settings" else null
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
-        if (to !is AppState.Browsing || (from as? AppState.Browsing)?.page != to.page) { playlistEdits.closeDialog(); tileFeedback.close() }
+        if (!com.questtube.browse.PlaylistEdits.dialogStays(from, to)) { playlistEdits.closeDialog(); tileFeedback.close() }
         transportPinned = false
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
@@ -1016,7 +1053,9 @@ class QuestTubeActivity : AppSystemActivity() {
                 // Phase 10: a file from a media server. No lookup, no details, no comments, no history report.
                 startLan(file)
             } else {
-                startVideo(nowVideo, 0, "$nowVideo watch")
+                val (startMs, why) = resumeFor(nowVideo)
+                Log.i(QuestLog.tag("Watch"), "$nowVideo starts at ${startMs / 1000} s: $why")
+                startVideo(nowVideo, startMs, "$nowVideo watch")
                 loadWatchInfo(nowVideo)
                 trackHistory(nowVideo)
             }
@@ -1164,6 +1203,21 @@ class QuestTubeActivity : AppSystemActivity() {
                 onBrowseError(e)
             }
         }
+    }
+
+    /**
+     * Issue #40: the bookmark on the card while watching. The same "Save to…" list as a thumbnail's playlist
+     * button, for the video playing, shown over the card. One read for the playlists; each row one write.
+     */
+    private fun openWatchPlaylists(): String {
+        val st = store.state.value as? AppState.Watching ?: return "not watching"
+        if (notYouTube(st.videoId, "a playlist")) return "a file from a media server has no playlists"
+        if (!st.menusVisible || st.overlay != null) return "menus are not up"
+        tileFeedback.close()
+        val title = watchInfo.value?.takeIf { it.videoId == st.videoId }?.page?.details?.title ?: ""
+        playlistEdits.openDialog(st.videoId, title)
+        Log.i(QuestLog.tag("Actions"), "${st.videoId}: playlist list opened while watching")
+        return "playlist dialog opening for ${st.videoId}"
     }
 
     /** The quality menu's entries: every height the selector can play here, highest first, as "2160p60". */
@@ -1480,6 +1534,20 @@ class QuestTubeActivity : AppSystemActivity() {
         immersive.show(p, head, yaw)
         floor?.visible = !immersive.active
         environment?.hidden = immersive.active
+    }
+
+    /**
+     * R29: "Try now" on the waiting page (the owner's word, 22 Dec 2026: "add a button to the timeout
+     * countdown page to initiate a retry immediately"). The one fresh lookup the wait was for, made now, at
+     * the place it was to resume. Only on the press: nothing asks again by itself. Returns what it did.
+     */
+    private fun resumeNow(): String {
+        val r = resuming.value ?: return "not waiting"
+        val videoId = (store.state.value as? AppState.Watching)?.videoId ?: return "not watching"
+        if (SystemClock.elapsedRealtime() >= r.atMs) return "already resuming"
+        Log.i(QuestLog.tag("Playback"), "Try now pressed ${(r.atMs - SystemClock.elapsedRealtime()) / 1000} s before the wait's end")
+        startVideo(videoId, r.targetMs.longValue, "$videoId watch (resumed now)")
+        return "resuming $videoId at ${r.targetMs.longValue / 1000} s now"
     }
 
     /** The loading page's line while a resume waits (R29): where it resumes, and in how many seconds. */
@@ -1799,22 +1867,31 @@ class QuestTubeActivity : AppSystemActivity() {
                                     while (value == null) { value = playback.frameRate; delay(1000) }
                                 }
                                 com.questtube.ui.LanDetailsPanel(st.lan, lanTracks.value?.withFrameRate(rate), length)
-                            } else VideoDetailsPanel(
-                                info = watchInfo.value?.takeIf { it.videoId == st.videoId },
-                                active = st.menusVisible,
-                                listState = detailsList.value,
-                                descriptionExpanded = descriptionExpanded,
-                                onChannel = { store.dispatch(Intent.SelectChannel(it)) },
-                                onRetry = { loadWatchInfo(st.videoId) },
-                                actions = DetailsActions(
-                                    engagement = engagement.value,
-                                    notice = engagementNotice.value,
-                                    onLike = { press(engagement.value.pressLike()) },
-                                    onDislike = { press(engagement.value.pressDislike()) },
-                                    onSubscribe = { press(engagement.value.pressSubscribe()) },
-                                    onSave = { press(engagement.value.pressSave()) },
-                                ),
-                            )
+                            } else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                // What the "Save to…" list learnt of Watch later shows on the card's button too.
+                                val e = engagement.value.let { e -> if (e.saved != null) e else e.copy(saved = playlistEdits.watchLater[st.videoId]) }
+                                VideoDetailsPanel(
+                                    info = watchInfo.value?.takeIf { it.videoId == st.videoId },
+                                    active = st.menusVisible,
+                                    listState = detailsList.value,
+                                    descriptionExpanded = descriptionExpanded,
+                                    onChannel = { store.dispatch(Intent.SelectChannel(it)) },
+                                    onRetry = { loadWatchInfo(st.videoId) },
+                                    actions = DetailsActions(
+                                        engagement = e,
+                                        notice = engagementNotice.value,
+                                        onLike = { press(engagement.value.pressLike()) },
+                                        onDislike = { press(engagement.value.pressDislike()) },
+                                        onSubscribe = { press(engagement.value.pressSubscribe()) },
+                                        onSave = { if (engagement.value.saved == null) engagement.value = e; press(engagement.value.pressSave()) },
+                                        onPlaylists = ::openWatchPlaylists,
+                                    ),
+                                )
+                                // Issue #40: the "Save to…" list for the video playing, over the card.
+                                playlistEdits.dialog.value?.takeIf { it.videoId == st.videoId }?.let { d ->
+                                    PlaylistDialogView(d, onToggle = playlistEdits::toggle, onClose = { playlistEdits.closeDialog() }, inPanel = true)
+                                }
+                            }
                             is AppState.Browsing -> LeftNav(st.page, ::navigate)
                             is AppState.SignedOut -> PanelPlaceholder("")
                         }
@@ -2081,7 +2158,11 @@ class QuestTubeActivity : AppSystemActivity() {
         "watched" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items?.filterIsInstance<VideoItem>()?.let { videos ->
             val marks = videos.mapNotNull { v -> com.questtube.state.WatchProgress.shown(v.watchedPercent, watchedHere[v.id])?.let { v.id to it } }
             "${marks.size} of ${videos.size} videos marked (${videos.count { it.watchedPercent != null }} by YouTube, ${videos.count { watchedHere[it.id] != null }} from this run): " +
-                marks.take(12).joinToString(" ") { (id, p) -> "$id=$p%" }
+                marks.take(12).joinToString(" ") { (id, p) ->
+                    val v = videos.first { it.id == id }
+                    // Where it would start: this run's own point, else the tile's (n of the grid, from 1, for `open n`).
+                    "${videos.indexOf(v) + 1}:$id=$p%@${(leftAtMs[id] ?: com.questtube.state.WatchProgress.tileResumeMs(v.resumeSeconds, v.watchedPercent, v.duration)) / 1000}s"
+                }
         } ?: "not on a grid page; ${watchedHere.size} videos watched in this run"
         // Issue #36: what the search page is filtered by. `search-filter <word>...` sets it.
         "search-filter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }
@@ -2185,6 +2266,12 @@ class QuestTubeActivity : AppSystemActivity() {
         } else if (command.startsWith("wl ")) {
             val id = command.removePrefix("wl ").trim()
             playlistEdits.toggleWatchLater(id); "Watch later toggle sent for $id, known ${playlistEdits.watchLater[id]}"
+        } else if (command == "try-now") {
+            // R29: what "Try now" on the waiting page does.
+            resumeNow()
+        } else if (command == "watch-playlists") {
+            // Issue #40: what a press on the card's bookmark does, for the video playing.
+            openWatchPlaylists()
         } else if (command.startsWith("playlists ")) {
             val id = command.removePrefix("playlists ").trim()
             playlistEdits.openDialog(id, id); "playlist dialog opening for $id"
@@ -2610,6 +2697,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                 PlaceholderScreen(
                                     playbackProblem.value,
                                     waiting = resuming.value?.let { r -> resumingNote(r) },
+                                    onWaitNow = resuming.value?.let { { resumeNow() } },
                                     spinning = !playing,
                                     onRetry = { playbackProblem.value = null; problemRetry() },
                                     onNext = if (problemOffersNext && hasNext()) ::playNextAfterProblem else null,

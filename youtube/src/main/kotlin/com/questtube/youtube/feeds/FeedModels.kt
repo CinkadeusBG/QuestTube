@@ -29,6 +29,12 @@ data class VideoItem(
      * (issue #37). Null when the tile has no bar: not watched, or YouTube does not say.
      */
     val watchedPercent: Int? = null,
+    /**
+     * Where YouTube would start the video for this account, in seconds: the tile's own `watchEndpoint`
+     * `startTimeSeconds`, the point the red bar shows. Null when it says nothing: not started, or watched to
+     * the end, which YouTube starts over.
+     */
+    val resumeSeconds: Int? = null,
 ) : FeedItem
 
 /**
@@ -38,6 +44,14 @@ data class VideoItem(
  * Both are whole numbers up to 100.
  */
 internal object WatchedPercent {
+    /**
+     * A tile's resume point from its watch endpoint (seen in TV `browse` and `search` captures, 17 to 22 Dec
+     * 2026): `startTimeSeconds`, a whole number, present exactly on the tiles whose bar is short of 100%, and
+     * matching the bar (a 42% bar on a 596 s video starts at 255 s). Zero or less says nothing.
+     */
+    fun resumeSeconds(watchEndpoint: kotlinx.serialization.json.JsonObject?): Int? =
+        number(watchEndpoint, "startTimeSeconds")?.toInt()?.takeIf { it > 0 }
+
     fun of(tileOrImage: kotlinx.serialization.json.JsonObject?): Int? {
         tileOrImage ?: return null
         return com.questtube.youtube.innertube.JsonTree.objects(tileOrImage).firstNotNullOfOrNull { o ->

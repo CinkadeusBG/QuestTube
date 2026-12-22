@@ -141,9 +141,11 @@ fun ThumbButton(icon: ImageVector, modifier: Modifier = Modifier, dim: Boolean =
 /**
  * "Save to…" over the page: every playlist of the account, Watch later first, each a row with a tick box
  * that is ticked when the playlist holds the video. Pressing outside the card, Close, or Back closes it.
+ * [inPanel]: over the left panel while watching (issue #40). That panel is 562 dp wide, too narrow for the
+ * dialog's card, so the card covers the whole panel instead.
  */
 @Composable
-fun PlaylistDialogView(dialog: PlaylistDialog, onToggle: (String) -> Unit, onClose: () -> Unit) = QtTheme {
+fun PlaylistDialogView(dialog: PlaylistDialog, onToggle: (String) -> Unit, onClose: () -> Unit, inPanel: Boolean = false) = QtTheme {
     // The dialog fades in and its card settles into place, so it does not snap over the page.
     val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(160)) }
@@ -153,12 +155,12 @@ fun PlaylistDialogView(dialog: PlaylistDialog, onToggle: (String) -> Unit, onClo
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(820.dp).heightIn(max = 820.dp)
+            (if (inPanel) Modifier.fillMaxSize() else Modifier.width(820.dp).heightIn(max = 820.dp))
                 .graphicsLayer { val s = 0.97f + 0.03f * shown.value; scaleX = s; scaleY = s }
                 .clip(Qt.Card).background(Qt.Panel).border(BorderStroke(1.dp, Qt.Line), Qt.Card)
                 // Presses on the card stay on the card.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .padding(32.dp),
+                .padding(if (inPanel) 24.dp else 32.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

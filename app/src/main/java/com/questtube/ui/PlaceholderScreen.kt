@@ -25,6 +25,8 @@ fun PlaceholderScreen(
     onNext: (() -> Unit)? = null,
     /** What the first button says: "Try again", or what else can be done about [problem]. Null: nothing can, and there is no such button. */
     retryLabel: String? = "Try again",
+    /** With [waiting]: a button that ends the wait now (the owner's word, 22 Dec 2026). Null: no button. */
+    onWaitNow: (() -> Unit)? = null,
 ) {
     QtTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Qt.Background) {
@@ -36,6 +38,7 @@ fun PlaceholderScreen(
                     ) {
                         QtSpinner(diameter = 96.dp, spinning = spinning)
                         if (waiting != null) Text(waiting, style = MaterialTheme.typography.bodyLarge, color = Qt.Dim)
+                        if (waiting != null && onWaitNow != null) QtButton("Try now", icon = QtIcons.Refresh, onClick = onWaitNow)
                     }
                 } else {
                     androidx.compose.foundation.layout.Column(

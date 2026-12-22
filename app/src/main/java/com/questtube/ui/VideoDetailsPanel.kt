@@ -61,6 +61,8 @@ data class DetailsActions(
     val onDislike: () -> Unit,
     val onSubscribe: () -> Unit,
     val onSave: () -> Unit,
+    /** The bookmark beside Watch later: the "Save to…" list of every playlist (issue #40). */
+    val onPlaylists: () -> Unit,
 )
 
 data class WatchInfo(
@@ -157,8 +159,12 @@ private fun Details(
                     QtToggle("Dislike", rating == Rating.DISLIKE, Modifier.weight(1f), busy = Engagement.Kind.RATING in e.pending,
                         icon = QtIcons.ThumbDown, iconOn = QtIcons.ThumbDownOn, onClick = actions.onDislike)
                 }
-                QtToggle(if (e.saved == true) "Saved to Watch later" else "Save to Watch later", e.saved == true, Modifier.fillMaxWidth(),
-                    busy = Engagement.Kind.SAVE in e.pending, icon = QtIcons.Clock, iconOn = QtIcons.Check, onClick = actions.onSave)
+                // Issue #40: the bookmark opens the same "Save to…" list as a thumbnail's playlist button.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QtToggle(if (e.saved == true) "Saved to Watch later" else "Save to Watch later", e.saved == true, Modifier.weight(1f),
+                        busy = Engagement.Kind.SAVE in e.pending, icon = QtIcons.Clock, iconOn = QtIcons.Check, onClick = actions.onSave)
+                    QtIconButton(QtIcons.Bookmark, iconSize = 30.dp, onClick = actions.onPlaylists)
+                }
                 actions.notice?.let { Text(it, style = Small, color = Qt.Error) }
             }
         }

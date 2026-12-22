@@ -62,6 +62,8 @@ object QtIcons {
     val Pause = icon(solid("M7 5.5 H9.5 V18.5 H7 Z"), solid("M14.5 5.5 H17 V18.5 H14.5 Z"))
     val Check = icon(line("M5 12.5 L10 17.5 L19 7"))
     val Close = icon(line("M6 6 L18 18"), line("M18 6 L6 18"))
+    /** A bookmark: save the video being watched to a playlist (issue #40). */
+    val Bookmark = icon(line("M7 3.5 H17 a1.5 1.5 0 0 1 1.5 1.5 V20.5 L12 16.2 L5.5 20.5 V5 a1.5 1.5 0 0 1 1.5 -1.5 Z"))
     /** A circle struck through: "Not interested", "Don't recommend channel" (issues #20, #21). */
     val Hide = icon(line(CIRCLE), line("M5.6 5.6 L18.4 18.4"))
     /** A plane seen in perspective: the floor (issue #19). */
