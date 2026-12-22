@@ -42,4 +42,47 @@ class WatchProgressTest {
         assertTrue(WatchProgress.isWatched(90))
         assertTrue(WatchProgress.isWatched(100))
     }
+
+    // The owner's word, 22 Dec 2026: a video "should resume where the red line left off".
+    @Test fun aVideoLeftPartWayResumesThere() {
+        assertEquals(300_000, WatchProgress.resumeMs(positionMs = 300_000, durationMs = 600_000))
+        assertEquals("well into the credits still resumes", 585_000, WatchProgress.resumeMs(585_000, 600_000))
+    }
+
+    @Test fun aVideoWatchedThroughStartsOver() {
+        assertEquals(0, WatchProgress.resumeMs(positionMs = 595_000, durationMs = 600_000))
+        assertEquals(0, WatchProgress.resumeMs(positionMs = 600_000, durationMs = 600_000))
+    }
+
+    @Test fun aTileWithYouTubesPointStartsThere() {
+        assertEquals(304_000, WatchProgress.tileResumeMs(resumeSeconds = 304, percent = 29, duration = "17:35"))
+    }
+
+    @Test fun aTileWithOnlyABarStartsWhereTheBarEnds() {
+        // Watched in this app: YouTube draws the bar but sends no point. 42% of 10:00 is 4:12.
+        assertEquals(252_000, WatchProgress.tileResumeMs(resumeSeconds = null, percent = 42, duration = "10:00"))
+        assertEquals(2_178_000, WatchProgress.tileResumeMs(null, 55, "1:06:00"))
+    }
+
+    @Test fun aShortFullOrUnreadableBarStartsAtTheBeginning() {
+        assertEquals("10% is YouTube's shortest bar: it may be seconds", 0, WatchProgress.tileResumeMs(null, 10, "10:00"))
+        assertEquals(0, WatchProgress.tileResumeMs(null, 100, "10:00"))
+        assertEquals(0, WatchProgress.tileResumeMs(null, null, "10:00"))
+        assertEquals(0, WatchProgress.tileResumeMs(null, 42, null))
+        assertEquals(0, WatchProgress.tileResumeMs(null, 42, "LIVE"))
+        assertEquals("the last seconds start over", 0, WatchProgress.tileResumeMs(null, 99, "5:00"))
+    }
+
+    @Test fun clockTextIsRead() {
+        assertEquals(754_000L, WatchProgress.clockMs("12:34"))
+        assertEquals(3_723_000L, WatchProgress.clockMs("1:02:03"))
+        assertNull(WatchProgress.clockMs("12"))
+        assertNull(WatchProgress.clockMs("a:bc"))
+    }
+
+    @Test fun aGlanceLiveOrUnknownLengthStartsAtTheBeginning() {
+        assertEquals(0, WatchProgress.resumeMs(positionMs = 3_000, durationMs = 600_000))
+        assertEquals(0, WatchProgress.resumeMs(positionMs = 300_000, durationMs = 600_000, live = true))
+        assertEquals(0, WatchProgress.resumeMs(positionMs = 300_000, durationMs = 0))
+    }
 }

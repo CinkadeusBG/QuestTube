@@ -2,6 +2,7 @@ package com.questtube.browse
 
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import com.questtube.state.AppState
 import com.questtube.youtube.actions.PlaylistOption
 import com.questtube.youtube.actions.YouTubeActions
 import kotlinx.coroutines.CancellationException
@@ -145,5 +146,18 @@ class PlaylistEdits(
     /** Changes the dialog only while it is still open on [videoId]. */
     private fun update(videoId: String, change: (PlaylistDialog) -> PlaylistDialog) {
         dialog.value?.takeIf { it.videoId == videoId }?.let { dialog.value = change(it) }
+    }
+
+    companion object {
+        /**
+         * Whether a dialog open over [from] stays open in [to]. It goes with the page it was opened over.
+         * While watching (issue #40) it stays while the same video plays with its menus up and nothing over
+         * it: the position moving every second changes nothing.
+         */
+        fun dialogStays(from: AppState, to: AppState): Boolean = when (to) {
+            is AppState.Browsing -> (from as? AppState.Browsing)?.page == to.page
+            is AppState.Watching -> (from as? AppState.Watching)?.videoId == to.videoId && to.menusVisible && to.overlay == null
+            else -> false
+        }
     }
 }

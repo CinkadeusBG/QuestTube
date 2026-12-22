@@ -140,6 +140,7 @@ object TvFeedParser {
                     immersive = com.questtube.youtube.streams.VideoProjection.fromBadges(badges),
                     feedback = FeedbackMenu.fromTile(t),
                     watchedPercent = WatchedPercent.of(header),
+                    resumeSeconds = WatchedPercent.resumeSeconds(watch),
                 )
             }
             "TILE_CONTENT_TYPE_PLAYLIST" -> {
