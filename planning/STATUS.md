@@ -4,6 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
+- **Version 7 is committed, pushed and in pull request #41, and both builds are on the headset.** Your word, 22 Dec 2026: "Go ahead and commit, push, and PR. Deploy both the debut and release builds." Commit 9388d76 on `issue-40-playlists-while-watching`; https://github.com/CinkadeusBG/QuestTube/pull/41 closes #40 when merged. Not merged: that is yours to do. It carries issue #40, resume where the red bar ends, and "Try now" on the R29 wait. Where the bullets below say "not committed" or "not on the headset", this bullet is the newer word.
 - **Issue #40, playlists while watching** (your GitHub issue, 22 Dec 2026): coded, tested on the PC, checked on the headset in the debug build on the test account. **Not committed; waiting on your look.** Branch `issue-40-playlists-while-watching`, from `main` after pull request #39 (merged). **This is version 7** (`appVersion` in `app/build.gradle.kts`). The debug app on the headset is version 7; the release app is still version 6.
   - **What you get:** a bookmark button beside "Save to Watch later" on the left card while a YouTube video plays. It opens the same "Save to…" list as a thumbnail's playlist button (Watch later and every playlist of the account, a tick box each), over the left card: the card is 562 dp wide, too narrow for the page's 820 dp dialog, so the list fills the card. Each tick is one write; a failed one goes back and says so. Close, B or Back closes the list and leaves the menus up. It closes by itself when the menus hide, Settings opens over the video, or the video changes; it stays open while the video plays on.
   - **Watch later stays in step:** ticking Watch later in the list turns the card's button to "Saved to Watch later" at once, and back. A file from a media server shows its own card, with no bookmark; the debug command refuses it too.
@@ -55,7 +56,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 ## Waiting on you
 
 - **Issue #40, version 7, in the debug app ("QuestTube debug", test account):** play a video, press B for the menus, press the bookmark beside "Save to Watch later". Tick and untick a playlist with the controller; scroll the list with the stick if your account has many playlists (the test account has three, so the agent could not try a long list). Say whether the icon-only button reads as "playlists" to you, or whether it wants a label. Your word decides commit, push, PR and the release install.
-- **"Try now" on the R29 waiting page: built and tested on the PC, not on the headset yet.** At 14:33 on 22 Dec 2026 the debug app was playing a video the agent had not started (you, it seems), so the agent did not install over it. The debug app on the headset has the resume change but not this button. Say when the headset is free, or install it yourself. To try it: a video with a red bar; if "YouTube needs a moment. Resuming at … in N s." shows, press "Try now". With the menus up, the progress bar's panel floats in front of the screen and may take the pointer from the button: say if it does.
+- **Version 7 on the headset, both apps.** The release app ("QuestTube", your account) and the debug app (test account) read versionCode 7, installed 14:33 on 22 Dec 2026. The debug app was playing a video when it was installed over, at your word; it was reopened and is on Home, signed in. The release app was not running and was not opened. Pull request #41 is yours to merge.
+- **"Try now" on the R29 waiting page: not yet tried on the headset by anyone.** To try it: a video with a red bar; if "YouTube needs a moment. Resuming at … in N s." shows, press "Try now". With the menus up, the progress bar's panel floats in front of the screen and may take the pointer from the button: say if it does.
 - **DLNA (Phase 10), version 6: the release app ("QuestTube", your account) on the headset is version 6 since 18:15 on 21 Dec 2026, with the count fix. The debug app ("QuestTube debug") is the earlier version 6 build, without it.** Pull request #39 is yours to merge.
   - **The agent turned the headset's tracking back on.** At 15:33 the headset refused to start the app: "Can't Open App. Turn on tracking to use this app." Tracking was off (the agent does not know whether you or the headset switched it off). The agent pressed "Turn On Tracking" on that dialog through adb. If you had it off on purpose, switch it off again in the headset's quick settings.
   - **Try it:** left menu → Network. Your AirScreen should be listed (it must be running on the PC). Open it, walk the folders, play a film. Press B for the panels: the file's facts on the left, the folder on the right.
@@ -128,6 +130,16 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-22 — Version 7 committed, pull request #41, both builds installed on the headset
+
+Your word: "Go ahead and commit, push, and PR. Deploy both the debut and release builds."
+
+- **Commit** 9388d76 on `issue-40-playlists-while-watching`, 15 files: issue #40, resume where the red bar ends, "Try now" on the R29 wait; `appVersion` 6 to 7. Before staging, the change was searched for tokens, e-mail addresses, the account's handle and local addresses: none added. The bench's Home capture stays in the git-ignored `youtube-cli/captures/`.
+- **Pushed**, and **pull request #41** opened to `main`, naming version 7 and closing #40. Not merged.
+- **Builds:** `gradlew :app:assembleDebug :app:assembleRelease` from the committed tree (clean): BUILD SUCCESSFUL.
+- **Installed:** checked first: the release app was not running; the debug app was playing a video (installed over at your word). `adb install -r` of both: Success. `com.questtube` and `com.questtube.debug` read versionCode 7, versionName "7", updated 14:33:14 and 14:33:23. The debug app was reopened: Home, signed in. The release app was not opened.
+- **Not seen by the agent on the headset:** "Try now" pressed during a real R29 wait, and anything in the release app.
 
 ### 2026-12-22 — R29: "Try now" on the waiting page (version 7, same branch, nothing committed, not on the headset)
 
