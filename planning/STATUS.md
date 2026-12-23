@@ -4,7 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Issue #47, browsing while a video plays (your GitHub issue, 23 Dec 2026): coded, tested on the PC, checked on the headset in the debug build on the test account. Not committed; waiting on your look.** Branch `issue-47-browse-over-video`, from `main` after pull request #46 (merged; seen 23 Dec 2026). **This is version 9** (`appVersion` in `app/build.gradle.kts`). The debug app on the headset is version 9; the release app is still version 8. Your choices before coding (23 Dec 2026): the pages are drawn over the video, not a mini player; holding B still stops the video.
+- **Issue #47, browsing while a video plays (your GitHub issue, 23 Dec 2026): done. Your word, 23 Dec 2026: "works perfectly. Commit, push, pr. Deploy release/debug compiled versions".** Committed (9f7bb7b) on branch `issue-47-browse-over-video`, from `main` after pull request #46 (merged). Pushed. Pull request #48 (https://github.com/CinkadeusBG/QuestTube/pull/48) closes #47 when merged, which is yours to do. **This is version 9** (`appVersion` in `app/build.gradle.kts`). **Both apps on the headset are version 9:** `com.questtube` was installed 12:19:56 (it was 8) and `com.questtube.debug` 12:20:05. Both were installed over the top, so sign-ins and settings stay; the debug app's `tokens.bin` is still there. Before installing, the headset was asleep, the release app was not running, and the debug app was paused. The agent opened neither app. Your choices before coding (23 Dec 2026): the pages are drawn over the video, not a mini player; holding B still stops the video.
   - **What you get:** while a video plays, the top bar's Back, Search, the left menu and a channel link open their page **over the video, which plays on** behind a dark veil. The left panel is the menu, as when browsing; Up next and the progress bar are hidden. Pick a tile and it plays; Back after it finds the page you picked it from. B steps back one page at a time and, from the first, returns to the video. A new icon after Back in the top bar, a screen with a play mark, returns to the video in one press. **Only the top bar's Home and holding B stop the video.** Autoplay and Up next carry on behind a page you are browsing.
   - **Changed for Settings and Account over a video (#30, #43):** their left panel is now the menu, not the video's card, and with any page over the video the stick's sideways push no longer seeks (A still plays and pauses).
   - **Read:** the log entry below; `03-architecture.md` sections 6.3, 7 and 8; D7 in `02-open-questions.md`.
@@ -65,13 +65,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Issue #47, version 9, in the debug app ("QuestTube debug", test account).** Play a video, press B, then the top bar's Back: the page you came from, over the playing video. Try History, Search and a channel from there, pick a tile, press B back to the video, and the new "Back to video" icon (after Back). Only you can judge:
+- **Pull request #48 (version 9, issue #47): merging it is yours.** Your word, 23 Dec 2026: "works perfectly". The items below are left to your taste; none of them blocks anything.
+- **Issue #47, version 9, now in both apps.** Play a video, press B, then the top bar's Back: the page you came from, over the playing video. Try History, Search and a channel from there, pick a tile, press B back to the video, and the new "Back to video" icon (after Back). Only you can judge:
   - **The veil.** Grids sit on black that darkens the video by 80% to the eye (`Qt.BROWSE_OVER_VIDEO_DIM`, one number). Are the titles readable over a bright picture? Is enough of the video left to follow it?
   - **B and "Back to video".** Do they feel right? Is the icon readable as "back to the video"?
   - **The left panel over Settings and Account** is now the menu instead of the video's card. Is that all right?
   - **The left menu's Home row** opens Home over the video and does not stop it. Only the top bar's Home stops. Say if those two should agree.
   - **Clicking tiles with the real controller** over a playing video. The agent picked them by debug command.
-  - Your word decides commit, push, the pull request and the release install.
 - **Version 8: your word, 23 Dec 2026: "signed in. I tested and it looks good."** Pull request #46 is merged (seen 23 Dec 2026, 11:14). The release app has version 8 (installed 10:56); its first launch is the first real test of the sign-in fix on your account. What follows is still open to your taste, not a blocker.
 - **Version 8, in the debug app ("QuestTube debug", test account):**
   - **#42:** search, play a result: the left card fills in and Up next lists related videos. The fault needed the token to be in its last minute, so it came and went; the fix is proven by test (eight callers at once, one refresh) and on the headset only as far as the agent could take it (below).
@@ -154,7 +154,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Log
 
-### 2026-12-23 — Issue #47, browse while a video plays (version 9, branch `issue-47-browse-over-video`, not committed)
+### 2026-12-23 — Issue #47, browse while a video plays (version 9, branch `issue-47-browse-over-video`, commit 9f7bb7b, pull request #48)
 
 - **Plan agreed with you first** (your word: plan before code). Your answers: pages over the video, not a mini player; hold B still stops.
 - **State.** `AppState.Watching.overlay: Page?` became `over: List<PageEntry>`, the pages over the video, with `overlay` now the one on show. New `Intent.ReturnToVideo`; `SelectVideo` and `SelectLan` carry `fromPage` (true only from `select()` and `selectLan()`, the tile path). `Reducer.watching`:
