@@ -68,11 +68,12 @@ sealed interface AppState {
         val immersive: Boolean = false,
         val stack: List<PageEntry>,
         /**
-         * A page drawn over the playing video, which plays on behind it (issue #30). [Page.Settings] or, since
-         * issue #43, [Page.Account]: the cog or the account button opens it and Back or B closes it. Every
-         * other page still leaves the video.
+         * The pages open over the playing video, which plays on behind them (issues #30, #43, #47): a back
+         * stack of its own, the last one on show. Empty: just the video. Settings, Account and every browsing
+         * page open here; B and Back step back through them and, from the first, return to the video. Only the
+         * top bar's Home and holding B stop the video.
          */
-        val overlay: Page? = null,
+        val over: List<PageEntry> = emptyList(),
         /** The file from a media server being played (Phase 10); null for a YouTube video. */
         val lan: LanVideo? = null,
     ) : AppState {
@@ -80,6 +81,9 @@ sealed interface AppState {
             require((lan != null) == LanKeys.isLan(videoId)) { "a LAN key and a LAN video go together" }
             require(lan == null || lan.key == videoId) { "the id is the LAN video's key" }
         }
+
+        /** The page on show over the video, if any. */
+        val overlay: Page? get() = over.lastOrNull()?.page
     }
 
     companion object {
@@ -114,10 +118,16 @@ sealed interface Intent {
     data class Refine(val page: Page.Search) : Intent
     /** The top bar's Home button: back to a stack holding only Home. */
     data object GoHome : Intent
-    data class SelectVideo(val videoId: String) : Intent
+    /**
+     * Play [videoId]. [fromPage] is true for a tile picked on a page (issue #47): over a video, that page
+     * becomes the way back. Up next, autoplay and skips leave it false, and the pages over the video stay.
+     */
+    data class SelectVideo(val videoId: String, val fromPage: Boolean = false) : Intent
     data class SelectChannel(val channelId: String) : Intent
-    /** A video file on a media server was picked (Phase 10). */
-    data class SelectLan(val video: LanVideo) : Intent
+    /** A video file on a media server was picked (Phase 10). [fromPage] as for [SelectVideo]. */
+    data class SelectLan(val video: LanVideo, val fromPage: Boolean = false) : Intent
+    /** The top bar's "Back to video" (issue #47): close every page over the video at once. */
+    data object ReturnToVideo : Intent
 
     // Buttons, by meaning rather than by key code (section 7)
     /** B released after a short press. Browsing: back. Watching: show or hide the menus. */

@@ -21,7 +21,7 @@ import com.questtube.input.stickScrollable
 @Composable
 fun PlaceholderList(title: String, state: LazyListState) {
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+        Surface(Modifier.fillMaxSize(), color = LocalPageBackground.current) {
             Column(Modifier.padding(40.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineLarge, color = Qt.Text)
                 LazyColumn(Modifier.fillMaxSize().stickScrollable("screen", state), state = state) {

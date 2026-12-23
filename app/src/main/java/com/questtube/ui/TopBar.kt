@@ -106,6 +106,11 @@ fun TopBar(
     onSleep: () -> Unit = {},
     /** The timer's clock, milliseconds: `SystemClock.elapsedRealtime` on the headset. */
     clock: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    /**
+     * Issue #47: pages are open over a playing video. Its icon, just after Back, closes them all at once and
+     * shows the video again. Null: no icon.
+     */
+    onToVideo: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalTime.now()) }
@@ -149,6 +154,7 @@ fun TopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     NavIcon(QtIcons.Back, TopBarTags.BACK, enabled = canGoBack, onClick = onBack)
+                    onToVideo?.let { NavIcon(QtIcons.ToVideo, TopBarTags.TO_VIDEO, onClick = it) }
                     Divider()
                     NavIcon(QtIcons.Search, TopBarTags.SEARCH, onClick = onSearch)
                     NavIcon(QtIcons.Home, TopBarTags.HOME, onClick = onHome)
@@ -233,6 +239,8 @@ private fun SleepCountdown(sleep: SleepTimer, clock: () -> Long) {
 /** The top bar's icons, in their order, for the layout tests. */
 object TopBarTags {
     const val BACK = "top-back"
+    /** "Back to video", only while pages are over a playing video (issue #47); not in [inOrder]. */
+    const val TO_VIDEO = "top-to-video"
     const val SEARCH = "top-search"
     const val HOME = "top-home"
     const val SLEEP = "top-sleep"

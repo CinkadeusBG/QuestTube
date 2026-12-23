@@ -90,7 +90,7 @@ fun SearchPage(
     }
     val filterBar: @Composable () -> Unit = { SearchFilterBar(filters, onFilters) }
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+        Surface(Modifier.fillMaxSize(), color = LocalPageBackground.current) {
             Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 32.dp)

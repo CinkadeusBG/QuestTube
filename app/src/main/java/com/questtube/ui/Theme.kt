@@ -58,6 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
+ * What a page paints behind itself: [Qt.Background], or nothing over a playing video (issue #47), where the
+ * screen draws a scrim instead and the video shows through it.
+ */
+val LocalPageBackground = androidx.compose.runtime.staticCompositionLocalOf { Qt.Background }
+
+/**
  * QuestTube's look (P3-5, issue #12): dark, large type, large targets and an unmistakable hover state, for
  * text read from metres away and pointed at with a controller ray. Greys are neutral, with no colour cast;
  * the one colour is the accent. Changes of state ease over [QUICK_MS] so nothing snaps.
@@ -72,6 +78,12 @@ object Qt {
      * (20 Dec 2026). Inside one panel Compose blends as drawn, so a scrim over a page needs no correction.
      */
     fun overVideoAlpha(dim: Float): Float = 1f - Math.pow((1.0 - dim.coerceIn(0f, 1f)), 2.2).toFloat()
+
+    /**
+     * How much a browsing page over a playing video (issue #47) darkens it, as the eye sees it. Darker than
+     * Settings' half: a grid's titles sit straight on it, not on cards. The owner's eye decides the number.
+     */
+    const val BROWSE_OVER_VIDEO_DIM = 0.8f
     val Panel = Color(0xFF1C1C1C)
     val Raised = Color(0xFF2A2A2A)
     val Hover = Color(0xFF3B3B3B)

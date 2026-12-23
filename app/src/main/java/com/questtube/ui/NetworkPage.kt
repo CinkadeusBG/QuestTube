@@ -72,7 +72,7 @@ fun NetworkPage(
         onAdd(text)
     }
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+        Surface(Modifier.fillMaxSize(), color = LocalPageBackground.current) {
             LazyColumn(
                 Modifier.fillMaxSize().stickScrollable("screen", listState),
                 state = listState,

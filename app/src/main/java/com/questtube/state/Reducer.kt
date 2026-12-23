@@ -47,28 +47,60 @@ object Reducer {
     }
 
     private fun watching(state: Watching, intent: Intent): AppState = when (intent) {
-        // With Settings open over the video (issue #30), B and Back close it and nothing else.
-        Intent.PressB -> if (state.overlay != null) state.copy(overlay = null) else state.copy(menusVisible = !state.menusVisible)
-        Intent.Back -> if (state.overlay != null) state.copy(overlay = null) else Browsing(state.stack)
-        // Leaving keeps the browsing stack, so Back lands on the page and scroll position left behind.
-        Intent.HoldB -> Browsing(state.stack)
-        // The next video keeps Settings open if it was: Up next and autoplay go on behind it.
+        // With pages over the video (issues #30, #47), B and Back step back through them; from the first they
+        // return to the video. With none, B shows or hides the menus, and the top bar's Back opens the page the
+        // video was started from, over it.
+        Intent.PressB -> if (state.over.isNotEmpty()) state.copy(over = state.over.dropLast(1)) else state.copy(menusVisible = !state.menusVisible)
+        Intent.Back -> state.copy(over = if (state.over.isNotEmpty()) state.over.dropLast(1) else state.stack)
+        Intent.ReturnToVideo -> if (state.over.isEmpty()) state else state.copy(over = emptyList())
+        // Holding B stops the video (D7, kept at the owner's word for #47). The page on show stays on show.
+        Intent.HoldB -> Browsing(wayBack(state))
+        // Up next, autoplay and skips: the next video plays on behind whatever page is over it.
         is Intent.SelectVideo -> if (intent.videoId == state.videoId || LanKeys.isLan(intent.videoId)) state
-            else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive, stack = state.stack, overlay = state.overlay)
-        // The folder's next file, or a file picked in Up next. A file is never immersive.
+            else Watching(videoId = intent.videoId, menusVisible = false, immersive = state.immersive,
+                stack = if (intent.fromPage) wayBack(state) else state.stack, over = if (intent.fromPage) emptyList() else state.over)
+        // The folder's next file, or a file picked in Up next or on a page. A file is never immersive.
         is Intent.SelectLan -> if (intent.video.key == state.videoId) state
-            else Watching(videoId = intent.video.key, menusVisible = false, stack = state.stack, overlay = state.overlay, lan = intent.video)
-        is Intent.SelectChannel -> browsing(Browsing(state.stack), Intent.Navigate(Page.Channel(intent.channelId)))
+            else Watching(videoId = intent.video.key, menusVisible = false, lan = intent.video,
+                stack = if (intent.fromPage) wayBack(state) else state.stack, over = if (intent.fromPage) emptyList() else state.over)
+        is Intent.SelectChannel -> watching(state, Intent.Navigate(Page.Channel(intent.channelId)))
         is Intent.PositionChanged -> state.copy(positionMs = intent.positionMs)
-        // The top bar works while watching too: it leaves the video for the page asked for.
+        // The top bar's Home stops the video (issue #47: the one button that does).
         Intent.GoHome -> Browsing(AppState.HOME)
-        // Issue #30: Settings opens over the video, which plays on. The cog again closes it. Issue #43: the
-        // account button does the same for Account; either button swaps one page over the video for the other.
-        is Intent.Navigate -> if (intent.page in OVER_VIDEO) state.copy(overlay = if (state.overlay == intent.page) null else intent.page)
-            else browsing(Browsing(state.stack), intent)
+        is Intent.Navigate -> navigateOver(state, intent.page)
+        is Intent.Refine -> if (state.overlay is Page.Search && state.overlay != intent.page) state.copy(over = state.over.dropLast(1) + PageEntry(intent.page)) else state
         // From Account over the video (issue #43) these end the video, as they end browsing; with no Account
         // page up they mean nothing, since nothing offers them.
         Intent.SignOut, Intent.AddAccount -> if (state.overlay == Page.Account) SignedOut() else state
         else -> state
+    }
+
+    /**
+     * A page asked for while watching opens over the video (issue #47). Settings and Account keep their
+     * buttons' rules (issues #30, #43): the same button again closes the page, and either swaps one for the
+     * other. Any other page is pushed, as when browsing.
+     */
+    private fun navigateOver(state: Watching, page: Page): Watching {
+        val top = state.overlay
+        return when {
+            page in OVER_VIDEO && top == page -> state.copy(over = state.over.dropLast(1))
+            page in OVER_VIDEO && top in OVER_VIDEO -> state.copy(over = state.over.dropLast(1) + PageEntry(page))
+            page == top -> state
+            else -> state.copy(over = state.over + PageEntry(page))
+        }
+    }
+
+    /**
+     * The browsing stack to keep when the video is left or replaced from a page over it: the pages browsed
+     * over the video, Settings and Account aside, behind the stack it was started from (unless the browsing
+     * began there, with Back). With no such pages, the stack the video was started from.
+     */
+    private fun wayBack(state: Watching): List<PageEntry> {
+        val pages = state.over.filter { it.page !in OVER_VIDEO }
+        return when {
+            pages.isEmpty() -> state.stack
+            pages.size >= state.stack.size && pages.subList(0, state.stack.size) == state.stack -> pages
+            else -> state.stack + pages
+        }
     }
 }
