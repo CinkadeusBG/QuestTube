@@ -9,6 +9,7 @@ import com.meta.spatial.core.Query
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.runtime.ButtonBits
 import com.meta.spatial.toolkit.AvatarAttachment
+import com.meta.spatial.toolkit.AvatarSystem
 import com.meta.spatial.toolkit.Controller
 import com.meta.spatial.toolkit.Transform
 import com.questtube.QuestLog
@@ -38,6 +39,8 @@ class ControllerInputSystem(
     private val skipMode: () -> Boolean = { false },
     /** A push of the stick in skip mode: -1 previous, +1 next. Once per push, on the main thread. */
     private val onSkip: (Int) -> Unit = {},
+    /** Issue #45: hide the controllers and hands once they are left alone ([ControllerIdle]). Read every frame. */
+    private val hideWhenIdle: () -> Boolean = { false },
 ) : SystemBase() {
     /** The right controller's last pose, for the debug `ctrl` command. */
     @Volatile var lastPose: Pose? = null
@@ -48,10 +51,16 @@ class ControllerInputSystem(
     private val stick = StickInterpreter()
     private val main = Handler(Looper.getMainLooper())
     private var seenRight = false
+    private val idle = ControllerIdle()
+    private var shown = true
+
+    /** Whether the controllers and hands are drawn now (issue #45), for the debug `controllers` command. */
+    val controllersShown: Boolean get() = shown
 
     override fun execute() {
-        val right = Query.where { has(Controller.id, AvatarAttachment.id) }.eval()
-            .firstOrNull { it.getComponent<AvatarAttachment>().type == RIGHT } ?: return
+        val all = Query.where { has(Controller.id, AvatarAttachment.id) }.eval().toList()
+        showOrHide(all)
+        val right = all.firstOrNull { it.getComponent<AvatarAttachment>().type == RIGHT } ?: return
         val c = right.getComponent<Controller>()
         if (!c.isActive) return
         if (!seenRight) { seenRight = true; Log.i(tag, "right controller active") }
@@ -100,6 +109,33 @@ class ControllerInputSystem(
         if (c.changedButtons and t != 0 && state and t != 0) {
             if (Looper.myLooper() == Looper.getMainLooper()) onTrigger() else main.post { onTrigger() }
         }
+    }
+
+    /** Issue #45: tells the SDK's AvatarSystem to draw the controllers and hands, or not, when that changes. */
+    private fun showOrHide(all: List<com.meta.spatial.core.Entity>) {
+        val now = SystemClock.uptimeMillis()
+        val want = if (!hideWhenIdle()) {
+            idle.wake(now)
+            true
+        } else {
+            var pressed = false
+            val poses = HashMap<String, ControllerIdle.Pose>()
+            for (e in all) {
+                val c = e.getComponent<Controller>()
+                if (!c.isActive) continue
+                if (c.buttonState and ButtonBits.AllButtonClickMask != 0) pressed = true
+                val p = e.getComponent<Transform>().transform
+                val f = p.forward()
+                poses[e.getComponent<AvatarAttachment>().type] = ControllerIdle.Pose(p.t.x, p.t.y, p.t.z, f.x, f.y, f.z)
+            }
+            idle.update(now, pressed, poses)
+        }
+        if (want == shown) return
+        val avatars = systemManager.tryFindSystem<AvatarSystem>() ?: return
+        avatars.setShowControllers(want)
+        avatars.setShowHands(want)
+        shown = want
+        Log.i(tag, if (want) "controllers shown" else "controllers hidden: left alone ${ControllerIdle.IDLE_MS / 1000} s")
     }
 
     private fun send(intent: PlayerIntent) {

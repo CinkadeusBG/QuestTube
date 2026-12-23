@@ -120,7 +120,9 @@ class FeedPager(
                 throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(loading = false, error = e.message ?: e.javaClass.simpleName)
-                log("$name page ${_state.value.pages + 1} failed: ${e.javaClass.simpleName}")
+                log("$name page ${_state.value.pages + 1} failed: ${e.javaClass.simpleName}" +
+                    // A sign-in problem says which: "not signed in", "refresh failed: …". Never a token.
+                    ((e as? com.questtube.youtube.auth.AuthException)?.message?.let { " ($it)" } ?: ""))
                 onError(e)
             }
         }

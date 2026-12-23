@@ -6,7 +6,17 @@ class YouTubeAuth(
     private val oauth: OAuthClient = OAuthClient(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleep: (Long) -> Unit = Thread::sleep,
+    /** Swaps a refresh token for a new access token. The network by default; a fake in tests. */
+    private val refresh: (String) -> TokenGrant = oauth::refresh,
 ) {
+    /**
+     * One refresh at a time (issue #42). A video's start sends several requests at once; when the token was
+     * about to expire, each refreshed it and saved the file at the same moment, and two saves racing could
+     * delete it, which signed the app out halfway through a video. Now the first refreshes and the rest wait,
+     * then find the new token already stored.
+     */
+    private val lock = Any()
+
     fun isSignedIn() = store.load() != null
 
     fun storedHandle(): String? = store.load()?.accountHandle
@@ -35,9 +45,18 @@ class YouTubeAuth(
 
     /** A valid access token, refreshed when it has under a minute left. Throws if signed out or refresh is refused. */
     fun accessToken(forceRefresh: Boolean = false): String {
-        val t = store.load() ?: throw AuthException("not signed in")
-        if (!forceRefresh && t.expiresAtMs - clock() > 60_000) return t.accessToken
-        val g = oauth.refresh(t.refreshToken)
+        // Most calls find a good token and never wait on the lock.
+        if (!forceRefresh) store.load()?.takeIf { it.expiresAtMs - clock() > 60_000 }?.let { return it.accessToken }
+        synchronized(lock) {
+            val t = store.load() ?: throw AuthException("not signed in")
+            // Read again inside the lock: another caller may have refreshed while this one waited.
+            if (!forceRefresh && t.expiresAtMs - clock() > 60_000) return t.accessToken
+            return refreshed(t)
+        }
+    }
+
+    private fun refreshed(t: StoredTokens): String {
+        val g = refresh(t.refreshToken)
         val updated = t.copy(
             accessToken = g.accessToken,
             refreshToken = g.refreshToken ?: t.refreshToken,

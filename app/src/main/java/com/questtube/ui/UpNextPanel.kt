@@ -73,6 +73,12 @@ fun UpNextPanel(
     watchedHere: (String) -> Int? = { null },
     /** False for a file from a media server (Phase 10): the folder's videos are the whole list, with nothing related. */
     showRelated: Boolean = true,
+    /**
+     * Issue #42: the video's details could not load, so no related list is coming. The panel says so and
+     * offers [onRetryDetails] (the same as the left card's Try again), where it used to spin for ever.
+     */
+    detailsFailed: Boolean = false,
+    onRetryDetails: () -> Unit = {},
 ) {
     val relatedVideos = related?.items.orEmpty().filterIsInstance<VideoItem>()
     val nearEnd by remember(listState) {
@@ -109,6 +115,10 @@ fun UpNextPanel(
                 if (showRelated) items(relatedVideos, key = { "r:" + it.id }) { v -> VideoRow(v, playing = false, Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(240), fadeOutSpec = tween(160)), watchedHere(v.id)) { onRelated(v.id) } }
                 if (showRelated) item {
                     when {
+                        related == null && detailsFailed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Couldn't load what's related.", style = Small, color = Qt.Error)
+                            QtButton("Try again", onClick = onRetryDetails)
+                        }
                         related == null || related.loading -> Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             QtSpinner(diameter = 48.dp, spinning = active)
                         }

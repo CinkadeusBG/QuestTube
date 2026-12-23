@@ -171,9 +171,40 @@ class ReducerTest {
 
     @Test fun otherPagesStillLeaveTheVideo() {
         val open = watchingV1.copy(overlay = Page.Settings)
-        assertEquals(Page.Account, (reduce(open, Intent.Navigate(Page.Account)) as Browsing).page)
+        assertEquals(Page.Network, (reduce(open, Intent.Navigate(Page.Network)) as Browsing).page)
         assertEquals(home, reduce(open, Intent.GoHome))
     }
+
+    // ---- Issue #43: Account while watching opens over the video too ----
+
+    @Test fun accountWhileWatchingKeepsTheVideo() =
+        assertEquals(watchingV1.copy(overlay = Page.Account), reduce(watchingV1, Intent.Navigate(Page.Account)))
+
+    @Test fun theAccountButtonAgainClosesIt() =
+        assertEquals(watchingV1, reduce(watchingV1, Intent.Navigate(Page.Account), Intent.Navigate(Page.Account)))
+
+    @Test fun theCogAndTheAccountButtonSwapThePageOverTheVideo() {
+        assertEquals(watchingV1.copy(overlay = Page.Account), reduce(watchingV1.copy(overlay = Page.Settings), Intent.Navigate(Page.Account)))
+        assertEquals(watchingV1.copy(overlay = Page.Settings), reduce(watchingV1.copy(overlay = Page.Account), Intent.Navigate(Page.Settings)))
+    }
+
+    @Test fun bAndBackCloseAccountAndLeaveTheVideoAsItWas() {
+        val open = watchingV1.copy(overlay = Page.Account)
+        assertEquals(watchingV1, reduce(open, Intent.PressB))
+        assertEquals(watchingV1, reduce(open, Intent.Back))
+    }
+
+    @Test fun signingOutOrAddingAnAccountFromOverTheVideoEndsIt() {
+        val open = watchingV1.copy(overlay = Page.Account)
+        assertEquals(AppState.SignedOut(), reduce(open, Intent.SignOut))
+        assertEquals(AppState.SignedOut(), reduce(open, Intent.AddAccount))
+    }
+
+    @Test fun helpFromAccountOverTheVideoLeavesIt() =
+        assertEquals(Page.Diagnostics, (reduce(watchingV1.copy(overlay = Page.Account), Intent.Navigate(Page.Diagnostics)) as Browsing).page)
+
+    @Test fun accountWhileBrowsingIsStillAPage() =
+        assertEquals(Page.Account, (reduce(subs, Intent.Navigate(Page.Account)) as Browsing).page)
 
     // Issue #36: a filter change replaces the search page; it is not one more step for Back.
     private val vr180 = com.questtube.youtube.feeds.SearchFilters(format = com.questtube.youtube.feeds.SearchFormat.VR180)
