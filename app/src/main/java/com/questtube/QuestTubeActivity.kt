@@ -634,6 +634,8 @@ class QuestTubeActivity : AppSystemActivity() {
     private val autoplaySetting = androidx.compose.runtime.mutableStateOf(true)
     /** Issue #26: the top bar shows whenever the progress bar does. Off by default (the old behaviour). */
     private val topWithTransportSetting = androidx.compose.runtime.mutableStateOf(false)
+    /** Issue #45: the controllers and hands hide once left alone. On by default. Saved. */
+    private val hideControllersSetting = androidx.compose.runtime.mutableStateOf(true)
     /** The floor's glow and reflection as Settings shows them, 0..1 of their ranges (P6-3). Saved. */
     private val floorGlowSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.LIGHT / FLOOR_LIGHT_MAX)
     private val floorReflectionSetting = androidx.compose.runtime.mutableStateOf(GlowFloor.REFLECTION / FLOOR_REFLECTION_MAX)
@@ -888,6 +890,7 @@ class QuestTubeActivity : AppSystemActivity() {
         curvedSetting.value = ScreenRig.startCurved
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
         topWithTransportSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("top_with_transport", false)
+        hideControllersSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("hide_controllers", true)
         // Issue #29: the sleep timer's length last used. The timer itself does not outlive the app.
         sleepTimer.value = com.questtube.state.SleepTimer(
             com.questtube.state.SleepTimer.clamp(getSharedPreferences("settings", MODE_PRIVATE).getInt("sleep_minutes", com.questtube.state.SleepTimer.DEFAULT_MINUTES)),
@@ -956,6 +959,7 @@ class QuestTubeActivity : AppSystemActivity() {
                 onTrigger = ::onTrigger,
                 skipMode = { portraitVideo },
                 onSkip = ::onSkip,
+                hideWhenIdle = { hideControllersSetting.value },
             ).also { controllerInput = it },
         )
         // D6: the app decides what the stick does over a panel, so the SDK's own stick scrolling is off.
@@ -1021,8 +1025,8 @@ class QuestTubeActivity : AppSystemActivity() {
         if (to::class != from::class || (to as? AppState.Browsing)?.page != (from as? AppState.Browsing)?.page ||
             (to as? AppState.Watching)?.overlay != (from as? AppState.Watching)?.overlay) sleepDialog.value = false
         if (to is AppState.SignedOut) cancelSleepTimer()
-        // Settings over a video: the stick scrolls the page wherever the pointer is, and never moves the screen.
-        ListFocus.always = if ((to as? AppState.Watching)?.overlay == Page.Settings) "settings" else null
+        // Settings or Account over a video: the stick scrolls the page wherever the pointer is, and never moves the screen.
+        ListFocus.always = when ((to as? AppState.Watching)?.overlay) { Page.Settings -> "settings"; Page.Account -> "account"; else -> null }
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
         if (!com.questtube.browse.PlaylistEdits.dialogStays(from, to)) { playlistEdits.closeDialog(); tileFeedback.close() }
         transportPinned = false
@@ -1373,6 +1377,8 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onRetry = { info?.related?.retry() },
                                 watchedHere = { id -> watchedHere[id] },
                                 showRelated = !file,
+                                detailsFailed = info?.error != null,
+                                onRetryDetails = { loadWatchInfo(st.videoId) },
                             )
                         }
                     }
@@ -1418,7 +1424,7 @@ class QuestTubeActivity : AppSystemActivity() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(tag, "details failed: ${e.javaClass.simpleName}")
+                Log.w(tag, "details failed: ${e.javaClass.simpleName}" + ((e as? com.questtube.youtube.auth.AuthException)?.message?.let { " ($it)" } ?: ""))
                 watchInfo.value = WatchInfo(videoId, error = e.message ?: e.javaClass.simpleName)
                 onBrowseError(e)
             }
@@ -1827,6 +1833,12 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Settings"), "top nav with progress bar ${if (on) "on" else "off"}")
     }
 
+    private fun setHideControllers(on: Boolean) {
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("hide_controllers", on).apply()
+        hideControllersSetting.value = on
+        Log.i(QuestLog.tag("Settings"), "hide controllers when not in use ${if (on) "on" else "off"}")
+    }
+
     private fun setCurved(on: Boolean) {
         rig?.setCurved(on)
         setUiLayerZ(UI_Z_INDEX) // the screen page is built again
@@ -2184,6 +2196,9 @@ class QuestTubeActivity : AppSystemActivity() {
             "controller at ${"%.2f, %.2f, %.2f".format(p.t.x, p.t.y, p.t.z)}, forward ${"%.2f, %.2f, %.2f".format(f.x, f.y, f.z)}, " +
                 "aim yaw ${"%.1f".format(aim.yawDegrees)} pitch ${"%.1f".format(aim.pitchDegrees)}"
         } ?: "no controller pose yet"
+        // Issue #45: whether the controllers and hands are drawn, and the setting that hides them.
+        "controllers" -> "controllers ${if (controllerInput?.controllersShown != false) "shown" else "hidden"}, hide when not in use ${hideControllersSetting.value}"
+        "hide-controllers on", "hide-controllers off" -> { setHideControllers(command.endsWith("on")); "hide controllers when not in use ${hideControllersSetting.value}" }
         "reset-screen" -> { motion?.reset(); motion?.describe() ?: "no rig" }
         // Issue #31: how far the pointer reaches, as the SDK's input system has it now.
         "pointer" -> "pointer reach ${pointerReach()} m, screen at most ${ScreenPlacement.MAX_DISTANCE_METERS} m; " +
@@ -2576,8 +2591,29 @@ class QuestTubeActivity : AppSystemActivity() {
         onEnvironmentDim = ::setEnvironmentDim,
         screenTilt = screenTiltSetting.value,
         onScreenTilt = ::setScreenTilt,
+        hideControllers = hideControllersSetting.value,
+        onHideControllers = ::setHideControllers,
         overVideo = overVideo,
     )
+
+    /** The account page (P7-0), on its own or over a playing video (issue #43). */
+    @androidx.compose.runtime.Composable
+    private fun AccountPage(overVideo: Boolean) {
+        // Coming to the account page never finds a half-finished sign-out.
+        LaunchedEffect(Unit) { confirmingSignOut.value = false }
+        LaunchedEffect(Unit) { refreshAccounts() }
+        AccountScreen(
+            accountHandle = activeHandle.value,
+            otherAccounts = savedAccounts.value.map { it.id to it.handle },
+            onSwitchAccount = { account.switchTo(it) },
+            onAddAccount = { store.dispatch(Intent.AddAccount) },
+            confirmingSignOut = confirmingSignOut,
+            onSignOut = { store.dispatch(Intent.SignOut) },
+            onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
+            version = "v${BuildConfig.VERSION_NAME}" + if (BuildConfig.DEBUG) " debug" else "",
+            overVideo = overVideo,
+        )
+    }
 
     /**
      * [value], and for as long as the screen's page takes to fade out, what it last was after it goes null:
@@ -2630,19 +2666,7 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onUseSaved = { account.switchTo(it) },
                             )
                             is AppState.Browsing -> if (st.page == Page.Account) {
-                                // Coming to the account page never finds a half-finished sign-out.
-                                LaunchedEffect(Unit) { confirmingSignOut.value = false }
-                                LaunchedEffect(Unit) { refreshAccounts() }
-                                AccountScreen(
-                                    accountHandle = activeHandle.value,
-                                    otherAccounts = savedAccounts.value.map { it.id to it.handle },
-                                    onSwitchAccount = { account.switchTo(it) },
-                                    onAddAccount = { store.dispatch(Intent.AddAccount) },
-                                    confirmingSignOut = confirmingSignOut,
-                                    onSignOut = { store.dispatch(Intent.SignOut) },
-                                    onDiagnostics = { store.dispatch(Intent.Navigate(Page.Diagnostics)) },
-                                    version = "v${BuildConfig.VERSION_NAME}" + if (BuildConfig.DEBUG) " debug" else "",
-                                )
+                                AccountPage(overVideo = false)
                             } else if (st.page == Page.Settings) {
                                 SettingsPage(overVideo = false)
                             } else if (st.page == Page.Network) {
@@ -2688,6 +2712,9 @@ class QuestTubeActivity : AppSystemActivity() {
                             is AppState.Watching -> if (overlay == Page.Settings) {
                                 // Issue #30: Settings over the video, which plays on behind it.
                                 SettingsPage(overVideo = showing)
+                            } else if (overlay == Page.Account) {
+                                // Issue #43: Account over the video, the same way.
+                                AccountPage(overVideo = showing)
                             } else if (!overVideo) {
                                 // This page stays composed behind the playing video. Its spinner turns only until
                                 // the first frame shows, so it costs nothing during playback (issue #12).

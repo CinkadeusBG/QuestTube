@@ -9,6 +9,9 @@ import com.questtube.state.AppState.Watching
  * state return it unchanged. No I/O, no Android, so every transition is tested on the PC.
  */
 object Reducer {
+    /** The pages that open over a playing video instead of leaving it (issues #30 and #43). */
+    val OVER_VIDEO = setOf(Page.Settings, Page.Account)
+
     fun reduce(state: AppState, intent: Intent): AppState {
         // Losing the account ends everything, whatever is on screen.
         if (intent is Intent.TokenRejected) return SignedOut()
@@ -59,9 +62,13 @@ object Reducer {
         is Intent.PositionChanged -> state.copy(positionMs = intent.positionMs)
         // The top bar works while watching too: it leaves the video for the page asked for.
         Intent.GoHome -> Browsing(AppState.HOME)
-        // Issue #30: Settings opens over the video, which plays on. The cog again closes it.
-        is Intent.Navigate -> if (intent.page == Page.Settings) state.copy(overlay = if (state.overlay == Page.Settings) null else Page.Settings)
+        // Issue #30: Settings opens over the video, which plays on. The cog again closes it. Issue #43: the
+        // account button does the same for Account; either button swaps one page over the video for the other.
+        is Intent.Navigate -> if (intent.page in OVER_VIDEO) state.copy(overlay = if (state.overlay == intent.page) null else intent.page)
             else browsing(Browsing(state.stack), intent)
+        // From Account over the video (issue #43) these end the video, as they end browsing; with no Account
+        // page up they mean nothing, since nothing offers them.
+        Intent.SignOut, Intent.AddAccount -> if (state.overlay == Page.Account) SignedOut() else state
         else -> state
     }
 }

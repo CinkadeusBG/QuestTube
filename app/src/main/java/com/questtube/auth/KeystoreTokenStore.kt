@@ -5,6 +5,8 @@ import android.security.keystore.KeyProperties
 import com.questtube.youtube.auth.StoredTokens
 import com.questtube.youtube.auth.TokenStore
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -18,9 +20,9 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class KeystoreTokenStore(private val file: File) : TokenStore {
 
-    override fun load(): StoredTokens? {
-        if (!file.isFile) return null
-        return runCatching {
+    override fun load(): StoredTokens? = synchronized(LOCK) {
+        if (!file.isFile) null
+        else runCatching {
             val bytes = file.readBytes()
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
@@ -28,18 +30,27 @@ class KeystoreTokenStore(private val file: File) : TokenStore {
         }.getOrNull()
     }
 
-    override fun save(tokens: StoredTokens) {
+    /**
+     * Writes a new file beside the old one and swaps it in whole. Issue #42: this used to fall back to
+     * deleting the old file when the swap failed, and two saves at once made the swap fail, so the account
+     * was lost. The old file now stays until the new one replaces it, and saves take turns.
+     */
+    override fun save(tokens: StoredTokens): Unit = synchronized(LOCK) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val iv = cipher.iv
         check(iv.size == IV_SIZE) { "unexpected IV size" }
         val sealed = cipher.doFinal(tokens.encode().toByteArray(Charsets.UTF_8))
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeBytes(iv + sealed)
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        val tmp = File.createTempFile(file.name, ".tmp", file.parentFile)
+        try {
+            tmp.writeBytes(iv + sealed)
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            tmp.delete() // gone already after a move; only a failed write leaves it
+        }
     }
 
-    override fun clear() {
+    override fun clear(): Unit = synchronized(LOCK) {
         file.delete()
     }
 
@@ -62,5 +73,7 @@ class KeystoreTokenStore(private val file: File) : TokenStore {
         const val ALIAS = "questtube-tokens"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
+        /** Every store's file reads and writes take turns: the shelf and the account in use share a folder. */
+        val LOCK = Any()
     }
 }

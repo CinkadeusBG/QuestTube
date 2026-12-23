@@ -68,8 +68,9 @@ sealed interface AppState {
         val immersive: Boolean = false,
         val stack: List<PageEntry>,
         /**
-         * A page drawn over the playing video, which plays on behind it (issue #30). Only [Page.Settings]:
-         * the cog in the top bar opens it and Back or B closes it. Every other page still leaves the video.
+         * A page drawn over the playing video, which plays on behind it (issue #30). [Page.Settings] or, since
+         * issue #43, [Page.Account]: the cog or the account button opens it and Back or B closes it. Every
+         * other page still leaves the video.
          */
         val overlay: Page? = null,
         /** The file from a media server being played (Phase 10); null for a YouTube video. */

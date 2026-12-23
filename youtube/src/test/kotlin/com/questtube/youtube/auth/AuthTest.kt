@@ -47,6 +47,36 @@ class AuthTest {
     }
 
     @Test
+    fun manyCallersAtOnceRefreshAnExpiringTokenOnce() {
+        // Issue #42: a video's first requests all found the token expiring and refreshed it together.
+        val f = Files.createTempDirectory("qt").resolve("t.json").toFile()
+        val store = FileTokenStore(f).apply { save(StoredTokens("r", "old", expiresAtMs = 1_000L)) }
+        val refreshes = java.util.concurrent.atomic.AtomicInteger()
+        val auth = YouTubeAuth(store, clock = { 0L }, refresh = { _ ->
+            refreshes.incrementAndGet()
+            Thread.sleep(50) // long enough for every caller to arrive while it runs
+            TokenGrant("new", null, 3600)
+        })
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        val answers = (1..8).map { pool.submit<String> { start.await(); auth.accessToken() } }
+        start.countDown()
+        val tokens = answers.map { it.get() }
+        pool.shutdown()
+        assertEquals(1, refreshes.get())
+        assertEquals(List(8) { "new" }, tokens)
+        assertEquals("r", store.load()?.refreshToken)
+    }
+
+    @Test
+    fun aGoodTokenIsNotRefreshed() {
+        val f = Files.createTempDirectory("qt").resolve("t.json").toFile()
+        val store = FileTokenStore(f).apply { save(StoredTokens("r", "a", expiresAtMs = 10 * 60_000L)) }
+        val auth = YouTubeAuth(store, clock = { 0L }, refresh = { error("no refresh expected") })
+        assertEquals("a", auth.accessToken())
+    }
+
+    @Test
     fun tokensNeverAppearInToString() {
         assertFalse(StoredTokens("secretR", "secretA", 1).toString().contains("secret"))
     }

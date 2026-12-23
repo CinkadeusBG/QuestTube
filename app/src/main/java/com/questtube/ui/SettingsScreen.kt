@@ -49,7 +49,9 @@ fun AccountScreen(
     onDiagnostics: () -> Unit = {},
     /** Issue #24: "v1", shown small at the foot of the account card. */
     version: String = "",
-) = Page("Account", "account") {
+    /** Issue #43: drawn over a playing video, as Settings is (issue #30). */
+    overVideo: Boolean = false,
+) = Page("Account", "account", if (overVideo) OverVideo else Qt.Background) {
     Card("Signed in", QtIcons.Account, Modifier.weight(1.3f)) {
         Text(accountHandle ?: "your account", style = MaterialTheme.typography.titleLarge, color = Qt.Text)
         if (confirmingSignOut.value) {
@@ -108,6 +110,9 @@ fun SettingsScreen(
     /** Issue #32: the screen's tilt from facing you, degrees; positive turns its face up. */
     screenTilt: Float = 0f,
     onScreenTilt: (Float) -> Unit = {},
+    /** Issue #45: the controllers and hands fade from view once they are left alone. */
+    hideControllers: Boolean = true,
+    onHideControllers: (Boolean) -> Unit = {},
     /** Issue #30: drawn over a playing video. */
     overVideo: Boolean = false,
 ) = Page("Settings", "settings", if (overVideo) OverVideo else Qt.Background) {
@@ -125,6 +130,11 @@ fun SettingsScreen(
         Card("Playback", QtIcons.Play) {
             QtSwitch("Autoplay next video", autoplay, Modifier.fillMaxWidth(), onChange = onAutoplay)
             QtSwitch("Show top nav with progress bar", topWithTransport, Modifier.fillMaxWidth(), onChange = onTopWithTransport)
+        }
+        // Issue #45: the controller in your hand need not sit in front of the film.
+        Card("Controllers", QtIcons.Tune) {
+            QtSwitch("Hide controllers when not in use", hideControllers, Modifier.fillMaxWidth(), onChange = onHideControllers)
+            Note("They go after ${com.questtube.input.ControllerIdle.IDLE_MS / 1000} seconds still, and come back when you move one or press a button.")
         }
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -167,7 +177,7 @@ const val ENVIRONMENT_CARD_TAG = "settings-environment"
 /** Followed by the environment's id: one button for each. */
 const val ENVIRONMENT_TAG_PREFIX = "settings-environment-"
 
-/** What Settings paints behind its cards over a playing video (issue #30): enough to read the heading by. */
+/** What Settings and Account paint behind their cards over a playing video (issues #30, #43): enough to read the heading by. */
 private val OverVideo = Color.Black.copy(alpha = Qt.overVideoAlpha(0.5f))
 
 /** A titled page of cards side by side. It scrolls, by drag or by the stick ([scrollName]), when it runs long. */
