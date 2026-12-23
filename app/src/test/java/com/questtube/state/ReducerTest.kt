@@ -70,16 +70,19 @@ class ReducerTest {
         assertSame(w, reduce(w, Intent.SelectVideo("v1")))
     }
 
-    // Watching --> Browsing: Back, or select channel
+    // Watching --> Browsing: hold B (D7), or the top bar's Home
     @Test fun holdBLeavesToThePageAndScrollLeft() =
         assertEquals(subs, reduce(Watching(videoId = "v1", stack = subs.stack), Intent.HoldB))
 
-    @Test fun topBarBackLeavesToo() =
-        assertEquals(subs, reduce(Watching(videoId = "v1", menusVisible = true, stack = subs.stack), Intent.Back))
+    // Issue #47: the top bar's Back opens the page left behind over the video, which plays on.
+    @Test fun topBarBackOpensThePageLeftBehindOverTheVideo() {
+        val w = Watching(videoId = "v1", menusVisible = true, stack = subs.stack)
+        assertEquals(w.copy(over = subs.stack), reduce(w, Intent.Back))
+    }
 
-    @Test fun selectChannelLeavesToTheChannelPage() {
-        val s = reduce(Watching(videoId = "v1", stack = subs.stack), Intent.SelectChannel("UC1")) as Browsing
-        assertEquals(subs.stack + PageEntry(Page.Channel("UC1")), s.stack)
+    @Test fun selectChannelOpensTheChannelOverTheVideo() {
+        val w = Watching(videoId = "v1", stack = subs.stack)
+        assertEquals(w.copy(over = listOf(PageEntry(Page.Channel("UC1")))), reduce(w, Intent.SelectChannel("UC1")))
     }
 
     @Test fun selectChannelWhileBrowsingPushesIt() =
@@ -96,8 +99,11 @@ class ReducerTest {
     @Test fun homeWhileWatchingLeavesToHome() =
         assertEquals(home, reduce(Watching(videoId = "v1", stack = subs.stack), Intent.GoHome))
 
-    @Test fun searchWhileWatchingLeavesAndPushesIt() =
-        assertEquals(Page.Search(""), (reduce(Watching(videoId = "v1", stack = home.stack), Intent.Navigate(Page.Search(""))) as Browsing).page)
+    @Test fun searchWhileWatchingOpensOverTheVideo() {
+        val s = reduce(Watching(videoId = "v1", stack = home.stack), Intent.Navigate(Page.Search(""))) as Watching
+        assertEquals("v1", s.videoId)
+        assertEquals(Page.Search(""), s.overlay)
+    }
 
     @Test fun positionIsTracked() =
         assertEquals(42_000L, (reduce(Watching(videoId = "v1", stack = home.stack), Intent.PositionChanged(42_000)) as Watching).positionMs)
@@ -142,66 +148,67 @@ class ReducerTest {
     // ---- Issue #30: Settings while watching opens over the video ----
 
     private val watchingV1 = Watching(videoId = "v1", positionMs = 7000, menusVisible = true, stack = subs.stack)
+    private fun Watching.withOver(vararg pages: Page) = copy(over = pages.map(::PageEntry))
 
     @Test fun settingsWhileWatchingKeepsTheVideo() {
         val s = reduce(watchingV1, Intent.Navigate(Page.Settings))
-        assertEquals(watchingV1.copy(overlay = Page.Settings), s)
+        assertEquals(watchingV1.withOver(Page.Settings), s)
     }
 
     @Test fun theCogAgainClosesSettingsOverTheVideo() =
         assertEquals(watchingV1, reduce(watchingV1, Intent.Navigate(Page.Settings), Intent.Navigate(Page.Settings)))
 
     @Test fun bAndBackCloseSettingsAndLeaveTheVideoAsItWas() {
-        val open = watchingV1.copy(overlay = Page.Settings)
+        val open = watchingV1.withOver(Page.Settings)
         assertEquals(watchingV1, reduce(open, Intent.PressB))
         assertEquals(watchingV1, reduce(open, Intent.Back))
         // Once closed they mean what they always did.
         assertEquals(watchingV1.copy(menusVisible = false), reduce(open, Intent.PressB, Intent.PressB))
-        assertEquals(subs, reduce(open, Intent.Back, Intent.Back))
+        assertEquals(watchingV1.copy(over = subs.stack), reduce(open, Intent.Back, Intent.Back))
     }
 
     @Test fun holdingBStillLeavesTheVideoFromSettings() =
-        assertEquals(subs, reduce(watchingV1.copy(overlay = Page.Settings), Intent.HoldB))
+        assertEquals(subs, reduce(watchingV1.withOver(Page.Settings), Intent.HoldB))
 
     @Test fun theNextVideoPlaysOnBehindOpenSettings() {
-        val next = reduce(watchingV1.copy(overlay = Page.Settings), Intent.SelectVideo("v2")) as Watching
+        val next = reduce(watchingV1.withOver(Page.Settings), Intent.SelectVideo("v2")) as Watching
         assertEquals("v2", next.videoId)
         assertEquals(Page.Settings, next.overlay)
     }
 
-    @Test fun otherPagesStillLeaveTheVideo() {
-        val open = watchingV1.copy(overlay = Page.Settings)
-        assertEquals(Page.Network, (reduce(open, Intent.Navigate(Page.Network)) as Browsing).page)
+    @Test fun otherPagesOpenOverSettingsAndHomeStillStops() {
+        val open = watchingV1.withOver(Page.Settings)
+        assertEquals(watchingV1.withOver(Page.Settings, Page.Network), reduce(open, Intent.Navigate(Page.Network)))
         assertEquals(home, reduce(open, Intent.GoHome))
     }
 
     // ---- Issue #43: Account while watching opens over the video too ----
 
     @Test fun accountWhileWatchingKeepsTheVideo() =
-        assertEquals(watchingV1.copy(overlay = Page.Account), reduce(watchingV1, Intent.Navigate(Page.Account)))
+        assertEquals(watchingV1.withOver(Page.Account), reduce(watchingV1, Intent.Navigate(Page.Account)))
 
     @Test fun theAccountButtonAgainClosesIt() =
         assertEquals(watchingV1, reduce(watchingV1, Intent.Navigate(Page.Account), Intent.Navigate(Page.Account)))
 
     @Test fun theCogAndTheAccountButtonSwapThePageOverTheVideo() {
-        assertEquals(watchingV1.copy(overlay = Page.Account), reduce(watchingV1.copy(overlay = Page.Settings), Intent.Navigate(Page.Account)))
-        assertEquals(watchingV1.copy(overlay = Page.Settings), reduce(watchingV1.copy(overlay = Page.Account), Intent.Navigate(Page.Settings)))
+        assertEquals(watchingV1.withOver(Page.Account), reduce(watchingV1.withOver(Page.Settings), Intent.Navigate(Page.Account)))
+        assertEquals(watchingV1.withOver(Page.Settings), reduce(watchingV1.withOver(Page.Account), Intent.Navigate(Page.Settings)))
     }
 
     @Test fun bAndBackCloseAccountAndLeaveTheVideoAsItWas() {
-        val open = watchingV1.copy(overlay = Page.Account)
+        val open = watchingV1.withOver(Page.Account)
         assertEquals(watchingV1, reduce(open, Intent.PressB))
         assertEquals(watchingV1, reduce(open, Intent.Back))
     }
 
     @Test fun signingOutOrAddingAnAccountFromOverTheVideoEndsIt() {
-        val open = watchingV1.copy(overlay = Page.Account)
+        val open = watchingV1.withOver(Page.Account)
         assertEquals(AppState.SignedOut(), reduce(open, Intent.SignOut))
         assertEquals(AppState.SignedOut(), reduce(open, Intent.AddAccount))
     }
 
-    @Test fun helpFromAccountOverTheVideoLeavesIt() =
-        assertEquals(Page.Diagnostics, (reduce(watchingV1.copy(overlay = Page.Account), Intent.Navigate(Page.Diagnostics)) as Browsing).page)
+    @Test fun helpFromAccountOverTheVideoOpensOverItToo() =
+        assertEquals(watchingV1.withOver(Page.Account, Page.Diagnostics), reduce(watchingV1.withOver(Page.Account), Intent.Navigate(Page.Diagnostics)))
 
     @Test fun accountWhileBrowsingIsStillAPage() =
         assertEquals(Page.Account, (reduce(subs, Intent.Navigate(Page.Account)) as Browsing).page)
@@ -230,4 +237,79 @@ class ReducerTest {
 
     @Test fun settingsWhileBrowsingIsStillAPage() =
         assertEquals(Page.Settings, (reduce(subs, Intent.Navigate(Page.Settings)) as Browsing).page)
+
+    // ---- Issue #47: browsing while a video plays ----
+
+    private val bare = watchingV1.copy(menusVisible = false)
+
+    @Test fun pagesOverTheVideoStackAndStepBackToIt() {
+        val s = reduce(bare, Intent.Navigate(Page.History), Intent.Navigate(Page.WatchLater))
+        assertEquals(bare.withOver(Page.History, Page.WatchLater), s)
+        assertEquals(bare.withOver(Page.History), reduce(s, Intent.PressB))
+        assertEquals("B from the first page returns to the video", bare, reduce(s, Intent.PressB, Intent.Back))
+    }
+
+    @Test fun theSamePageAgainDoesNotStack() =
+        assertEquals(bare.withOver(Page.History), reduce(bare, Intent.Navigate(Page.History), Intent.Navigate(Page.History)))
+
+    @Test fun backToVideoClosesEveryPageAtOnce() {
+        val s = reduce(bare, Intent.Back, Intent.Navigate(Page.History), Intent.Navigate(Page.Settings))
+        assertEquals(bare, reduce(s, Intent.ReturnToVideo))
+        assertSame(bare, reduce(bare, Intent.ReturnToVideo))
+    }
+
+    @Test fun settingsOverABrowsedPageClosesBackToThatPage() {
+        val s = reduce(bare, Intent.Navigate(Page.History), Intent.Navigate(Page.Settings))
+        assertEquals(bare.withOver(Page.History, Page.Settings), s)
+        assertEquals(bare.withOver(Page.History), reduce(s, Intent.Navigate(Page.Settings)))
+        assertEquals(bare.withOver(Page.History, Page.Account), reduce(s, Intent.Navigate(Page.Account)))
+    }
+
+    @Test fun aTilePickedOverTheVideoPlaysAndItsPageIsTheWayBack() {
+        val s = reduce(bare, Intent.Navigate(Page.History), Intent.SelectVideo("v2", fromPage = true)) as Watching
+        assertEquals("v2", s.videoId)
+        assertEquals(emptyList<PageEntry>(), s.over)
+        assertEquals(subs.stack + PageEntry(Page.History), s.stack)
+        assertEquals(Page.History, (reduce(s, Intent.Back) as Watching).overlay)
+    }
+
+    @Test fun aTilePickedFromThePageLeftBehindDoesNotRepeatIt() {
+        val s = reduce(bare, Intent.Back, Intent.SelectVideo("v2", fromPage = true)) as Watching
+        assertEquals(subs.stack, s.stack)
+    }
+
+    @Test fun autoplayBehindAPagePlaysOnAndKeepsThePage() {
+        val s = reduce(bare, Intent.Navigate(Page.History), Intent.SelectVideo("v2")) as Watching
+        assertEquals("v2", s.videoId)
+        assertEquals(Page.History, s.overlay)
+        assertEquals(subs.stack, s.stack)
+    }
+
+    @Test fun aFilePickedOverTheVideoReplacesItToo() {
+        val file = LanVideo(key = LanKeys.of("srv", "f1"), serverId = "srv", objectId = "f1", title = "f", url = "http://h/f")
+        val s = reduce(bare, Intent.Navigate(Page.Network), Intent.SelectLan(file, fromPage = true)) as Watching
+        assertEquals(file.key, s.videoId)
+        assertEquals(emptyList<PageEntry>(), s.over)
+        assertEquals(subs.stack + PageEntry(Page.Network), s.stack)
+    }
+
+    @Test fun aFilterChangeOverTheVideoReplacesTheSearchPage() {
+        val searching = reduce(bare, Intent.Navigate(Page.Search("cats"))) as Watching
+        val refined = reduce(searching, Intent.Refine(Page.Search("cats", vr180))) as Watching
+        assertEquals(bare.withOver(Page.Search("cats", vr180)), refined)
+        assertEquals("Back leaves the search", bare, reduce(refined, Intent.Back))
+    }
+
+    @Test fun holdingBOverAPageStopsAndKeepsThePageOnShow() {
+        val s = reduce(bare, Intent.Navigate(Page.History), Intent.Navigate(Page.Settings))
+        assertEquals(Browsing(subs.stack + PageEntry(Page.History)), reduce(s, Intent.HoldB))
+    }
+
+    @Test fun onlyHomeAndHoldBStopTheVideo() {
+        for (i in listOf(Intent.Back, Intent.PressB, Intent.Navigate(Page.History), Intent.Navigate(Page.Search("x")),
+            Intent.SelectChannel("UC1"), Intent.Navigate(Page.Network), Intent.Navigate(Page.Shorts))) {
+            assertEquals(i.toString(), true, reduce(bare, i) is Watching)
+        }
+        assertEquals(home, reduce(bare, Intent.Navigate(Page.History), Intent.GoHome))
+    }
 }

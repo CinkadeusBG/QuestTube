@@ -152,11 +152,16 @@ class PlaylistEdits(
         /**
          * Whether a dialog open over [from] stays open in [to]. It goes with the page it was opened over.
          * While watching (issue #40) it stays while the same video plays with its menus up and nothing over
-         * it: the position moving every second changes nothing.
+         * it: the position moving every second changes nothing. On a page over a video (issue #47) it stays
+         * while that page is on show, even when the next video starts behind it.
          */
         fun dialogStays(from: AppState, to: AppState): Boolean = when (to) {
             is AppState.Browsing -> (from as? AppState.Browsing)?.page == to.page
-            is AppState.Watching -> (from as? AppState.Watching)?.videoId == to.videoId && to.menusVisible && to.overlay == null
+            is AppState.Watching -> {
+                val was = from as? AppState.Watching
+                if (to.overlay != null) was?.overlay == to.overlay
+                else was?.videoId == to.videoId && was.overlay == null && to.menusVisible
+            }
             else -> false
         }
     }

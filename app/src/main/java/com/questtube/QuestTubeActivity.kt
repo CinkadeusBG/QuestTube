@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import com.questtube.scene.GlowFloor
 import com.questtube.scene.GlowFloorSystem
 import com.questtube.scene.GlowSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -212,7 +213,7 @@ class QuestTubeActivity : AppSystemActivity() {
      */
     private fun hidden(video: VideoItem, kind: com.questtube.browse.HideKind) {
         feeds.invalidate()
-        val current = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.key
+        val current = pageOnShow()?.let(::sourceFor)?.key
         val match: (FeedItem) -> Boolean = when (kind) {
             com.questtube.browse.HideKind.NOT_INTERESTED -> { item -> item.id == video.id }
             com.questtube.browse.HideKind.CHANNEL -> { item -> item.id == video.id || (video.channel != null && (item as? VideoItem)?.channel == video.channel) }
@@ -497,7 +498,7 @@ class QuestTubeActivity : AppSystemActivity() {
             if (page == Page.Shorts) {
                 val first = feed.items.firstOrNull()
                 LaunchedEffect(first?.id) {
-                    if (shortsAutoplay && first != null && store.state.value.let { it is AppState.Browsing && it.page == Page.Shorts }) {
+                    if (shortsAutoplay && first != null && pageOnShow() == Page.Shorts) {
                         shortsAutoplay = false
                         Log.i(QuestLog.tag("Browse"), "shorts: playing the run's first, ${first.id}")
                         select(first)
@@ -572,7 +573,7 @@ class QuestTubeActivity : AppSystemActivity() {
         if (item is VideoItem) {
             chosenTile = item
             // Playlists, Watch later, Liked and Shorts play on in order; any other page starts no queue.
-            val page = (store.state.value as? AppState.Browsing)?.page
+            val page = pageOnShow()
             val queued = page is Page.Playlist || page == Page.WatchLater || page == Page.Liked || page == Page.Shorts
             playQueue.value = if (queued) page?.let(::sourceFor)?.let { PlayQueue(it.key, it.pager.state.value.title ?: it.title, item.id) } else null
         }
@@ -581,7 +582,8 @@ class QuestTubeActivity : AppSystemActivity() {
 
     private fun selectItem(item: FeedItem) = store.dispatch(
         when (item) {
-            is VideoItem -> Intent.SelectVideo(item.id)
+            // Picked on a page: over a video, that page becomes the way back (issue #47).
+            is VideoItem -> Intent.SelectVideo(item.id, fromPage = true)
             is PlaylistItem -> Intent.Navigate(Page.Playlist(item.id))
             is ChannelItem -> Intent.SelectChannel(item.id)
         },
@@ -595,9 +597,9 @@ class QuestTubeActivity : AppSystemActivity() {
         when (val entry = lan.entry(key)) {
             is com.questtube.lan.LanEntry.Folder -> store.dispatch(Intent.Navigate(entry.page))
             is com.questtube.lan.LanEntry.Video -> {
-                val folder = (store.state.value as? AppState.Browsing)?.page as? Page.NetworkFolder
+                val folder = pageOnShow() as? Page.NetworkFolder
                 if (folder != null) playQueue.value = PlayQueue(folder.key, folder.title, key)
-                store.dispatch(Intent.SelectLan(entry.video))
+                store.dispatch(Intent.SelectLan(entry.video, fromPage = true))
             }
             null -> Log.w(lanTag, "$key is not on any folder page loaded")
         }
@@ -948,7 +950,9 @@ class QuestTubeActivity : AppSystemActivity() {
         )
         systemManager.registerSystem(
             ControllerInputSystem(
-                ::dispatch,
+                // Issue #47: with a page over the video the stick's sideways push seeks nothing, as when
+                // browsing; A still plays and pauses the video behind the page.
+                { i -> if (i is PlayerIntent.TogglePause || (store.state.value as? AppState.Watching)?.overlay == null) dispatch(i) },
                 onDepth = { motionSystem.depth = it },
                 onSideways = { motionSystem.sideways = it },
                 onB = { e -> if (e == BButton.Event.HOLD) store.dispatch(Intent.HoldB) else back(Intent.PressB) },
@@ -1022,8 +1026,7 @@ class QuestTubeActivity : AppSystemActivity() {
         if (to is AppState.SignedOut && from !is AppState.SignedOut) forgetAccountData()
         // Issue #29: the timer's dialog goes with the page it was opened over; signed out there is no timer,
         // since its icon is in the top bar, which the sign-in page does not have.
-        if (to::class != from::class || (to as? AppState.Browsing)?.page != (from as? AppState.Browsing)?.page ||
-            (to as? AppState.Watching)?.overlay != (from as? AppState.Watching)?.overlay) sleepDialog.value = false
+        if (to::class != from::class || pageOnShow(to) != pageOnShow(from)) sleepDialog.value = false
         if (to is AppState.SignedOut) cancelSleepTimer()
         // Settings or Account over a video: the stick scrolls the page wherever the pointer is, and never moves the screen.
         ListFocus.always = when ((to as? AppState.Watching)?.overlay) { Page.Settings -> "settings"; Page.Account -> "account"; else -> null }
@@ -1317,6 +1320,8 @@ class QuestTubeActivity : AppSystemActivity() {
     /** One push of the stick on a Short: [direction] is -1 for Previous, +1 for Next. Never repeats while held. */
     private fun onSkip(direction: Int): String {
         val w = store.state.value as? AppState.Watching ?: return "not watching"
+        // Issue #47: a page over the video takes the stick as browsing does; nothing skips blind behind it.
+        if (w.overlay != null) return "a page is over the video"
         val now = SystemClock.elapsedRealtime()
         if (now - lastSkipAt < SKIP_GUARD_MS) return "too soon"
         lastSkipAt = now
@@ -1855,7 +1860,15 @@ class QuestTubeActivity : AppSystemActivity() {
     private fun describe(s: AppState): String = when (s) {
         is AppState.SignedOut -> "SignedOut" + when { s.error != null -> "(error shown)"; s.code != null -> "(code shown)"; else -> "" }
         is AppState.Browsing -> "Browsing(" + s.stack.joinToString(" > ") { it.page.toString() } + ")"
-        is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"}${s.overlay?.let { ", $it over it" } ?: ""})"
+        is AppState.Watching -> "Watching(${s.videoId}, menus ${if (s.menusVisible) "visible" else "hidden"}" +
+            (if (s.over.isEmpty()) "" else ", [" + s.over.joinToString(" > ") { it.page.toString() } + "] over it") + ")"
+    }
+
+    /** The page on show: the browsing page, or the page over the video (issue #47); null for the video alone. */
+    private fun pageOnShow(s: AppState = store.state.value): Page? = when (s) {
+        is AppState.Browsing -> s.page
+        is AppState.Watching -> s.overlay
+        is AppState.SignedOut -> null
     }
 
     /** The left panel: navigation while browsing, video details while watching (Phase 5). */
@@ -1867,9 +1880,13 @@ class QuestTubeActivity : AppSystemActivity() {
                 ComposeView(context).apply {
                     setFadingContent(PanelId.LEFT) {
                         val s by store.state.collectAsState()
-                        FadeInOnChange(s::class) {
+                        // Pages over a video (issue #47) have the menu, as browsing does.
+                        val menuOver = (s as? AppState.Watching)?.overlay
+                        FadeInOnChange(if (menuOver != null) AppState.Browsing::class else s::class) {
                         when (val st = s) {
-                            is AppState.Watching -> if (st.lan != null) {
+                            is AppState.Watching -> if (menuOver != null) {
+                                LeftNav(menuOver, ::navigate)
+                            } else if (st.lan != null) {
                                 // P10-5: a file's own facts. The length is the player's when the server gave none.
                                 val length by androidx.compose.runtime.produceState(-1L, st.videoId) {
                                     while (true) { value = playback.durationMs; delay(1000) }
@@ -1941,6 +1958,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             onEnvironment = ::nextEnvironment,
                             sleep = sleepTimer.value,
                             onSleep = { onSleepIcon() },
+                            onToVideo = if ((s as? AppState.Watching)?.overlay != null) ({ back(Intent.ReturnToVideo) }) else null,
                         )
                     }
                 }
@@ -2159,15 +2177,15 @@ class QuestTubeActivity : AppSystemActivity() {
         "doctor" -> runDoctor()
         "diagnostics-run" -> { runDiagnostics(); "diagnostics page: checks running ${diagnosticsRunning.value}" }
         "fail-next" -> { failNext = true; "the next page request will fail" }
-        "refresh" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
+        "refresh" -> pageOnShow()?.let(::sourceFor)?.let { refresh(it); "refreshing ${it.key}" } ?: "not on a grid page"
         "retry" -> if (playbackProblem.value != null) { playbackProblem.value = null; problemRetry(); "retrying the video at ${stoppedAtMs / 1000} s" }
-            else (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
-        "enter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }?.let {
+            else pageOnShow()?.let(::sourceFor)?.let { it.pager.retry(); "retrying ${it.key}" } ?: "not on a grid page"
+        "enter" -> pageOnShow()?.let { it as? Page.Search }?.let {
             // As if enter were pressed in the search bar.
             searchText.value.trim().takeIf(String::isNotEmpty)?.let { q -> intent(Intent.Navigate(Page.Search(q, it.filters))) } ?: "search bar empty"
         } ?: "not on search"
         // Issue #37: the watched marks on the page showing: YouTube's own, and those from this run of the app.
-        "watched" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items?.filterIsInstance<VideoItem>()?.let { videos ->
+        "watched" -> pageOnShow()?.let(::sourceFor)?.pager?.state?.value?.items?.filterIsInstance<VideoItem>()?.let { videos ->
             val marks = videos.mapNotNull { v -> com.questtube.state.WatchProgress.shown(v.watchedPercent, watchedHere[v.id])?.let { v.id to it } }
             "${marks.size} of ${videos.size} videos marked (${videos.count { it.watchedPercent != null }} by YouTube, ${videos.count { watchedHere[it.id] != null }} from this run): " +
                 marks.take(12).joinToString(" ") { (id, p) ->
@@ -2177,14 +2195,14 @@ class QuestTubeActivity : AppSystemActivity() {
                 }
         } ?: "not on a grid page; ${watchedHere.size} videos watched in this run"
         // Issue #36: what the search page is filtered by. `search-filter <word>...` sets it.
-        "search-filter" -> (store.state.value as? AppState.Browsing)?.page?.let { it as? Page.Search }
+        "search-filter" -> pageOnShow()?.let { it as? Page.Search }
             ?.let { "search \u201c${it.query}\u201d, filters ${it.filters.key}, bar \u201c${searchText.value.replace("\n", "\\n")}\u201d" }
             ?: "not on search; the next search starts with ${searchFilters.key}"
         // How many requests have gone to YouTube: unchanged across a file from a media server (R43).
         "requests" -> "requests to YouTube since the app started: ${innerTubeRequests.get()} to its API, ${NewPipeResolver().requestCount} by the stream lookup"
         // The grid's next page, as scrolling near its end asks for it.
-        "more" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { it.pager.loadMore(); "asked for more of ${it.key}" } ?: "not on a grid page"
-        "feed" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.let { src ->
+        "more" -> pageOnShow()?.let(::sourceFor)?.let { it.pager.loadMore(); "asked for more of ${it.key}" } ?: "not on a grid page"
+        "feed" -> pageOnShow()?.let(::sourceFor)?.let { src ->
             src.pager.state.value.let { f ->
                 "${src.key}: ${f.items.size} items (fingerprint ${"%08x".format(f.items.map { it.id }.hashCode())}), ${f.pages} pages${if (f.loading) ", loading" else ""}${if (f.endReached) ", end" else ""}" +
                     "${f.error?.let { ", error" } ?: ""}${f.title?.let { ", titled" } ?: ""}; grid at item ${gridFor(src.key).firstVisibleItemIndex}"
@@ -2232,6 +2250,8 @@ class QuestTubeActivity : AppSystemActivity() {
         "hold-b" -> intent(Intent.HoldB)
         "back" -> { back(Intent.Back); describe(store.state.value) }
         "home" -> intent(Intent.GoHome)
+        // Issue #47: the top bar's "Back to video", closing every page over the video.
+        "to-video" -> { back(Intent.ReturnToVideo); describe(store.state.value) }
         "signout" -> intent(Intent.SignOut)
         // P7-0: saved accounts. `accounts` lists them (numbered from 1); `switch <n>` uses one; `add-account` asks for a code.
         "accounts" -> account.savedAccounts().let { saved ->
@@ -2245,7 +2265,7 @@ class QuestTubeActivity : AppSystemActivity() {
         } ?: "no playlist dialog"
         // Issues #20, #21: `hide-tiles` says which tiles on the grid offer Hide; `hide <n>` opens it on the nth;
         // `hide-pick not-interested|channel|confirm|back` presses in it (writes: test account only); `hide-dialog`.
-        "hide-tiles" -> (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+        "hide-tiles" -> pageOnShow()?.let(::sourceFor)?.pager?.state?.value?.items
             ?.filterIsInstance<VideoItem>()?.let { v -> "${v.count { it.feedback != null }} of ${v.size} videos offer Hide: " +
                 v.mapIndexedNotNull { i, it -> it.feedback?.let { f -> "${i + 1} ${it.id} ($f)" } }.take(8).joinToString(", ") } ?: "no grid"
         "hide-dialog" -> tileFeedback.dialog.value?.let { d ->
@@ -2257,7 +2277,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "hide-pick back" -> { tileFeedback.askChannel(false); "back" }
         else -> if (command.startsWith("hide ")) {
             val n = command.removePrefix("hide ").trim().toIntOrNull()
-            val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+            val items = pageOnShow()?.let(::sourceFor)?.pager?.state?.value?.items
             val v = (if (n != null && items != null) items.getOrNull(n - 1) else null) as? VideoItem
             when {
                 v == null -> "no video tile $n here"
@@ -2393,13 +2413,13 @@ class QuestTubeActivity : AppSystemActivity() {
         } else if (command.startsWith("grid ")) {
             // `grid <n>`: scrolls the grid showing to its nth tile (from 1), as the stick would, to check that Back keeps the place.
             val n = command.removePrefix("grid ").trim().toIntOrNull()
-            val src = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)
+            val src = pageOnShow()?.let(::sourceFor)
             if (n == null || src == null) "grid takes a tile's number, on a grid page"
             else { scope.launch { gridFor(src.key).scrollToItem(n - 1) }; "scrolling ${src.key} to tile $n" }
         } else if (command.startsWith("open ")) {
             // `open <n>`: select the nth tile (from 1) on the grid showing, as a click would.
             val n = command.removePrefix("open ").trim().toIntOrNull()
-            val items = (store.state.value as? AppState.Browsing)?.page?.let(::sourceFor)?.pager?.state?.value?.items
+            val items = pageOnShow()?.let(::sourceFor)?.pager?.state?.value?.items
             val item = if (n != null && items != null) items.getOrNull(n - 1) else null
             if (item == null) "no tile $n here" else { select(item); describe(store.state.value) }
         } else if (command.startsWith("drop-connection ")) {
@@ -2459,7 +2479,7 @@ class QuestTubeActivity : AppSystemActivity() {
             "play requested"
         } else if (command.startsWith("search-filter ")) {
             // `search-filter popularity vr180 week`: any of the sort, format and uploaded names; `none` clears.
-            val page = (store.state.value as? AppState.Browsing)?.page as? Page.Search ?: return "not on search"
+            val page = pageOnShow() as? Page.Search ?: return "not on search"
             val f = com.questtube.ui.SearchFilterWords.apply(page.filters, command.removePrefix("search-filter "))
                 ?: return "search-filter takes none, anytime, or the names of a sort, a format and an upload date"
             refineSearch(page, f)
@@ -2501,7 +2521,7 @@ class QuestTubeActivity : AppSystemActivity() {
                     "(${if (t.soundCantPlay) "NOT playable" else "playable"}); silent allowed ${lanSilentOk != null}"
             } ?: "no file's tracks read"
             "url" -> if (!rest.startsWith("http://") && !rest.startsWith("https://")) "lan url takes an http address"
-                else if (store.state.value is AppState.Watching) "leave the video first (back), then play"
+                else if (store.state.value is AppState.Watching) "leave the video first (hold-b), then play"
                 else {
                     testJob?.cancel()
                     playbackProblem.value = null
@@ -2616,6 +2636,64 @@ class QuestTubeActivity : AppSystemActivity() {
     }
 
     /**
+     * One page on the screen, browsing or over a playing video (issue #47): the same page either way. Over a
+     * showing video ([overVideo]) Settings and Account are see-through round their cards; any other page gets
+     * a black scrim, [com.questtube.ui.Qt.BROWSE_OVER_VIDEO_DIM] to the eye, and the video shows through it.
+     */
+    @androidx.compose.runtime.Composable
+    private fun PageContent(page: Page, overVideo: Boolean) {
+        if (page == Page.Account) return AccountPage(overVideo)
+        if (page == Page.Settings) return SettingsPage(overVideo)
+        val scrim = if (overVideo) androidx.compose.ui.graphics.Color.Black.copy(alpha = com.questtube.ui.Qt.overVideoAlpha(com.questtube.ui.Qt.BROWSE_OVER_VIDEO_DIM))
+            else androidx.compose.ui.graphics.Color.Transparent
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(scrim)) {
+          androidx.compose.runtime.CompositionLocalProvider(
+              com.questtube.ui.LocalPageBackground provides if (overVideo) androidx.compose.ui.graphics.Color.Transparent else com.questtube.ui.Qt.Background,
+          ) {
+            if (page == Page.Network) {
+                // Phase 10: the first visit in a run of the app searches the network once.
+                LaunchedEffect(Unit) { lan.open() }
+                val servers by lan.state.collectAsState()
+                com.questtube.ui.NetworkPage(
+                    state = servers,
+                    listState = lanList,
+                    address = lanAddress,
+                    onScan = { lan.scan() },
+                    onOpen = { store.dispatch(Intent.Navigate(lan.root(it))) },
+                    onForget = { lan.forget(it.id) },
+                    onAdd = { lan.add(it) },
+                )
+            } else if (page == Page.Diagnostics) {
+                // The resolvers' state is read on arrival and again after each check run.
+                LaunchedEffect(diagnosticsRunning.value) { refreshResolverHealth() }
+                DiagnosticsScreen(
+                    inUse = resolver.lastUsed,
+                    resolvers = resolverHealth.value,
+                    checks = diagnosticsLines,
+                    running = diagnosticsRunning.value,
+                    summary = diagnosticsSummary.value,
+                    onRun = ::runDiagnostics,
+                )
+            } else if (page is Page.Search) {
+                // Coming to a search page shows its query in the bar (back from a result, or a new search).
+                LaunchedEffect(page) { searchText.value = page.query }
+                androidx.compose.runtime.key(page.query) {
+                    SearchPage(
+                        query = page.query,
+                        text = searchText,
+                        suggest = feeds::suggestions,
+                        onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q, page.filters))) },
+                        filters = page.filters,
+                        onFilters = { f -> refineSearch(page, f) },
+                    ) { filterBar -> sourceFor(page)?.let { GridPage(page, it, filterBar) } }
+                }
+            } else sourceFor(page)?.let { src -> GridPage(page, src) }
+                ?: PlaceholderList(page.toString(), screenList)
+          }
+        }
+    }
+
+    /**
      * [value], and for as long as the screen's page takes to fade out, what it last was after it goes null:
      * what was drawn over the video stays drawn while it fades.
      */
@@ -2656,7 +2734,7 @@ class QuestTubeActivity : AppSystemActivity() {
                       androidx.compose.runtime.key(accountEpoch.value) {
                         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                         // A page change fades the new page in; the same page over time (a feed loading) does not.
-                        FadeInOnChange(when (val c = s) { is AppState.Browsing -> c.page; is AppState.Watching -> "watching"; else -> "signed-out" }) {
+                        FadeInOnChange(when (val c = s) { is AppState.Browsing -> c.page; is AppState.Watching -> overlay ?: "watching"; else -> "signed-out" }) {
                         when (val st = s) {
                             is AppState.SignedOut -> SignInScreen(
                                 st,
@@ -2665,56 +2743,10 @@ class QuestTubeActivity : AppSystemActivity() {
                                 savedAccounts = savedAccounts.value.map { it.id to it.handle },
                                 onUseSaved = { account.switchTo(it) },
                             )
-                            is AppState.Browsing -> if (st.page == Page.Account) {
-                                AccountPage(overVideo = false)
-                            } else if (st.page == Page.Settings) {
-                                SettingsPage(overVideo = false)
-                            } else if (st.page == Page.Network) {
-                                // Phase 10: the first visit in a run of the app searches the network once.
-                                LaunchedEffect(Unit) { lan.open() }
-                                val servers by lan.state.collectAsState()
-                                com.questtube.ui.NetworkPage(
-                                    state = servers,
-                                    listState = lanList,
-                                    address = lanAddress,
-                                    onScan = { lan.scan() },
-                                    onOpen = { store.dispatch(Intent.Navigate(lan.root(it))) },
-                                    onForget = { lan.forget(it.id) },
-                                    onAdd = { lan.add(it) },
-                                )
-                            } else if (st.page == Page.Diagnostics) {
-                                // The resolvers' state is read on arrival and again after each check run.
-                                LaunchedEffect(diagnosticsRunning.value) { refreshResolverHealth() }
-                                DiagnosticsScreen(
-                                    inUse = resolver.lastUsed,
-                                    resolvers = resolverHealth.value,
-                                    checks = diagnosticsLines,
-                                    running = diagnosticsRunning.value,
-                                    summary = diagnosticsSummary.value,
-                                    onRun = ::runDiagnostics,
-                                )
-                            } else if (st.page is Page.Search) {
-                                val page = st.page as Page.Search
-                                // Coming to a search page shows its query in the bar (back from a result, or a new search).
-                                LaunchedEffect(page) { searchText.value = page.query }
-                                androidx.compose.runtime.key(page.query) {
-                                    SearchPage(
-                                        query = page.query,
-                                        text = searchText,
-                                        suggest = feeds::suggestions,
-                                        onSubmit = { q -> if (q != page.query) store.dispatch(Intent.Navigate(Page.Search(q, page.filters))) },
-                                        filters = page.filters,
-                                        onFilters = { f -> refineSearch(page, f) },
-                                    ) { filterBar -> sourceFor(page)?.let { GridPage(page, it, filterBar) } }
-                                }
-                            } else sourceFor(st.page)?.let { src -> GridPage(st.page, src) }
-                                ?: PlaceholderList(st.page.toString(), screenList)
-                            is AppState.Watching -> if (overlay == Page.Settings) {
-                                // Issue #30: Settings over the video, which plays on behind it.
-                                SettingsPage(overVideo = showing)
-                            } else if (overlay == Page.Account) {
-                                // Issue #43: Account over the video, the same way.
-                                AccountPage(overVideo = showing)
+                            is AppState.Browsing -> PageContent(st.page, overVideo = false)
+                            // Issues #30, #43, #47: a page over the video, which plays on behind it.
+                            is AppState.Watching -> if (overlay != null) {
+                                PageContent(overlay, overVideo = showing)
                             } else if (!overVideo) {
                                 // This page stays composed behind the playing video. Its spinner turns only until
                                 // the first frame shows, so it costs nothing during playback (issue #12).

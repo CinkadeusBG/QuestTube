@@ -46,7 +46,9 @@ class LanStateTest {
         val s = reduce(onFolder, Intent.SelectLan(a), Intent.PressB, Intent.SelectLan(b)) as Watching
         assertEquals(b, s.lan)
         assertFalse(s.menusVisible)
-        assertEquals(onFolder, reduce(s, Intent.Back))
+        // Issue #47: Back opens the folder over the file, which plays on; hold B leaves for it.
+        assertEquals(s.copy(over = onFolder.stack), reduce(s, Intent.Back))
+        assertEquals(onFolder, reduce(s, Intent.HoldB))
     }
 
     @Test fun theSameFileAgainChangesNothing() {

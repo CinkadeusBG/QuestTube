@@ -49,6 +49,11 @@ object QtIcons {
     )
     val Refresh = icon(line("M20 12 A8 8 0 1 1 17.66 6.34 L20 8.7"), line("M20 3.7 V8.7 H15"))
     val Play = icon(solid("M8 5.5 L18.5 12 L8 18.5 Z"))
+    /** The top bar's "Back to video" (issue #47): a screen with the play mark on it. */
+    val ToVideo = icon(
+        line("M4.5 5 H19.5 a1.5 1.5 0 0 1 1.5 1.5 V17.5 a1.5 1.5 0 0 1 -1.5 1.5 H4.5 a1.5 1.5 0 0 1 -1.5 -1.5 V6.5 a1.5 1.5 0 0 1 1.5 -1.5 Z"),
+        solid("M10 8.8 L15.5 12 L10 15.2 Z"),
+    )
     /** Hills under a moon: the environment, in the top bar and Settings (Phase 9). */
     val Environment = icon(line("M2.5 19.5 L9 9.5 L13 15.5 L15.5 12 L21.5 19.5 Z"), line("M17.5 3.5 a2.25 2.25 0 1 0 0 4.5 a2.25 2.25 0 1 0 0 -4.5 Z"))
     /** A stopwatch: the sleep timer, in the top bar, its dialog and under the clock (issue #29). */

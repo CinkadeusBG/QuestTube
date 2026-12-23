@@ -97,7 +97,7 @@ fun FeedGrid(
             }
     }
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+        Surface(Modifier.fillMaxSize(), color = LocalPageBackground.current) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(COLUMNS),
                 state = state,

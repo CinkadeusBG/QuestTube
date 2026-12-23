@@ -4,6 +4,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
+- **Issue #47, browsing while a video plays (your GitHub issue, 23 Dec 2026): coded, tested on the PC, checked on the headset in the debug build on the test account. Not committed; waiting on your look.** Branch `issue-47-browse-over-video`, from `main` after pull request #46 (merged; seen 23 Dec 2026). **This is version 9** (`appVersion` in `app/build.gradle.kts`). The debug app on the headset is version 9; the release app is still version 8. Your choices before coding (23 Dec 2026): the pages are drawn over the video, not a mini player; holding B still stops the video.
+  - **What you get:** while a video plays, the top bar's Back, Search, the left menu and a channel link open their page **over the video, which plays on** behind a dark veil. The left panel is the menu, as when browsing; Up next and the progress bar are hidden. Pick a tile and it plays; Back after it finds the page you picked it from. B steps back one page at a time and, from the first, returns to the video. A new icon after Back in the top bar, a screen with a play mark, returns to the video in one press. **Only the top bar's Home and holding B stop the video.** Autoplay and Up next carry on behind a page you are browsing.
+  - **Changed for Settings and Account over a video (#30, #43):** their left panel is now the menu, not the video's card, and with any page over the video the stick's sideways push no longer seeks (A still plays and pauses).
+  - **Read:** the log entry below; `03-architecture.md` sections 6.3, 7 and 8; D7 in `02-open-questions.md`.
 - **Issues #42, #43 and #45 (your GitHub issues, 23 Dec 2026): done. Your word, 23 Dec 2026: "signed in. I tested and it looks good". Committed (baceb5e), pushed, pull request #46 (https://github.com/CinkadeusBG/QuestTube/pull/46); it closes #42, #43 and #45 when merged, which is yours to do. **Release build version 8 installed on the headset** at your word ("yes", 23 Dec 2026): `com.questtube` reads versionCode 8, versionName "8", updated 23 Dec 2026 10:56:42 (was 7). It was not running; installed over the top, so your sign-in and settings stay; the agent did not open it. The debug app (version 8, test account) is in front on Home.** Branch `issues-42-43-45`, from `main` after pull request #41 (merged). **This is version 8** (`appVersion` in `app/build.gradle.kts`). The debug app on the headset is version 8; the release app is still version 7.
   - **#42, no details or Up next after playing from search. Found on the headset: the app was losing its sign-in.** Every request asks for the access token. When it is in its last minute, the several requests a video's start sends all refreshed it at once, and each saved the token file at the same moment. Two saves racing made the file's swap fail, and the fallback then deleted the file: the account was gone halfway through, so the video's details failed ("Couldn't load the details."). The right card then spun for ever, since it took "no related list" to mean "loading". Seen at 10:15 on 23 Dec: the debug app started, its launch check and Home's first page refreshed together, and half a second later `tokens.bin` was gone and Search, Home's page 2 and every check of the in-app doctor said "not signed in". It is also, very likely, why the debug app "lost its sign-in" on 19 and 20 Dec. The bench loads the same search result's details and related list fine, so YouTube's side was never the problem.
     - **Fixed:** one refresh at a time (the rest wait and use the new token); the token file is replaced whole and never deleted on a failed save; Up next now says "Couldn't load what's related." with Try again when the details fail; a page that fails for a sign-in reason logs which ("not signed in", "refresh failed: …"; never a token).
@@ -61,7 +65,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Version 8: your word, 23 Dec 2026: "signed in. I tested and it looks good."** Merge pull request #46. The release app has version 8 (installed 10:56); its first launch is the first real test of the sign-in fix on your account. What follows is still open to your taste, not a blocker.
+- **Issue #47, version 9, in the debug app ("QuestTube debug", test account).** Play a video, press B, then the top bar's Back: the page you came from, over the playing video. Try History, Search and a channel from there, pick a tile, press B back to the video, and the new "Back to video" icon (after Back). Only you can judge:
+  - **The veil.** Grids sit on black that darkens the video by 80% to the eye (`Qt.BROWSE_OVER_VIDEO_DIM`, one number). Are the titles readable over a bright picture? Is enough of the video left to follow it?
+  - **B and "Back to video".** Do they feel right? Is the icon readable as "back to the video"?
+  - **The left panel over Settings and Account** is now the menu instead of the video's card. Is that all right?
+  - **The left menu's Home row** opens Home over the video and does not stop it. Only the top bar's Home stops. Say if those two should agree.
+  - **Clicking tiles with the real controller** over a playing video. The agent picked them by debug command.
+  - Your word decides commit, push, the pull request and the release install.
+- **Version 8: your word, 23 Dec 2026: "signed in. I tested and it looks good."** Pull request #46 is merged (seen 23 Dec 2026, 11:14). The release app has version 8 (installed 10:56); its first launch is the first real test of the sign-in fix on your account. What follows is still open to your taste, not a blocker.
 - **Version 8, in the debug app ("QuestTube debug", test account):**
   - **#42:** search, play a result: the left card fills in and Up next lists related videos. The fault needed the token to be in its last minute, so it came and went; the fix is proven by test (eight callers at once, one refresh) and on the headset only as far as the agent could take it (below).
   - **#43:** play a video, press B, press the account button in the top bar: Account over the video, which plays on. B closes it. Is it readable over a bright picture? It has the same shade as Settings over a video.
@@ -142,6 +153,33 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-23 — Issue #47, browse while a video plays (version 9, branch `issue-47-browse-over-video`, not committed)
+
+- **Plan agreed with you first** (your word: plan before code). Your answers: pages over the video, not a mini player; hold B still stops.
+- **State.** `AppState.Watching.overlay: Page?` became `over: List<PageEntry>`, the pages over the video, with `overlay` now the one on show. New `Intent.ReturnToVideo`; `SelectVideo` and `SelectLan` carry `fromPage` (true only from `select()` and `selectLan()`, the tile path). `Reducer.watching`:
+  - Back opens `stack` over the video. B and Back pop one page.
+  - Navigate pushes. Settings and Account keep their toggle and swap.
+  - Refine replaces a search page on show. SelectChannel pushes.
+  - A `fromPage` pick plays and sets `stack = wayBack(state)`. Up next and autoplay keep `over`.
+  - HoldB goes to `Browsing(wayBack)`. GoHome is unchanged.
+- **Panels.** `PanelVisibility`: with a page over the video, plus LEFT, minus RIGHT and TRANSPORT. The left panel shows `LeftNav`. The top bar shows `TO_VIDEO` (`QtIcons.ToVideo`). The screen page is one composable for both states (`PageContent`). Page surfaces paint `LocalPageBackground`, which is clear over the video, over a black scrim of `Qt.overVideoAlpha(0.8)`.
+- **Other code.** `pageOnShow()` replaces 15 reads of the browsing page (queue, Shorts autoplay, folder queue, debug commands). `PlaylistEdits.dialogStays` keeps a tile's dialog while its page is on show over the video. The controller's sideways seek and `onSkip` are ignored with a page over the video; A is not. New debug command: `to-video`.
+- **PC checks.** `gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`: BUILD SUCCESSFUL, 389 app tests, 0 failed. New tests:
+  - 11 in `ReducerTest` for #47; the old "leaves the video" tests now assert the page over it.
+  - `ScreenLayoutTest` covers Settings and History over the video.
+  - `PlaylistDialogStaysTest` +1; `LanStateTest` covers Back and hold B on a file.
+- **Headset (debug, version 9, test account, cable connected), 11:15 to 11:20.** The debug app was on Home before the install.
+  1. `goto history`, `open 1` (a VR180 video, 4K VP9), `menus`, `back` gave `[Home > History] over it`. The position ran 1.9 s to 5.4 s in 3.5 s. Screenshot: History in front of the immersive picture, the menu on the left, the new icon after Back.
+  2. `goto subscriptions`, then `b` three times: back to the video, still the same session, 803 frames, 0 dropped.
+  3. `back`, `open 2`: `SelectVideo(4fV16nadbbo, fromPage=true)`, and `back` opened `[Home > History]`.
+  4. Autoplay on (the app's own setting) with the 13 s video ending behind History: `--SelectVideo(hgFoT9LceeU, fromPage=false)--> … [Home > History] over it`. Autoplay was set back off.
+  5. `goto search space station`, then `search-filter 4k` replaced the page (the search stayed one step deep). B and B returned to the video.
+  6. Dropped frames, 1440p60 AV1: 30 s alone, 1,858 frames, 0 dropped; 27 s with Home over it while the grid was scrolled 8 times, 1,697 frames, 0 dropped. Measured on the cable, which raises the clocks, so the real margin may be smaller.
+  7. `hold-b` over History gave `Browsing(Home > History)` and the session ended. `home` while watching gave `Browsing(Home)`.
+  8. A Jellyfin file played, then the folders were browsed over it. Requests to YouTube stood at 42 and 21 before and after. 836 frames, 0 dropped.
+  - No error lines from the app's process. Left on Home, signed in.
+- **Not done:** no commit, no push, no release install. The release APK is built, not installed.
 
 ### 2026-12-23 — Issues #42, #43, #45 (version 8, branch `issues-42-43-45`, commit baceb5e, pull request #46)
 

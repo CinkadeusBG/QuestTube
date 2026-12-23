@@ -151,18 +151,21 @@ class ScreenLayoutTest {
 
     // ---- Issue #30: Settings over the playing video ----
 
-    @Test fun settingsOverAVideoShowsThePageInFrontOfThePictureWhichStays() {
-        val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME, overlay = com.questtube.state.Page.Settings)
-        assertEquals(setOf(PanelId.SCREEN_VIDEO, PanelId.SCREEN_UI, PanelId.TOP), PanelVisibility.visible(watching, videoReady = true))
-        // With the menus up the side panels stay; the transport panel goes, since it floats in front of the page.
-        val menus = PanelVisibility.visible(watching.copy(menusVisible = true), videoReady = true)
-        assertEquals(PanelId.entries.toSet() - PanelId.TRANSPORT, menus)
-        // Nor does a seek readout or the top-bar setting bring the transport panel back over the page.
-        assertTrue(PanelId.TRANSPORT !in PanelVisibility.visible(watching, videoReady = true, transportPeek = true, topWithTransport = true))
-        // A video still loading: the page alone, as before.
-        assertEquals(setOf(PanelId.SCREEN_UI, PanelId.TOP), PanelVisibility.visible(watching, videoReady = false))
-        // Closed again: the picture alone.
-        assertEquals(setOf(PanelId.SCREEN_VIDEO), PanelVisibility.visible(watching.copy(overlay = null), videoReady = true))
+    @Test fun aPageOverAVideoShowsInFrontOfThePictureWhichStays() {
+        // Issue #47: Settings, Account and every browsing page over the video look like browsing, the video behind.
+        for (page in listOf(com.questtube.state.Page.Settings, com.questtube.state.Page.History)) {
+            val watching = AppState.Watching(videoId = "v1", stack = AppState.HOME, over = listOf(com.questtube.state.PageEntry(page)))
+            val browsingLook = setOf(PanelId.SCREEN_VIDEO, PanelId.SCREEN_UI, PanelId.TOP, PanelId.LEFT)
+            assertEquals(browsingLook, PanelVisibility.visible(watching, videoReady = true))
+            // With the menus up too: no Up next, and no transport panel, which floats in front of the page.
+            assertEquals(browsingLook, PanelVisibility.visible(watching.copy(menusVisible = true), videoReady = true))
+            // Nor does a seek readout or the top-bar setting bring the transport panel back over the page.
+            assertTrue(PanelId.TRANSPORT !in PanelVisibility.visible(watching, videoReady = true, transportPeek = true, topWithTransport = true))
+            // A video still loading: the page alone, as before.
+            assertEquals(setOf(PanelId.SCREEN_UI, PanelId.TOP, PanelId.LEFT), PanelVisibility.visible(watching, videoReady = false))
+            // Closed again: the picture alone.
+            assertEquals(setOf(PanelId.SCREEN_VIDEO), PanelVisibility.visible(watching.copy(over = emptyList()), videoReady = true))
+        }
     }
 
     // ---- Issue #29: the sleep timer ----

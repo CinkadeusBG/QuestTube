@@ -22,7 +22,16 @@ class PlaylistDialogStaysTest {
     }
 
     @Test fun settingsOverTheVideoClosesIt() {
-        assertFalse(PlaylistEdits.dialogStays(watching, watching.copy(overlay = Page.Settings)))
+        assertFalse(PlaylistEdits.dialogStays(watching, watching.copy(over = listOf(PageEntry(Page.Settings)))))
+    }
+
+    // Issue #47: a tile's dialog on a page over the video goes with that page, not with the video behind.
+    @Test fun onAPageOverTheVideoItStaysWhileThatPageIsOnShow() {
+        val onHistory = watching.copy(menusVisible = false, over = listOf(PageEntry(Page.History)))
+        assertTrue(PlaylistEdits.dialogStays(onHistory, onHistory.copy(positionMs = 9_000)))
+        assertTrue("the next video starts behind it", PlaylistEdits.dialogStays(onHistory, onHistory.copy(videoId = "b")))
+        assertFalse(PlaylistEdits.dialogStays(onHistory, onHistory.copy(over = onHistory.over + PageEntry(Page.Liked))))
+        assertFalse("back to the video", PlaylistEdits.dialogStays(onHistory, onHistory.copy(over = emptyList(), menusVisible = true)))
     }
 
     @Test fun theNextVideoClosesIt() {

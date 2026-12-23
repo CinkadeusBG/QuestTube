@@ -159,6 +159,8 @@ object PanelVisibility {
         // on behind it. The top bar stays, to go back by. The transport panel goes meanwhile: it floats in
         // front of the screen and is far taller than its bar, so it would take the pointer from the page.
         if (state is AppState.Watching && (state.overlay != null || dialog)) v = v + PanelId.SCREEN_UI + PanelId.TOP - PanelId.TRANSPORT
+        // Pages over the video (issue #47) look like browsing: the left menu to go elsewhere by, no Up next.
+        if (state is AppState.Watching && state.overlay != null) v = v + PanelId.LEFT - PanelId.RIGHT
         return v
     }
 

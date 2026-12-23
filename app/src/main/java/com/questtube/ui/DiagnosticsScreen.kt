@@ -37,7 +37,7 @@ fun DiagnosticsScreen(
     onRun: () -> Unit,
 ) {
     QtTheme {
-        Surface(Modifier.fillMaxSize(), color = Qt.Background) {
+        Surface(Modifier.fillMaxSize(), color = LocalPageBackground.current) {
             Column(Modifier.padding(56.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Diagnostics", style = MaterialTheme.typography.headlineLarge, color = Qt.Text)
 
