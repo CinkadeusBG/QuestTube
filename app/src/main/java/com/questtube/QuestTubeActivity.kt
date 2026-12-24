@@ -562,7 +562,25 @@ class QuestTubeActivity : AppSystemActivity() {
             shortsAutoplay = true
             pagers[SHORTS_KEY]?.refresh()
         }
+        if (page == Page.Home && homeAgain()) return
         store.dispatch(Intent.Navigate(page))
+    }
+
+    /**
+     * Home asked for while Home is already on show (issue #49): back to the top of the feed, refreshed, as
+     * the grid's own Refresh does. True when it was; false leaves the button to do what it always did.
+     */
+    private fun homeAgain(): Boolean {
+        if (pageOnShow() != Page.Home) return false
+        Log.i(QuestLog.tag("Browse"), "home again: top of the feed, refreshed")
+        sourceFor(Page.Home)?.let(::refresh)
+        return true
+    }
+
+    /** The top bar's Home: stops a playing video (issue #47); on Home already, refreshes it (issue #49). */
+    private fun goHome() {
+        if (store.state.value is AppState.Browsing) homeAgain()
+        store.dispatch(Intent.GoHome)
     }
 
     /** Set by [navigate] to Shorts; the page's first loaded Short then plays, once. Back finds the grid. */
@@ -1951,7 +1969,7 @@ class QuestTubeActivity : AppSystemActivity() {
                             canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
                             onBack = { back(Intent.Back) },
                             onSearch = { store.dispatch(Intent.Navigate(Page.Search("", searchFilters))) },
-                            onHome = { store.dispatch(Intent.GoHome) },
+                            onHome = ::goHome,
                             onAccount = { store.dispatch(Intent.Navigate(Page.Account)) },
                             onSettings = { store.dispatch(Intent.Navigate(Page.Settings)) },
                             onPointerOver = { pointerOnTop = it },
@@ -2249,7 +2267,7 @@ class QuestTubeActivity : AppSystemActivity() {
         "menus" -> intent(Intent.PressB)
         "hold-b" -> intent(Intent.HoldB)
         "back" -> { back(Intent.Back); describe(store.state.value) }
-        "home" -> intent(Intent.GoHome)
+        "home" -> { goHome(); describe(store.state.value) }
         // Issue #47: the top bar's "Back to video", closing every page over the video.
         "to-video" -> { back(Intent.ReturnToVideo); describe(store.state.value) }
         "signout" -> intent(Intent.SignOut)
