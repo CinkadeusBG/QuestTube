@@ -4,6 +4,8 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
+- **Issue #49, Home while on Home (your GitHub issue, 23 Dec 2026): done. Your word, 23 Dec 2026: "works as expected. Commit, push, and PR. Deploy release version to headset."** Branch `issue-49-home-again`, from `main` after pull request #48 (merged). **This is version 10** (`appVersion` in `app/build.gradle.kts`). Committed (d7ad773), pushed, pull request #50 (https://github.com/CinkadeusBG/QuestTube/pull/50) closes #49 when merged, which is yours to do. **Both apps on the headset are version 10:** `com.questtube` reads versionCode 10, versionName "10", updated 23 Dec 2026 20:15:21 (was 9), built from d7ad773 with a clean tree. It was running behind the debug app, so the install closed it; installed over the top, so your sign-in and settings stay; the agent did not open it.
+  - **What you get:** with Home on show, pressing Home again, the left menu's row or the top bar's, scrolls Home to the top and refreshes it, as the grid's own Refresh does. Anywhere else, both buttons do what they did before (the top bar's Home still stops a playing video).
 - **Issue #47, browsing while a video plays (your GitHub issue, 23 Dec 2026): done. Your word, 23 Dec 2026: "works perfectly. Commit, push, pr. Deploy release/debug compiled versions".** Committed (9f7bb7b) on branch `issue-47-browse-over-video`, from `main` after pull request #46 (merged). Pushed. Pull request #48 (https://github.com/CinkadeusBG/QuestTube/pull/48) closes #47 when merged, which is yours to do. **This is version 9** (`appVersion` in `app/build.gradle.kts`). **Both apps on the headset are version 9:** `com.questtube` was installed 12:19:56 (it was 8) and `com.questtube.debug` 12:20:05. Both were installed over the top, so sign-ins and settings stay; the debug app's `tokens.bin` is still there. Before installing, the headset was asleep, the release app was not running, and the debug app was paused. The agent opened neither app. Your choices before coding (23 Dec 2026): the pages are drawn over the video, not a mini player; holding B still stops the video.
   - **What you get:** while a video plays, the top bar's Back, Search, the left menu and a channel link open their page **over the video, which plays on** behind a dark veil. The left panel is the menu, as when browsing; Up next and the progress bar are hidden. Pick a tile and it plays; Back after it finds the page you picked it from. B steps back one page at a time and, from the first, returns to the video. A new icon after Back in the top bar, a screen with a play mark, returns to the video in one press. **Only the top bar's Home and holding B stop the video.** Autoplay and Up next carry on behind a page you are browsing.
   - **Changed for Settings and Account over a video (#30, #43):** their left panel is now the menu, not the video's card, and with any page over the video the stick's sideways push no longer seeks (A still plays and pauses).
@@ -65,6 +67,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Pull request #50 (version 10, issue #49): merging it is yours.** Your word, 23 Dec 2026: "works as expected".
 - **Pull request #48 (version 9, issue #47): merging it is yours.** Your word, 23 Dec 2026: "works perfectly". The items below are left to your taste; none of them blocks anything.
 - **Issue #47, version 9, now in both apps.** Play a video, press B, then the top bar's Back: the page you came from, over the playing video. Try History, Search and a channel from there, pick a tile, press B back to the video, and the new "Back to video" icon (after Back). Only you can judge:
   - **The veil.** Grids sit on black that darkens the video by 80% to the eye (`Qt.BROWSE_OVER_VIDEO_DIM`, one number). Are the titles readable over a bright picture? Is enough of the video left to follow it?
@@ -153,6 +156,13 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-23 — Issue #49, Home while on Home (version 10, branch `issue-49-home-again`)
+
+- **Code.** `QuestTubeActivity`: new `homeAgain()`, which, when `pageOnShow()` is Home, logs "home again" under `QuestTube/Browse` and calls the existing `refresh(src)` (feed cache dropped, pager from the top, grid to item 0). `navigate()` calls it for Home before dispatching. New `goHome()` for the top bar's Home and the debug `home` command: while browsing it calls `homeAgain()`, then dispatches `GoHome` as before. No reducer change: Navigate to the page on show and GoHome on Home already left the state as it was.
+- **Over a video,** the left menu's Home with Home already over the video refreshes it too (Home is on show); the top bar's Home still stops the video (issue #47).
+- **PC checks.** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL, 389 app tests, 0 failed. No new test: the change is in the activity, not the reducer.
+- **Headset.** Debug APK version 10 installed (`adb install -r`, Success). The release app (`com.questtube`) was the resumed activity, so the agent did not bring the debug app forward or send it commands.
 
 ### 2026-12-23 — Issue #47, browse while a video plays (version 9, branch `issue-47-browse-over-video`, commit 9f7bb7b, pull request #48)
 
