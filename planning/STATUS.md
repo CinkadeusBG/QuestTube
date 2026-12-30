@@ -4,7 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Issue #52, Mono for one-sided sound (your GitHub issue, 30 Dec 2026): coded and tested on the PC. Waiting on your look on the headset.** Branch `cursor/mono-audio-toggle-a9cb`, from `main`. **This is version 11** (`appVersion` in `app/build.gradle.kts`). Your decisions of 30 Dec 2026: one toggle, remembered per video in a list of keys; a button on the progress bar.
+- **Issue #52, Mono for one-sided sound (your GitHub issue, 30 Dec 2026): coded and tested on the PC. Waiting on your look on the headset.** Branch `cursor/mono-audio-toggle-a9cb`, from `main`. **This is version 11** (`appVersion` in `app/build.gradle.kts`). Committed (65416ca), pushed, pull request #54 (https://github.com/CinkadeusBG/QuestTube/pull/54) closes #52 when merged, which is yours to do. Your decisions of 30 Dec 2026: one toggle, remembered per video in a list of keys; a button on the progress bar.
   - **What you get:** a **Mono** button on the right of the progress bar, before Settings. Press it and both ears get `(L + R) / 2`, so sound that was only on one side plays in both. Press it again for normal stereo. The video's key is saved in `mono-videos.txt` in the app's private files; that video plays in mono every time, including after the app is closed. Any other video plays normally. A file from a media server is remembered by its `lan:` key. The button is hidden for a file whose sound is not stereo.
   - **Checked on the PC:** `:app:assembleDebug`; 408 unit tests, including the mix (full-scale does not overflow; a silent side comes out in both ears, halved; off passes samples through), the processor standing aside for 1 and 6 channels and for float input, the list (add, remove, save, load, missing file, rubbish, failed save leaves the old file, the cap of 2,000), and the button (there, on when Mono is on, a press turns it the other way, hidden when not offered, still before Settings when Close appears, and the live row still fits with Go live, Mono, Settings and Close). The headphones icon was drawn and looked at.
   - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
@@ -72,6 +72,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Pull request #54 (version 11, issue #52): merging it is yours**, after a look on the headset.
 - **Issue #52, Mono (version 11).** The agent cannot hear. On the headset, in the debug build:
   - A known one-sided video: the Mono button puts the sound in both ears, and again takes it back.
   - Leave for another video and come back; close the app and come back: it is still mono, and the other video was not.
