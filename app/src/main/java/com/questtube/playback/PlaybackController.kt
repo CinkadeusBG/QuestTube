@@ -20,8 +20,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -43,9 +46,26 @@ import com.questtube.youtube.streams.Selection
 @OptIn(UnstableApi::class)
 class PlaybackController(context: Context) {
     private val tag = QuestLog.tag("Playback")
+    /** Issue #52: stereo 16-bit PCM is mixed here when [mono] is on. Other formats pass through. */
+    private val channelMix = ChannelMixProcessor()
     // Seek steps are 10 s both ways. ExoPlayer reports a pending seek's target as the position, so
     // quick steps add up: three flicks move 30 s.
-    private val player: ExoPlayer = ExoPlayer.Builder(context)
+    // Media3 1.11.1: DefaultRenderersFactory.buildAudioSink(context, enableFloatOutput,
+    // enableAudioOutputPlaybackParams); DefaultAudioSink.Builder.setAudioProcessors still exists.
+    private val player: ExoPlayer = ExoPlayer.Builder(
+        context,
+        object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setAudioProcessors(arrayOf(channelMix))
+                .build()
+        },
+    )
         .setSeekBackIncrementMs(SEEK_STEP_MS)
         .setSeekForwardIncrementMs(SEEK_STEP_MS)
         .build()
@@ -388,6 +408,14 @@ class PlaybackController(context: Context) {
         Log.i(tag, "speed $speed")
     }
 
+    /** Issue #52: both ears get (L+R)/2. Kept until the next video starts, which sets it from the list. */
+    val mono: Boolean get() = channelMix.mono
+
+    fun setMono(on: Boolean) {
+        channelMix.mono = on
+        Log.i(tag, "mono ${if (on) "on" else "off"}")
+    }
+
     fun pause() { player.playWhenReady = false }
 
     fun resume() { player.playWhenReady = true }
@@ -436,7 +464,8 @@ class PlaybackController(context: Context) {
         val name = decoderName
         return "session ${label ?: "-"}: decoder ${name ?: "none"} (${name?.let(::hardwareLabel) ?: "-"}), " +
             "video ${videoSize.width}x${videoSize.height}, rendered $rendered, dropped $dropped (${"%.2f".format(pct)}%), " +
-            "stalls $stalls, position ${player.currentPosition / 1000} s"
+            "stalls $stalls, position ${player.currentPosition / 1000} s" +
+            if (mono) ", mono" else ""
     }
 
     fun droppedPercent(): Double {
