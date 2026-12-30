@@ -80,7 +80,7 @@ com.questtube
 ├── state/                   AppState, intents, reducer, AppStore
 ├── scene/                   ScreenRig, ScreenLayoutSystem, floor, GlowController
 ├── input/                   ControllerInputSystem, debug command receiver
-├── playback/                PlaybackController, format selection, media source building
+├── playback/                PlaybackController, format selection, media source building, mono mix and the list of mono videos
 ├── lan/                     LanLibrary (media servers and their folders), LanTiles
 ├── ui/                      one package per panel, shared components and theme
 └── data/                    token store, settings store, wiring to :youtube
@@ -202,6 +202,7 @@ It will. `youtube-cli doctor` runs every capability once and prints a pass or fa
 | Seek | `seekBack()` and `seekForward()` with both increments set to 10 000 ms. Steps accumulate while a seek is pending, so three quick flicks move 30 seconds. |
 | Frame pacing | Ask for a display rate that matches the video's frame rate with `Scene.requestExactDisplayRate()`. Polish, Phase 7. |
 | Speed | ExoPlayer playback parameters. 0.25× to 2×. |
+| Sound | Decoded PCM passes through one processor of ours in the player's audio sink (`playback/ChannelMix.kt`). A Mono button on the progress bar mixes stereo 16-bit so each ear gets `(L + R) / 2`. The videos that play in mono are a list of keys in `mono-videos.txt` in the app's private files; any other video plays as it is. Anything that is not stereo 16-bit PCM is left untouched. |
 
 ## 6. Scene and layout
 

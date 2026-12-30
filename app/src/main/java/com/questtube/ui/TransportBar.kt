@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +111,10 @@ fun TransportBar(
     title: String? = null,
     /** Whether the pointer is on the bar or the open menu, not the empty, see-through part of the panel. */
     onPointerOver: (Boolean) -> Unit = {},
+    /** Issue #52: Mono is on for this video. */
+    mono: Boolean = false,
+    /** Null hides the button: a file whose sound is not stereo, or a caller that does not offer Mono. */
+    onMono: ((Boolean) -> Unit)? = null,
 ) {
     var snap by remember { mutableStateOf(read()) }
     var overBar by remember { mutableStateOf(false) }
@@ -196,6 +202,18 @@ fun TransportBar(
                             textAlign = TextAlign.End,
                         )
                         Spacer(Modifier.width(24.dp))
+                        // Before Settings, so the button stays put when the menu opens and Close appears.
+                        // QtToggle stays pressable while on, so a second press turns Mono off.
+                        if (onMono != null) {
+                            QtToggle(
+                                "Mono",
+                                on = mono,
+                                modifier = Modifier.testTag(MONO_BUTTON_TAG).semantics { selected = mono },
+                                icon = QtIcons.Mono,
+                                iconOn = QtIcons.MonoOn,
+                            ) { onMono(!mono) }
+                            Spacer(Modifier.width(12.dp))
+                        }
                         QtButton("Settings", icon = QtIcons.Tune, selected = menuOpen) { onMenu(!menuOpen) }
                         if (menuOpen) { Spacer(Modifier.width(12.dp)); QtButton("Close", icon = QtIcons.Close) { onMenu(false) } }
                     }
@@ -405,6 +423,7 @@ private fun SeekBar(
 internal const val SEEK_BAR_TAG = "seek-bar"
 internal const val TRANSPORT_TITLE_TAG = "transport-title"
 internal const val PLAYER_MENU_TAG = "player-menu"
+internal const val MONO_BUTTON_TAG = "mono-button"
 
 private const val POLL_MS = 250L
 private const val PLAYING_POLL_MS = 50L
