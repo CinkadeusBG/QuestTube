@@ -101,6 +101,22 @@ object QtIcons {
         line("M4.5 5 H19.5 a1.5 1.5 0 0 1 1.5 1.5 V17.5 a1.5 1.5 0 0 1 -1.5 1.5 H4.5 a1.5 1.5 0 0 1 -1.5 -1.5 V6.5 a1.5 1.5 0 0 1 1.5 -1.5 Z"),
         solid("M10 9 L15 12 L10 15 Z"),
     )
+    /**
+     * Headphones with a line joining the cups: the same sound in both ears (issue #52). Outline when
+     * off, solid cups when on, as [ThumbUp] and [ThumbUpOn].
+     */
+    val Mono = icon(
+        line("M4 14 V12 a8 8 0 0 1 16 0 V14"),
+        line("M2.5 13.5 h5 a1 1 0 0 1 1 1 V20 a1 1 0 0 1 -1 1 h-5 a1 1 0 0 1 -1 -1 V14.5 a1 1 0 0 1 1 -1 Z"),
+        line("M16.5 13.5 h5 a1 1 0 0 1 1 1 V20 a1 1 0 0 1 -1 1 h-5 a1 1 0 0 1 -1 -1 V14.5 a1 1 0 0 1 1 -1 Z"),
+        line("M8.5 17.5 H15.5"),
+    )
+    val MonoOn = icon(
+        line("M4 14 V12 a8 8 0 0 1 16 0 V14"),
+        solid("M2.5 13.5 h5 a1 1 0 0 1 1 1 V20 a1 1 0 0 1 -1 1 h-5 a1 1 0 0 1 -1 -1 V14.5 a1 1 0 0 1 1 -1 Z"),
+        solid("M16.5 13.5 h5 a1 1 0 0 1 1 1 V20 a1 1 0 0 1 -1 1 h-5 a1 1 0 0 1 -1 -1 V14.5 a1 1 0 0 1 1 -1 Z"),
+        line("M8.5 17.5 H15.5"),
+    )
 }
 
 /** An icon in the panel's ink. Icons carry no meaning by themselves here: each sits beside a label or a state. */

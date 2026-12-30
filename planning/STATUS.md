@@ -4,6 +4,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
+- **Issue #52, Mono for one-sided sound (your GitHub issue, 30 Dec 2026): coded and tested on the PC. Waiting on your look on the headset.** Branch `cursor/github-issue-implementation-0084`, from `main` after pull request #51 (merged). **This is version 11** (`appVersion` in `app/build.gradle.kts`). The agent cannot hear, and this run has no headset, so the listening checks are yours.
+  - **What you get:** a **Mono** button on the progress bar, after the total time and before Settings. On, each ear gets `(L + R) / 2`, so a soundtrack that sits on one side is heard in both. The choice is remembered per video (YouTube id, or a file's `lan:` key) in `mono-videos.txt` in the app's private files, including after the app is closed. Any other video plays normally. The button is hidden when a file's sound is not stereo. Debug: `mono`, `mono on`, `mono off`.
+  - **Your decisions (30 Dec 2026):** one toggle, Mono or Normal; remembered per video; the button on the progress bar, not in Settings.
+  - **Read:** the log entry below; `03-architecture.md` section 5.
 - **README, 29 Dec 2026.** Rewritten: app icon in `docs/icon.jpg`, the feature list, headset setup, and known issues (the 59-second 403 pause, 360 not supported yet). The banner was removed. The app itself is unchanged, so the version stays 10.
 - **Issue #49, Home while on Home (your GitHub issue, 23 Dec 2026): done. Your word, 23 Dec 2026: "works as expected. Commit, push, and PR. Deploy release version to headset."** Branch `issue-49-home-again`, from `main` after pull request #48 (merged). **This is version 10** (`appVersion` in `app/build.gradle.kts`). Committed (d7ad773), pushed, pull request #50 (https://github.com/CinkadeusBG/QuestTube/pull/50) closes #49 when merged, which is yours to do. **Both apps on the headset are version 10:** `com.questtube` reads versionCode 10, versionName "10", updated 23 Dec 2026 20:15:21 (was 9), built from d7ad773 with a clean tree. It was running behind the debug app, so the install closed it; installed over the top, so your sign-in and settings stay; the agent did not open it.
   - **What you get:** with Home on show, pressing Home again, the left menu's row or the top bar's, scrolls Home to the top and refreshes it, as the grid's own Refresh does. Anywhere else, both buttons do what they did before (the top bar's Home still stops a playing video).
@@ -68,6 +72,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Issue #52, version 11, Mono.** The agent cannot hear. On the headset, with a known one-sided video:
+  - The Mono button puts the sound in both ears, and again takes it back.
+  - Leave for another video and come back; close the app and come back: it is still mono, and the other video was not.
+  - No click or gap on a press, lips still match, and the loudness in mono is comfortable.
+  - The button's place, words and icon.
+  - A file from a media server with 5.1 sound plays, and shows no Mono button.
 - **Pull request #50 (version 10, issue #49): merging it is yours.** Your word, 23 Dec 2026: "works as expected".
 - **Pull request #48 (version 9, issue #47): merging it is yours.** Your word, 23 Dec 2026: "works perfectly". The items below are left to your taste; none of them blocks anything.
 - **Issue #47, version 9, now in both apps.** Play a video, press B, then the top bar's Back: the page you came from, over the playing video. Try History, Search and a channel from there, pick a tile, press B back to the video, and the new "Back to video" icon (after Back). Only you can judge:
@@ -157,6 +167,11 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-30 — Issue #52, Mono for one-sided sound (version 11, branch `cursor/github-issue-implementation-0084`)
+
+- **Code.** `playback/ChannelMix.kt`: pure mix of interleaved 16-bit stereo, and `MonoProcessor` (`BaseAudioProcessor`) that stays active for stereo 16-bit even when off, and stands aside for any other format. `PlaybackController` builds the player with a `DefaultRenderersFactory` whose sink carries that processor (Media3 1.11.1: `buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)`, `DefaultAudioSink.Builder.setAudioProcessors`; user processors run before silence skip and Sonic). `playback/MonoVideos.kt`: the list in `filesDir/mono-videos.txt`, save by temp file and rename, never delete the old file on a failed save, cap 2,000. The activity applies the list when a video or file starts, and the transport bar's Mono button (`QtToggle`, headphones icon) writes it. Hidden when a file's chosen sound is not 2 channels. `appVersion` 10 to 11.
+- **PC checks.** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL, 403 app tests, 0 failed (was 389). New: `ChannelMixTest` 6, `MonoVideosTest` 5, `TransportBarMonoTest` 3. Headset checks wait: this run has no headset.
 
 ### 2026-12-23 — Issue #49, Home while on Home (version 10, branch `issue-49-home-again`)
 

@@ -309,6 +309,9 @@ class QuestTubeActivity : AppSystemActivity() {
     private val started = androidx.compose.runtime.mutableStateOf<YouTubePlayback.Started?>(null)
     private val transportMenu = androidx.compose.runtime.mutableStateOf(false)
     private val speedSetting = androidx.compose.runtime.mutableStateOf(1f)
+    /** Issue #52: the video playing now is in mono. Set from [monoVideos] when a video starts. */
+    private val monoSetting = androidx.compose.runtime.mutableStateOf(false)
+    private val monoVideos by lazy { com.questtube.playback.MonoVideos(java.io.File(filesDir, "mono-videos.txt")) }
     private var watchJob: kotlinx.coroutines.Job? = null
     /**
      * Issue #37: percent of each video watched since the app started, by video ID. The lists on screen were
@@ -911,6 +914,8 @@ class QuestTubeActivity : AppSystemActivity() {
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
         topWithTransportSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("top_with_transport", false)
         hideControllersSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("hide_controllers", true)
+        // Issue #52: the list of videos that play in mono, loaded once. A missing file is an empty list.
+        Log.i(QuestLog.tag("Playback"), "mono videos: ${monoVideos.size}")
         // Issue #29: the sleep timer's length last used. The timer itself does not outlive the app.
         sleepTimer.value = com.questtube.state.SleepTimer(
             com.questtube.state.SleepTimer.clamp(getSharedPreferences("settings", MODE_PRIVATE).getInt("sleep_minutes", com.questtube.state.SleepTimer.DEFAULT_MINUTES)),
@@ -1268,6 +1273,36 @@ class QuestTubeActivity : AppSystemActivity() {
         speedSetting.value = speed
     }
 
+    /**
+     * Issue #52: apply the saved choice for [key] before the player starts, so the first sound is already
+     * right. A quality change and a fallback keep the same key and leave the processor as it is.
+     */
+    private fun applyMonoFor(key: String) {
+        val on = monoVideos.contains(key)
+        monoSetting.value = on
+        playback.setMono(on)
+        Log.i(QuestLog.tag("Playback"), "$key started ${if (on) "mono" else "normal"}")
+    }
+
+    /** The Mono button, and the debug command: remember [on] for the video playing, and mix now. */
+    private fun setMono(on: Boolean) {
+        val key = (store.state.value as? AppState.Watching)?.videoId ?: return
+        monoVideos.set(key, on)
+        monoSetting.value = on
+        playback.setMono(on)
+        Log.i(QuestLog.tag("Playback"), "$key mono ${if (on) "on" else "off"}")
+    }
+
+    /**
+     * The Mono button is shown for YouTube always, and for a file from a media server only when the
+     * sound that is playing is stereo. Until the file's tracks are read, it stays hidden.
+     */
+    private fun monoAvailable(): Boolean {
+        val w = store.state.value as? AppState.Watching ?: return false
+        if (w.lan == null) return true
+        return lanTracks.value?.sound?.channels == 2
+    }
+
     /** The queue's videos in order, as loaded so far. */
     private fun queueVideos(q: PlayQueue): List<VideoItem> =
         pagers[q.sourceKey]?.state?.value?.items.orEmpty().filterIsInstance<VideoItem>()
@@ -1473,6 +1508,7 @@ class QuestTubeActivity : AppSystemActivity() {
         showProjection(com.questtube.youtube.streams.VideoProjection.FLAT)
         val label = "lan ${file.mime ?: "video"}" + (file.sizeBytes?.let { " " + com.questtube.lan.LanTiles.size(it) } ?: "")
         Log.i(lanTag, "playing ${file.key} from ${startMs / 1000} s: $label, picture size ${if (file.width != null && file.height != null) "given by the server" else "to be read from the file"}")
+        applyMonoFor(file.key)
         playback.playFile(file.url, "${file.key} $label", file.width, file.height, startMs)
     }
 
@@ -1524,6 +1560,7 @@ class QuestTubeActivity : AppSystemActivity() {
         if (notYouTube(videoId, "a stream lookup")) return
         testJob?.cancel()
         started.value = null
+        applyMonoFor(videoId)
         testJob = scope.launch {
             if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
             val at = startAt()
@@ -2046,6 +2083,8 @@ class QuestTubeActivity : AppSystemActivity() {
                             onPlayPause = { dispatch(PlayerIntent.TogglePause) },
                             title = playingTitle(),
                             onPointerOver = { pointerOnTransport = it },
+                            mono = monoSetting.value,
+                            onMono = if (monoAvailable()) ::setMono else null,
                         )
                     }
                 }
@@ -2162,7 +2201,9 @@ class QuestTubeActivity : AppSystemActivity() {
         "play-next" -> if (playbackProblem.value != null && problemOffersNext) { playNextAfterProblem(); "playing next" } else "no problem offering next"
         "menu" -> { transportMenu.value = !transportMenu.value; "player menu open ${transportMenu.value}" }
         "qualities" -> qualityOptions(started.value).joinToString { it.label }.ifEmpty { "none" } +
-            ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}"
+            ", playing ${started.value?.selection?.video?.let { "${it.height}p${it.fps} ${it.codec}" } ?: "-"}, speed ${playback.speed}" +
+            if (monoSetting.value) ", mono" else ""
+        "mono" -> "mono ${if (monoSetting.value) "on" else "off"}, ${monoVideos.size} saved"
         "upnext" -> (store.state.value as? AppState.Watching)?.let { w ->
             val q = playQueue.value
             val ids = q?.let { queueVideos(it).map { v -> v.id } }
@@ -2452,6 +2493,9 @@ class QuestTubeActivity : AppSystemActivity() {
         } else if (command.startsWith("speed ")) {
             val x = command.removePrefix("speed ").trim().removeSuffix("x").toFloatOrNull()
             if (x == null || x !in com.questtube.ui.SPEEDS) "speed takes one of ${com.questtube.ui.SPEEDS}" else { setSpeed(x); "speed $x" }
+        } else if (command == "mono on" || command == "mono off") {
+            if (store.state.value !is AppState.Watching) "not watching"
+            else { setMono(command == "mono on"); "mono ${if (monoSetting.value) "on" else "off"}, ${monoVideos.size} saved" }
         } else if (command.startsWith("drag ")) {
             // `drag <yaw> <pitch>` in degrees: one whole grab, through the same logic as grip.
             val parts = command.removePrefix("drag ").trim().split(" ").mapNotNull { it.toFloatOrNull() }
@@ -2493,6 +2537,7 @@ class QuestTubeActivity : AppSystemActivity() {
             }
             testJob?.cancel()
             directPlayback = store.state.value !is AppState.Watching
+            applyMonoFor(id)
             testJob = scope.launch { target.play(id, maxHeight, "$id ${maxHeight ?: "auto"} ${args.getOrNull(2) ?: "chain"}") }
             "play requested"
         } else if (command.startsWith("search-filter ")) {

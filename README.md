@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Meta Quest 3 &nbsp;·&nbsp; version 10 &nbsp;·&nbsp; sideloaded
+  Meta Quest 3 &nbsp;·&nbsp; version 11 &nbsp;·&nbsp; sideloaded
 </p>
 
 In December 2026, YouTube updated their app to vibecoded slop garbage that no longer even has thumbstick scrubbing and an awful UX. They set it back years in ease of use and quality. So I decided to remake the old one, but better, adding features and options I wanted and YouTube never would deliver. Enjoy.
@@ -54,6 +54,7 @@ Video files only. Subtitles, resume positions for files, music, photos, and DTS 
 - Thumbstick left and right seeks 10 seconds. On a Short, left and right are Previous and Next.
 - **A** plays and pauses.
 - The title sits above the progress bar whenever the bar is up.
+- **Mono** on the progress bar mixes a one-sided soundtrack into both ears. That video stays mono the next time you play it.
 - A **sleep timer** pauses the video, flashes the sky red, and sounds an alarm.
 - Controllers and hands hide after a few seconds at rest, and come back when you move.
 - The headset's display rate follows the video.
@@ -120,7 +121,7 @@ Put the headset on. You should be in a dark room with a floor, and a blank scree
 
 The headset shows an address and a code. On your phone or computer, open that address and enter the code. You can also press **Open in the Quest browser instead**.
 
-Saved accounts appear as buttons, so a later launch can skip the code. Account, in the top bar, is where you add another account, switch, or sign out. The same card shows the version, as in **v10**.
+Saved accounts appear as buttons, so a later launch can skip the code. Account, in the top bar, is where you add another account, switch, or sign out. The same card shows the version, as in **v11**.
 
 ### 6. Play something
 

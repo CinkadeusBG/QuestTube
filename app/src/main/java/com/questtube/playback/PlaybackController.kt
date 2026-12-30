@@ -20,8 +20,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -43,9 +46,22 @@ import com.questtube.youtube.streams.Selection
 @OptIn(UnstableApi::class)
 class PlaybackController(context: Context) {
     private val tag = QuestLog.tag("Playback")
+    /** Issue #52: mixes stereo to mono when the owner asks. Lives as long as the player. */
+    private val monoProcessor = MonoProcessor()
     // Seek steps are 10 s both ways. ExoPlayer reports a pending seek's target as the position, so
     // quick steps add up: three flicks move 30 s.
-    private val player: ExoPlayer = ExoPlayer.Builder(context)
+    // The sink carries [monoProcessor] and otherwise keeps Media3's defaults (float output off).
+    private val player: ExoPlayer = ExoPlayer.Builder(context, object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioOutputPlaybackParams: Boolean,
+        ): AudioSink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .setAudioProcessors(arrayOf(monoProcessor))
+            .build()
+    })
         .setSeekBackIncrementMs(SEEK_STEP_MS)
         .setSeekForwardIncrementMs(SEEK_STEP_MS)
         .build()
@@ -386,6 +402,17 @@ class PlaybackController(context: Context) {
     fun setSpeed(speed: Float) {
         player.setPlaybackSpeed(speed)
         Log.i(tag, "speed $speed")
+    }
+
+    /**
+     * Issue #52: stereo mixed to mono in both ears. Heard after the track's buffer, a fraction of a
+     * second; do not seek or flush to hurry it (on YouTube a seek costs requests, R29).
+     */
+    val mono: Boolean get() = monoProcessor.mono
+
+    fun setMono(on: Boolean) {
+        monoProcessor.mono = on
+        Log.i(tag, "mono ${if (on) "on" else "off"}")
     }
 
     fun pause() { player.playWhenReady = false }

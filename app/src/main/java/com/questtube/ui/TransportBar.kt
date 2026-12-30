@@ -109,6 +109,10 @@ fun TransportBar(
     title: String? = null,
     /** Whether the pointer is on the bar or the open menu, not the empty, see-through part of the panel. */
     onPointerOver: (Boolean) -> Unit = {},
+    /** Issue #52: this video plays in mono. */
+    mono: Boolean = false,
+    /** Null hides the button: the sound playing is not stereo, so mixing would do nothing. */
+    onMono: ((Boolean) -> Unit)? = null,
 ) {
     var snap by remember { mutableStateOf(read()) }
     var overBar by remember { mutableStateOf(false) }
@@ -196,6 +200,13 @@ fun TransportBar(
                             textAlign = TextAlign.End,
                         )
                         Spacer(Modifier.width(24.dp))
+                        // Before Settings, so it does not jump sideways when the menu opens and Close appears.
+                        if (onMono != null) {
+                            QtToggle("Mono", on = mono, icon = QtIcons.Mono, iconOn = QtIcons.MonoOn, modifier = Modifier.testTag(MONO_TAG)) {
+                                onMono(!mono)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                        }
                         QtButton("Settings", icon = QtIcons.Tune, selected = menuOpen) { onMenu(!menuOpen) }
                         if (menuOpen) { Spacer(Modifier.width(12.dp)); QtButton("Close", icon = QtIcons.Close) { onMenu(false) } }
                     }
@@ -405,6 +416,7 @@ private fun SeekBar(
 internal const val SEEK_BAR_TAG = "seek-bar"
 internal const val TRANSPORT_TITLE_TAG = "transport-title"
 internal const val PLAYER_MENU_TAG = "player-menu"
+internal const val MONO_TAG = "mono"
 
 private const val POLL_MS = 250L
 private const val PLAYING_POLL_MS = 50L
