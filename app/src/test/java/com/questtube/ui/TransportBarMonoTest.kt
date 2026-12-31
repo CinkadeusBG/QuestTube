@@ -71,8 +71,10 @@ class TransportBarMonoTest {
     fun theButtonIsThereAndAPressTurnsMonoOn() {
         show()
         compose.onNodeWithTag(MONO_BUTTON_TAG).assertExists()
-        compose.onNodeWithText("Mono").assertExists()
+        compose.onNodeWithText("Mono").assertDoesNotExist()
         compose.onNodeWithTag(MONO_BUTTON_TAG).assertIsNotSelected()
+        val bounds = compose.onNodeWithTag(MONO_BUTTON_TAG).getUnclippedBoundsInRoot()
+        assertEquals("icon button is square", bounds.bottom - bounds.top, bounds.right - bounds.left)
         compose.onNodeWithTag(MONO_BUTTON_TAG).performClick()
         compose.waitForIdle()
         assertEquals(true, last)

@@ -283,19 +283,36 @@ fun QtToggle(
     }
 }
 
-/** A round button that is only an icon. */
+/**
+ * A round button that is only an icon. [selected] is on: [iconOn] (the solid form of [icon]) on a lifted
+ * background, and a second press still fires, so the same button turns it off.
+ */
 @Composable
-fun QtIconButton(icon: ImageVector, modifier: Modifier = Modifier, iconSize: Dp = 36.dp, onClick: () -> Unit) {
+fun QtIconButton(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 36.dp,
+    selected: Boolean = false,
+    iconOn: ImageVector = icon,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
-    val bg by animateColorAsState(if (pressed) Qt.Pressed else if (hovered) Qt.Hover else Qt.Raised, tween(Qt.QUICK_MS), label = "icon button")
+    val bg by animateColorAsState(
+        when {
+            pressed -> Qt.Pressed
+            hovered || selected -> Qt.Hover
+            else -> Qt.Raised
+        },
+        tween(Qt.QUICK_MS), label = "icon button",
+    )
     val ring by hoverRing(hovered)
     Box(
         modifier.size(Qt.MinTarget).clip(CircleShape).background(bg).border(2.dp, ring, CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { QtIcon(icon, size = iconSize) }
+    ) { QtIcon(if (selected) iconOn else icon, size = iconSize) }
 }
 
 /** An on/off setting: its name and a switch. The whole row takes the pointer. */

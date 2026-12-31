@@ -203,13 +203,13 @@ fun TransportBar(
                         )
                         Spacer(Modifier.width(24.dp))
                         // Before Settings, so the button stays put when the menu opens and Close appears.
-                        // QtToggle stays pressable while on, so a second press turns Mono off.
+                        // Icon only, the owner's word of 31 Dec 2026: the labelled button was too wide.
+                        // QtIconButton stays pressable while on, so a second press turns Mono off.
                         if (onMono != null) {
-                            QtToggle(
-                                "Mono",
-                                on = mono,
+                            QtIconButton(
+                                QtIcons.Mono,
                                 modifier = Modifier.testTag(MONO_BUTTON_TAG).semantics { selected = mono },
-                                icon = QtIcons.Mono,
+                                selected = mono,
                                 iconOn = QtIcons.MonoOn,
                             ) { onMono(!mono) }
                             Spacer(Modifier.width(12.dp))
