@@ -4,10 +4,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Issue #52, Mono for one-sided sound (your GitHub issue, 30 Dec 2026): coded and tested on the PC. Waiting on your look on the headset.** Branch `cursor/mono-audio-toggle-a9cb`, from `main`. **This is version 11** (`appVersion` in `app/build.gradle.kts`). Committed (65416ca), pushed, pull request #54 (https://github.com/CinkadeusBG/QuestTube/pull/54) closes #52 when merged, which is yours to do. Your decisions of 30 Dec 2026: one toggle, remembered per video in a list of keys; a button on the progress bar.
-  - **What you get:** a **Mono** button on the right of the progress bar, before Settings. Press it and both ears get `(L + R) / 2`, so sound that was only on one side plays in both. Press it again for normal stereo. The video's key is saved in `mono-videos.txt` in the app's private files; that video plays in mono every time, including after the app is closed. Any other video plays normally. A file from a media server is remembered by its `lan:` key. The button is hidden for a file whose sound is not stereo.
-  - **Checked on the PC:** `:app:assembleDebug`; 408 unit tests, including the mix (full-scale does not overflow; a silent side comes out in both ears, halved; off passes samples through), the processor standing aside for 1 and 6 channels and for float input, the list (add, remove, save, load, missing file, rubbish, failed save leaves the old file, the cap of 2,000), and the button (there, on when Mono is on, a press turns it the other way, hidden when not offered, still before Settings when Close appears, and the live row still fits with Go live, Mono, Settings and Close). The headphones icon was drawn and looked at.
+- **Issue #52, Mono as an icon button (your word on the issue, 31 Dec 2026: "This needs to be updated to be just an Icon button without the MONO text on it to reduce its size.").** Branch `cursor/github-issue-implementation-9d7e`, from `main` after pull request #54 (merged). **This is version 12** (`appVersion` in `app/build.gradle.kts`). The labelled **Mono** button on the progress bar is now a round icon button, the same kind as play/pause: headphones outline while off, solid cups on a lifted background while on. A second press still turns it off. It stays before Settings. The mix, the per-video list and the rest of version 11 are unchanged.
+  - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 408 app tests, 0 failed. The Mono tests now check that the word "Mono" is not on the bar, that the button is square, that it is on when Mono is on, that a press turns it the other way, that it stays before Settings when Close appears, and that the live row still fits. The debug APK reads versionCode 12, versionName "12".
   - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
+- **Issue #52, Mono for one-sided sound (your GitHub issue, 30 Dec 2026): merged in pull request #54 (version 11).** Your decisions of 30 Dec 2026: one toggle, remembered per video in a list of keys; a button on the progress bar. Press it and both ears get `(L + R) / 2`. The video's key is saved in `mono-videos.txt` in the app's private files. A file from a media server is remembered by its `lan:` key. The button is hidden for a file whose sound is not stereo.
 - **README, 29 Dec 2026.** Rewritten: app icon in `docs/icon.jpg`, the feature list, headset setup, and known issues (the 59-second 403 pause, 360 not supported yet). The banner was removed. The app itself is unchanged, so the version stays 10.
 - **Issue #49, Home while on Home (your GitHub issue, 23 Dec 2026): done. Your word, 23 Dec 2026: "works as expected. Commit, push, and PR. Deploy release version to headset."** Branch `issue-49-home-again`, from `main` after pull request #48 (merged). **This is version 10** (`appVersion` in `app/build.gradle.kts`). Committed (d7ad773), pushed, pull request #50 (https://github.com/CinkadeusBG/QuestTube/pull/50) closes #49 when merged, which is yours to do. **Both apps on the headset are version 10:** `com.questtube` reads versionCode 10, versionName "10", updated 23 Dec 2026 20:15:21 (was 9), built from d7ad773 with a clean tree. It was running behind the debug app, so the install closed it; installed over the top, so your sign-in and settings stay; the agent did not open it.
   - **What you get:** with Home on show, pressing Home again, the left menu's row or the top bar's, scrolls Home to the top and refreshes it, as the grid's own Refresh does. Anywhere else, both buttons do what they did before (the top bar's Home still stops a playing video).
@@ -72,13 +72,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
-- **Pull request #54 (version 11, issue #52): merging it is yours**, after a look on the headset.
-- **Issue #52, Mono (version 11).** The agent cannot hear. On the headset, in the debug build:
-  - A known one-sided video: the Mono button puts the sound in both ears, and again takes it back.
+- **Issue #52, Mono (version 12).** The agent cannot hear. On the headset, in the debug build:
+  - A known one-sided video: the headphones icon puts the sound in both ears, and again takes it back. Off is the outline; on is the solid cups on a lifted background.
   - Leave for another video and come back; close the app and come back: it is still mono, and the other video was not.
   - A quality change on a mono video keeps mono.
   - No click or gap on a press, lips still match, and the loudness in mono is comfortable. Try it at 1.5× as well.
-  - The button's place, words and icon.
+  - The icon button's place and size on the progress bar, with and without Settings open, and on a live stream.
   - A file from the media server with 5.1 sound plays, and shows no Mono button.
 - **Pull request #50 (version 10, issue #49): merging it is yours.** Your word, 23 Dec 2026: "works as expected".
 - **Pull request #48 (version 9, issue #47): merging it is yours.** Your word, 23 Dec 2026: "works perfectly". The items below are left to your taste; none of them blocks anything.
@@ -169,6 +168,12 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 - **Merging:** the pull request from `phase-7` (issues #6 to #10) to `main` is yours to review and merge.
 
 ## Log
+
+### 2026-12-31 — Issue #52, Mono as an icon button (version 12, branch `cursor/github-issue-implementation-9d7e`)
+
+- **Code.** The progress bar's Mono control is a `QtIconButton` with the headphones icon, no "Mono" label (your word on the issue, 31 Dec 2026). `QtIconButton` gained `selected` and `iconOn`: on, it shows the solid cups on a lifted background and still takes a second press, so the same button turns Mono off. Place is unchanged: after the total time, before Settings. `appVersion` 11 to 12.
+- **PC checks.** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL, 408 app tests, 0 failed. `TransportBarMonoTest` now asserts the word "Mono" is absent and the button is square. Debug APK: `com.questtube.debug` versionCode 12, versionName "12".
+- **Headset.** Not checked: this machine has no headset.
 
 ### 2026-12-23 — Issue #49, Home while on Home (version 10, branch `issue-49-home-again`)
 
