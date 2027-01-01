@@ -1052,11 +1052,10 @@ class QuestTubeActivity : AppSystemActivity() {
                     rendering = com.meta.spatial.toolkit.ReadableMediaPanelRenderOptions(
                         mips = GLOW_MIPS,
                         zIndex = VIDEO_Z_INDEX,
+                        // A compositor layer cannot run a pixel shader, so Blend Mode draws the
+                        // picture as a mesh. Off, the sharp layer stays.
                         renderMode = if (com.questtube.screen.ScreenRig.buildBlend) {
-                            com.meta.spatial.toolkit.PanelRenderMode.Layer(
-                                layerBlendType = com.meta.spatial.runtime.PanelShapeLayerBlendType.ALPHA_BLEND,
-                                enableLayerFeatheredEdge = true,
-                            )
+                            com.meta.spatial.toolkit.PanelRenderMode.Mesh()
                         } else {
                             com.meta.spatial.toolkit.PanelRenderMode.Layer()
                         },
@@ -1065,12 +1064,15 @@ class QuestTubeActivity : AppSystemActivity() {
             },
             configure = {
                 // Issue #56: the SDK's ReadableVideoSurfacePanelRegistration never runs config { },
-                // so this registration writes the effect shader onto the panel itself.
+                // so this registration writes the panel shader onto the mesh itself.
                 if (com.questtube.screen.ScreenRig.buildBlend) {
-                    effectShader = com.questtube.scene.VideoBlend.SHADER
+                    panelShader = com.questtube.scene.VideoBlend.SHADER
                     forceSceneTexture = true
-                    layerBlendType = com.meta.spatial.runtime.PanelShapeLayerBlendType.ALPHA_BLEND
-                    enableLayerFeatheredEdge = true
+                    // 0.15.0 still creates a layer for Mesh(); drop it so the shader is what shows.
+                    layerConfig = null
+                    alphaMode = com.meta.spatial.runtime.AlphaMode.TRANSLUCENT
+                    includeGlass = false
+                    enableLayerFeatheredEdge = false
                 }
             },
         )
@@ -1951,6 +1953,7 @@ class QuestTubeActivity : AppSystemActivity() {
         blendModeSetting.value = on
         ScreenRig.startBlend = on
         getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(com.questtube.scene.VideoBlend.PREF_ON, on).apply()
+        playback.redrawOnSurface = true
         rig?.rebuildVideo()
         pushBlendShader()
         Log.i(QuestLog.tag("Settings"), "blend mode ${if (on) "on" else "off"}")
@@ -1968,11 +1971,43 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Settings"), "blend amount ${com.questtube.scene.VideoBlend.percentLabel(blendAmountSetting.value)}")
     }
 
-    /** The effect shader reads `userParam0.x` as the fade width in UV. A tick keeps a still value from going stale. */
+    /** The video panel's material, once the scene object is ready. Rebuilt with the panel. */
+    private var blendMaterial: com.meta.spatial.runtime.SceneMaterial? = null
+    private var blendMaterialEntity: Entity? = null
+
+    /**
+     * The panel shader reads `emissiveFactor.x` as the fade width in UV. `userParam0` never reached
+     * this material (seen on the headset, 1 Jan 2027: a hardcoded width faded, the uniform did not).
+     * A tick keeps a still value from going stale.
+     */
     private fun pushBlendShader() {
+        // Off, the picture is the sharp compositor layer. Touching that material (TRANSLUCENT) lets
+        // the video's empty alpha hide the whole panel (seen on the headset, 1 Jan 2027).
+        if (!blendModeSetting.value) {
+            blendMaterial = null
+            blendMaterialEntity = null
+            return
+        }
         blendTick = if (blendTick == 0f) 1f else 0f
         val fade = com.questtube.scene.VideoBlend.fadeWidth(blendModeSetting.value, blendAmountSetting.value)
-        scene.setGlobalAttribute(com.questtube.scene.VideoBlend.SHADER_PARAM, com.meta.spatial.core.Vector4(fade, blendTick, 0f, 0f))
+        val value = com.meta.spatial.core.Vector4(fade, blendTick, 0f, 0f)
+        val entity = rig?.panels?.get(com.questtube.screen.PanelId.SCREEN_VIDEO) ?: return
+        if (blendMaterialEntity != entity) {
+            blendMaterial = null
+            blendMaterialEntity = entity
+        }
+        if (blendMaterial == null) {
+            // The scene object is often missing on the first frames after a rebuild; keep asking.
+            systemManager.findSystem<com.meta.spatial.toolkit.SceneObjectSystem>().getSceneObject(entity)?.thenAccept { so ->
+                if (blendMaterialEntity != entity) return@thenAccept
+                val material = so.materials?.firstOrNull() ?: return@thenAccept
+                material.setBlendMode(com.meta.spatial.runtime.BlendMode.TRANSLUCENT)
+                material.setAttribute("emissiveFactor", value)
+                blendMaterial = material
+            }
+        } else {
+            blendMaterial?.setAttribute("emissiveFactor", value)
+        }
     }
 
     private fun openInBrowser(url: String) {

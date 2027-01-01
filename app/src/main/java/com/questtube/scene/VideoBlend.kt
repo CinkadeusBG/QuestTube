@@ -2,8 +2,8 @@ package com.questtube.scene
 
 /**
  * Blend Mode (issue #56): a switch and a slider that soften the video panel's edges so the room
- * shows through. Pure Kotlin, tested on the PC. The activity saves the choice and the panel's
- * effect shader reads [fadeWidth].
+ * shows through. Pure Kotlin, tested on the PC. The activity saves the choice and the panel
+ * shader reads [fadeWidth].
  */
 object VideoBlend {
     /** Off until the owner turns it on, so the picture stays as it was. */
@@ -16,9 +16,7 @@ object VideoBlend {
     const val MAX_FADE = 0.22f
     const val PREF_ON = "blend_mode"
     const val PREF_AMOUNT = "blend_amount"
-    /** View-uniform the effect shader reads (`questtube_blend.frag`). */
-    const val SHADER_PARAM = "userParam0"
-    const val SHADER = "questtube_blend.frag"
+    const val SHADER = "questtube_blend"
 
     fun clampAmount(amount: Float): Float = amount.coerceIn(0f, 1f)
 

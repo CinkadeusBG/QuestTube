@@ -256,6 +256,12 @@ class PlaybackController(context: Context) {
      */
     private var awaitingShape = false
 
+    /**
+     * Set before a Blend Mode rebuild. Switching the panel between a layer and a mesh leaves the
+     * decoder drawing, but the new surface stays empty until a seek (seen on the headset, 1 Jan 2027).
+     */
+    @Volatile var redrawOnSurface = false
+
     /** Called by the video panel when its surface exists. */
     fun setSurface(surface: Surface) {
         this.surface = surface
@@ -265,6 +271,14 @@ class PlaybackController(context: Context) {
         }
         player.setVideoSurface(surface)
         Log.i(tag, "video surface attached")
+        if (redrawOnSurface) {
+            redrawOnSurface = false
+            if (firstFrameShown) {
+                val at = player.currentPosition
+                player.seekTo(at)
+                Log.i(tag, "video surface redrawn at ${at / 1000} s")
+            }
+        }
     }
 
     /** Lets go of the video surface, so its panel can be destroyed. The next panel's surface is set by [setSurface]. */
