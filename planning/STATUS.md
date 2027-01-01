@@ -4,7 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Issue #56, Blend Mode (your GitHub issue, 1 Jan 2027).** Branch `cursor/blend-mode-46a1`, from `main` after pull request #55 (merged). **This is version 13** (`appVersion` in `app/build.gradle.kts`). Settings → Screen has a **Blend Mode** switch. Off, the picture is as it was. On, the edges of the video panel fade so the room shows through, and a slider **Edge fade** appears to set how far that fade reaches (40% when first turned on). The choice and the slider are saved. Debug: `blend on`, `blend off`, `blend 0.4` (or `blend 40`).
+- **Issue #56, Blend Mode (your GitHub issue, 1 Jan 2027).** Branch `cursor/blend-mode-46a1`, from `main` after pull request #55 (merged). **This is version 13** (`appVersion` in `app/build.gradle.kts`). Committed (4faf50d), pushed, pull request #58 (https://github.com/CinkadeusBG/QuestTube/pull/58) closes #56 when merged, which is yours to do. Settings → Screen has a **Blend Mode** switch. Off, the picture is as it was. On, the edges of the video panel fade so the room shows through, and a slider **Edge fade** appears to set how far that fade reaches (40% when first turned on). The choice and the slider are saved. Debug: `blend on`, `blend off`, `blend 0.4` (or `blend 40`).
   - **How:** the picture stays on the readable path. The panel uses alpha blending and the effect shader `questtube_blend.frag`. The SDK's `ReadableVideoSurfacePanelRegistration` never runs `config { }` (read from 0.15.0), so the app builds that panel itself and writes the shader onto it. Turning the switch rebuilds the video panel; the slider only changes the fade width.
   - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 414 app tests, 0 failed (was 408: `VideoBlendTest` 3, `SettingsBlendModeTest` 3). The debug APK reads versionCode 13, versionName "13", and holds `questtube_blend.frag.spv`.
   - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
@@ -76,6 +76,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Pull request #58 (version 13, issue #56): merging it is yours**, after a look on the headset.
 - **Issue #56, Blend Mode (version 13).** On the headset, in the debug build:
   - Settings → Screen: Blend Mode is off. Turn it on: a slider appears, and the edges of a playing video fade into the room.
   - Drag the slider: the fade grows and shrinks. Off again: the picture is a hard rectangle as before.
