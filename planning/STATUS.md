@@ -4,6 +4,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
+- **Issue #56, Blend Mode (your GitHub issue, 1 Jan 2027).** Branch `cursor/blend-mode-46a1`, from `main` after pull request #55 (merged). **This is version 13** (`appVersion` in `app/build.gradle.kts`). Committed (4faf50d), pushed, pull request #58 (https://github.com/CinkadeusBG/QuestTube/pull/58) closes #56 when merged, which is yours to do. Settings → Screen has a **Blend Mode** switch. Off, the picture is as it was. On, the edges of the video panel fade so the room shows through, and a slider **Edge fade** appears to set how far that fade reaches (40% when first turned on). The choice and the slider are saved. Debug: `blend on`, `blend off`, `blend 0.4` (or `blend 40`).
+  - **How:** the picture stays on the readable path. The panel uses alpha blending and the effect shader `questtube_blend.frag`. The SDK's `ReadableVideoSurfacePanelRegistration` never runs `config { }` (read from 0.15.0), so the app builds that panel itself and writes the shader onto it. Turning the switch rebuilds the video panel; the slider only changes the fade width.
+  - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 414 app tests, 0 failed (was 408: `VideoBlendTest` 3, `SettingsBlendModeTest` 3). The debug APK reads versionCode 13, versionName "13", and holds `questtube_blend.frag.spv`.
+  - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
 - **Issue #52, Mono as an icon button (your word on the issue, 31 Dec 2026: "This needs to be updated to be just an Icon button without the MONO text on it to reduce its size.").** Branch `cursor/github-issue-implementation-9d7e`, from `main` after pull request #54 (merged). **This is version 12** (`appVersion` in `app/build.gradle.kts`). Committed (766337c), pushed, pull request #55 (https://github.com/CinkadeusBG/QuestTube/pull/55) closes #52 when merged, which is yours to do. The labelled **Mono** button on the progress bar is now a round icon button, the same kind as play/pause: headphones outline while off, solid cups on a lifted background while on. A second press still turns it off. It stays before Settings. The mix, the per-video list and the rest of version 11 are unchanged.
   - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 408 app tests, 0 failed. The Mono tests now check that the word "Mono" is not on the bar, that the button is square, that it is on when Mono is on, that a press turns it the other way, that it stays before Settings when Close appears, and that the live row still fits. The debug APK reads versionCode 12, versionName "12".
   - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
@@ -72,6 +76,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Pull request #58 (version 13, issue #56): merging it is yours**, after a look on the headset.
+- **Issue #56, Blend Mode (version 13).** On the headset, in the debug build:
+  - Settings → Screen: Blend Mode is off. Turn it on: a slider appears, and the edges of a playing video fade into the room.
+  - Drag the slider: the fade grows and shrinks. Off again: the picture is a hard rectangle as before.
+  - Close the app and come back: the switch and the slider are as you left them.
+  - The curved screen, a 4:3 video, a Short, and a film from the media server: the fade follows the picture's own edges.
+  - Settings over a playing video: turning Blend Mode on or off rebuilds the picture; say if that hitch is too much.
+  - The floor glow still follows the picture.
 - **Pull request #55 (version 12, issue #52): merging it is yours**, after a look on the headset.
 - **Issue #52, Mono (version 12).** The agent cannot hear. On the headset, in the debug build:
   - A known one-sided video: the headphones icon puts the sound in both ears, and again takes it back. Off is the outline; on is the solid cups on a lifted background.
