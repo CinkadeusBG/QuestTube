@@ -339,6 +339,8 @@ A setting, off by default. When it is on, the Screen UI panel and the Screen vid
 - P3-8 found that the cylinder works on the video panel. A cylinder panel's entity is the cylinder's axis, and the arc is one radius in front of it. So when curved, the two screen panels' entities sit one radius toward the viewer (`ScreenLayout.CURVE_ENTITY_Z`), and the arc's centre lands where the flat screen was.
 - P3-8 also found that UI layers default to `zIndex` 0, the same as the video's old value. With the tie, the flat video happened to sort behind the transport bar, but the cylinder sorted in front of it. The video layer now uses `zIndex` -1. It still shows (no hole punch needed), and every UI panel draws in front of it. When curved, the transport bar also comes forward by the curve's depth at its ends, so its pointer hits are not behind the screen.
 
+**Blend Mode (issue #56).** A setting on the Screen card, off by default. When it is on, the video panel is rebuilt with alpha blending and the shader `questtube_video`, which fades and slightly blurs the picture toward the rim so the room shows through. A slider, shown only while the switch is on, sets how far that fade runs. The switch and the slider are saved (`blend_mode`, `blend_amount`). Off, the video panel is built as before. VR180 stays on its own direct-to-surface shape and is not blended.
+
 ## 7. Controls
 
 Everything works from the right controller alone. On Quest controllers A and B are on the right. X and Y are on the left and are not used.

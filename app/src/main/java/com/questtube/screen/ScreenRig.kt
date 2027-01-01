@@ -29,6 +29,20 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
     val videoFit: VideoFit.Fit get() = fit
 
     /**
+     * Builds the video panel again, so a changed Blend Mode (issue #56) takes effect. The player lets go of
+     * its surface first, as when the curved screen rebuilds it.
+     */
+    fun rebuildVideo() {
+        beforeVideoRebuild?.invoke()
+        val shown = PanelId.SCREEN_VIDEO in visible
+        entities.remove(PanelId.SCREEN_VIDEO)?.destroy()
+        entities[PanelId.SCREEN_VIDEO] = build(PanelId.SCREEN_VIDEO, rig, curved, shown, fit)
+        builtFit = if (curved) fit else VideoFit.Fit(1f, 1f)
+        fitVideo(fit)
+        applyLayout()
+    }
+
+    /**
      * Switches the two screen panels between quad and cylinder. The docs do not say a panel's shape can
      * change after creation, so both are destroyed and built again; the video gets a new surface, and the
      * page's state lives in the store, so neither is lost. Side panels move with the curved edges.
@@ -104,6 +118,9 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         /** Set before [create] from the saved setting, so the first build already has the right shape. */
         @Volatile var startCurved = false
 
+        /** Set before [create] from the saved Blend Mode (issue #56). */
+        @Volatile var startBlend = false
+
         /** What the screen panels' registrations read when they are built. */
         @Volatile var buildCurved = false
             private set
@@ -115,6 +132,7 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         fun create(): ScreenRig {
             val rig = Entity.create(listOf(ScreenPlacement.facingUser()))
             val curved = startCurved
+            VideoBlend.buildOn = startBlend
             val panels = PanelId.entries.associateWith { id -> build(id, rig, curved, false) }.toMutableMap()
             return ScreenRig(rig, panels).also { it.curved = curved }
         }
@@ -122,6 +140,7 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         private fun build(id: PanelId, rig: Entity, curved: Boolean, visible: Boolean, fit: VideoFit.Fit = VideoFit.Fit(1f, 1f)): Entity {
             buildCurved = curved
             buildFit = fit
+            VideoBlend.buildOn = startBlend
             return Entity.createPanelEntity(
                 registrationId(id),
                 localTransform(ScreenLayout.pose(id, curved)),

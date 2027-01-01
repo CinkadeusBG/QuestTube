@@ -211,7 +211,8 @@ class EnvironmentControlsTest {
         assertTrue("the card is on the screen: $card", card.left >= 48.dp && card.right <= 1552.dp)
         // With the cards in three columns these were shortened to "Dim…", "Tilt d…" and "Show top nav with progr…".
         val labels = listOf("Dimmer", "Brighter", "Sky while a video plays", "Tilt down", "Tilt up", "Lower", "Raise", "Face down", "Face up",
-            "Recenter screen", "Put the floor back", "Curved screen", "Autoplay next video", "Show top nav with progress bar") + offered.map { it.name }
+            "Recenter screen", "Put the floor back", "Curved screen", "Autoplay next video", "Show top nav with progress bar",
+            "Blend Mode") + offered.map { it.name }
         for (label in labels) {
             assertTrue("\"$label\" is whole", !cutShort(label))
             val b = compose.onNodeWithText(label).getUnclippedBoundsInRoot()

@@ -4,7 +4,10 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Issue #52, Mono as an icon button (your word on the issue, 31 Dec 2026: "This needs to be updated to be just an Icon button without the MONO text on it to reduce its size.").** Branch `cursor/github-issue-implementation-9d7e`, from `main` after pull request #54 (merged). **This is version 12** (`appVersion` in `app/build.gradle.kts`). Committed (766337c), pushed, pull request #55 (https://github.com/CinkadeusBG/QuestTube/pull/55) closes #52 when merged, which is yours to do. The labelled **Mono** button on the progress bar is now a round icon button, the same kind as play/pause: headphones outline while off, solid cups on a lifted background while on. A second press still turns it off. It stays before Settings. The mix, the per-video list and the rest of version 11 are unchanged.
+- **Issue #56, Blend Mode (your GitHub issue, 1 Jan 2027).** Branch `issue-56-blend-mode`, from `main` after pull request #55 (merged). **This is version 13** (`appVersion` in `app/build.gradle.kts`). Settings → Screen has a **Blend Mode** switch, off by default. On, the video's edges fade and soften so the room shows through them, and a **Softness** slider appears to set how far that fade runs. Off, the slider goes, and the picture is as it was. The choice and the slider are saved. VR180 is unchanged.
+  - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 417 app tests, 0 failed. New: `VideoBlendTest` (the fade is none when off, grows with the slider, stays solid in the middle, and is as wide on every side of a 16:9 picture) and `BlendModeSettingsTest` (the switch is on Settings, the slider is hidden while off, shown while on, and the percentage follows the slider). The debug APK reads versionCode 13, versionName "13". The shader `questtube_video` compiled and is in the APK.
+  - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
+- **Issue #52, Mono as an icon button (your word on the issue, 31 Dec 2026: "This needs to be updated to be just an Icon button without the MONO text on it to reduce its size.").** Merged in pull request #55 (version 12). Branch `cursor/github-issue-implementation-9d7e`, from `main` after pull request #54 (merged). The labelled **Mono** button on the progress bar is now a round icon button, the same kind as play/pause: headphones outline while off, solid cups on a lifted background while on. A second press still turns it off. It stays before Settings. The mix, the per-video list and the rest of version 11 are unchanged.
   - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 408 app tests, 0 failed. The Mono tests now check that the word "Mono" is not on the bar, that the button is square, that it is on when Mono is on, that a press turns it the other way, that it stays before Settings when Close appears, and that the live row still fits. The debug APK reads versionCode 12, versionName "12".
   - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
 - **Issue #52, Mono for one-sided sound (your GitHub issue, 30 Dec 2026): merged in pull request #54 (version 11).** Your decisions of 30 Dec 2026: one toggle, remembered per video in a list of keys; a button on the progress bar. Press it and both ears get `(L + R) / 2`. The video's key is saved in `mono-videos.txt` in the app's private files. A file from a media server is remembered by its `lan:` key. The button is hidden for a file whose sound is not stereo.
@@ -72,6 +75,14 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Issue #56, Blend Mode (version 13).** The agent cannot see the picture in the headset. On the headset, in the debug build, play a video, open Settings → Screen:
+  - Blend Mode off: the picture's edges are as sharp as before.
+  - Blend Mode on: the edges soften and the room shows through them. The Softness slider appears.
+  - Drag Softness: a low value is a thin fade, a high value a wider one. The middle of the picture stays solid.
+  - Turn Blend Mode off: the slider goes, and the edges are sharp again.
+  - Leave Settings, close the app, come back: the switch and the slider are as you left them.
+  - The same on the curved screen, and with Settings open over a playing video.
+  - Glow on the floor still follows the picture.
 - **Pull request #55 (version 12, issue #52): merging it is yours**, after a look on the headset.
 - **Issue #52, Mono (version 12).** The agent cannot hear. On the headset, in the debug build:
   - A known one-sided video: the headphones icon puts the sound in both ears, and again takes it back. Off is the outline; on is the solid cups on a lifted background.
