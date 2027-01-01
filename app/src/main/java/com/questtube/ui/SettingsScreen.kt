@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import com.questtube.input.stickScrollable
 import com.questtube.scene.EnvironmentCatalog
 import com.questtube.scene.EnvironmentSpec
 import com.questtube.scene.FloorAdjust
+import com.questtube.scene.VideoBlend
 import com.questtube.screen.RigPose
 
 /**
@@ -113,6 +117,12 @@ fun SettingsScreen(
     /** Issue #45: the controllers and hands fade from view once they are left alone. */
     hideControllers: Boolean = true,
     onHideControllers: (Boolean) -> Unit = {},
+    /** Issue #56: soften the video panel's edges so the room shows through. */
+    blendMode: Boolean = false,
+    onBlendMode: (Boolean) -> Unit = {},
+    blendAmount: Float = VideoBlend.DEFAULT_AMOUNT,
+    onBlendAmount: (Float) -> Unit = {},
+    onBlendDone: () -> Unit = {},
     /** Issue #30: drawn over a playing video. */
     overVideo: Boolean = false,
 ) = Page("Settings", "settings", if (overVideo) OverVideo else Qt.Background) {
@@ -126,6 +136,12 @@ fun SettingsScreen(
             Stepper("Screen tilt", if (tilt == 0) "Facing you" else "${kotlin.math.abs(tilt)}° ${if (tilt > 0) "up" else "down"}",
                 "Face down", QtIcons.Down, { onScreenTilt(screenTilt - RigPose.TILT_STEP) },
                 "Face up", QtIcons.Up, { onScreenTilt(screenTilt + RigPose.TILT_STEP) })
+            // Issue #56. The slider is there only while the switch is on.
+            QtSwitch("Blend Mode", blendMode, Modifier.fillMaxWidth().testTag(BLEND_MODE_TAG), onChange = onBlendMode)
+            if (blendMode) {
+                BlendSlider(blendAmount, onBlendAmount, onBlendDone)
+                Note("The edges of the picture fade into the room. The slider sets how far the fade reaches.")
+            }
         }
         Card("Playback", QtIcons.Play) {
             QtSwitch("Autoplay next video", autoplay, Modifier.fillMaxWidth(), onChange = onAutoplay)
@@ -176,6 +192,8 @@ fun SettingsScreen(
 const val ENVIRONMENT_CARD_TAG = "settings-environment"
 /** Followed by the environment's id: one button for each. */
 const val ENVIRONMENT_TAG_PREFIX = "settings-environment-"
+const val BLEND_MODE_TAG = "settings-blend-mode"
+const val BLEND_SLIDER_TAG = "settings-blend-slider"
 
 /** What Settings and Account paint behind their cards over a playing video (issues #30, #43): enough to read the heading by. */
 private val OverVideo = Color.Black.copy(alpha = Qt.overVideoAlpha(0.5f))
@@ -215,6 +233,26 @@ private fun Card(title: String, icon: ImageVector, modifier: Modifier = Modifier
 
 @Composable
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = Qt.Dim)
+
+/** Issue #56: how far the picture's edges fade, 0..1, shown as a percentage. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BlendSlider(amount: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    val colors = SliderDefaults.colors(thumbColor = Qt.Text, activeTrackColor = Qt.Accent, inactiveTrackColor = Qt.Raised)
+    Column(Modifier.fillMaxWidth().testTag(BLEND_SLIDER_TAG), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Edge fade", style = MaterialTheme.typography.bodyLarge, color = Qt.Text, modifier = Modifier.weight(1f))
+            Text(VideoBlend.percentLabel(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Qt.Text)
+        }
+        Slider(
+            value = amount,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            colors = colors,
+            track = { SliderDefaults.Track(it, colors = colors, drawStopIndicator = null) },
+        )
+    }
+}
 
 /** A setting moved in steps: its name and value on one line, a button each way under it. */
 @Composable

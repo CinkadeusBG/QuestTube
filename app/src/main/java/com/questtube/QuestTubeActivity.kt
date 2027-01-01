@@ -670,6 +670,10 @@ class QuestTubeActivity : AppSystemActivity() {
     private val environmentDimSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.EnvironmentController.DEFAULT_DIM)
     /** Issue #32: the screen's tilt from facing you, as Settings shows it. Saved with the screen's pose. */
     private val screenTiltSetting = androidx.compose.runtime.mutableStateOf(0f)
+    /** Issue #56: Blend Mode and how far the picture's edges fade. Saved. */
+    private val blendModeSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.VideoBlend.DEFAULT_ON)
+    private val blendAmountSetting = androidx.compose.runtime.mutableStateOf(com.questtube.scene.VideoBlend.DEFAULT_AMOUNT)
+    private var blendTick = 0f
     private val confirmingSignOut = androidx.compose.runtime.mutableStateOf(false)
 
     /** The sleep timer (issue #29): its state, its dialog and the time in the dialog's box. */
@@ -912,6 +916,13 @@ class QuestTubeActivity : AppSystemActivity() {
         // The screen rig: six panels hanging from one parent, shown by state (P3-2).
         ScreenRig.startCurved = screenPrefs.getBoolean("screen_curved", false)
         curvedSetting.value = ScreenRig.startCurved
+        getSharedPreferences("settings", MODE_PRIVATE).let { p ->
+            blendModeSetting.value = p.getBoolean(com.questtube.scene.VideoBlend.PREF_ON, com.questtube.scene.VideoBlend.DEFAULT_ON)
+            blendAmountSetting.value = com.questtube.scene.VideoBlend.clampAmount(
+                p.getFloat(com.questtube.scene.VideoBlend.PREF_AMOUNT, com.questtube.scene.VideoBlend.DEFAULT_AMOUNT),
+            )
+            ScreenRig.startBlend = blendModeSetting.value
+        }
         autoplaySetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("autoplay", true)
         topWithTransportSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("top_with_transport", false)
         hideControllersSetting.value = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("hide_controllers", true)
@@ -963,6 +974,11 @@ class QuestTubeActivity : AppSystemActivity() {
             },
         )
         systemManager.registerSystem(motionSystem)
+        // Issue #56: the fade width, sent every frame so a slider drag shows at once.
+        systemManager.registerSystem(object : com.meta.spatial.core.SystemBase() {
+            override fun execute() { pushBlendShader() }
+        })
+        pushBlendShader()
         // P7-1: the display runs at a whole multiple of the playing video's frame rate.
         systemManager.registerSystem(
             com.questtube.display.DisplayRateSystem(
@@ -1026,15 +1042,36 @@ class QuestTubeActivity : AppSystemActivity() {
      * it. 4K panel pixels so 2160p is not scaled down; mips so the shader can read it blurred.
      */
     private fun videoRegistration(): PanelRegistration =
-        com.meta.spatial.toolkit.ReadableVideoSurfacePanelRegistration(
+        com.questtube.scene.ReadableVideoPanelRegistration(
             R.id.video_panel,
             surfaceConsumer = { _, surface -> flatSurface = surface; if (!immersive.active) playback.setSurface(surface) },
             settingsCreator = {
                 com.meta.spatial.toolkit.ReadableMediaPanelSettings(
                     shape = mediaScreenShape(),
                     display = PixelDisplayOptions(width = 3840, height = 2160),
-                    rendering = com.meta.spatial.toolkit.ReadableMediaPanelRenderOptions(mips = GLOW_MIPS, zIndex = VIDEO_Z_INDEX),
+                    rendering = com.meta.spatial.toolkit.ReadableMediaPanelRenderOptions(
+                        mips = GLOW_MIPS,
+                        zIndex = VIDEO_Z_INDEX,
+                        renderMode = if (com.questtube.screen.ScreenRig.buildBlend) {
+                            com.meta.spatial.toolkit.PanelRenderMode.Layer(
+                                layerBlendType = com.meta.spatial.runtime.PanelShapeLayerBlendType.ALPHA_BLEND,
+                                enableLayerFeatheredEdge = true,
+                            )
+                        } else {
+                            com.meta.spatial.toolkit.PanelRenderMode.Layer()
+                        },
+                    ),
                 )
+            },
+            configure = {
+                // Issue #56: the SDK's ReadableVideoSurfacePanelRegistration never runs config { },
+                // so this registration writes the effect shader onto the panel itself.
+                if (com.questtube.screen.ScreenRig.buildBlend) {
+                    effectShader = com.questtube.scene.VideoBlend.SHADER
+                    forceSceneTexture = true
+                    layerBlendType = com.meta.spatial.runtime.PanelShapeLayerBlendType.ALPHA_BLEND
+                    enableLayerFeatheredEdge = true
+                }
             },
         )
 
@@ -1905,6 +1942,39 @@ class QuestTubeActivity : AppSystemActivity() {
         Log.i(QuestLog.tag("Screen"), "curved ${if (on) "on" else "off"}")
     }
 
+    /** Issue #56: Blend Mode. On rebuilds the video panel with the edge-fade shader; off puts the old panel back. */
+    private fun setBlendMode(on: Boolean) {
+        if (blendModeSetting.value == on && ScreenRig.startBlend == on) {
+            blendModeSetting.value = on
+            return
+        }
+        blendModeSetting.value = on
+        ScreenRig.startBlend = on
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(com.questtube.scene.VideoBlend.PREF_ON, on).apply()
+        rig?.rebuildVideo()
+        pushBlendShader()
+        Log.i(QuestLog.tag("Settings"), "blend mode ${if (on) "on" else "off"}")
+    }
+
+    private fun setBlendAmount(amount: Float) {
+        val v = com.questtube.scene.VideoBlend.clampAmount(amount)
+        blendAmountSetting.value = v
+        pushBlendShader()
+    }
+
+    private fun saveBlendAmount() {
+        getSharedPreferences("settings", MODE_PRIVATE).edit()
+            .putFloat(com.questtube.scene.VideoBlend.PREF_AMOUNT, blendAmountSetting.value).apply()
+        Log.i(QuestLog.tag("Settings"), "blend amount ${com.questtube.scene.VideoBlend.percentLabel(blendAmountSetting.value)}")
+    }
+
+    /** The effect shader reads `userParam0.x` as the fade width in UV. A tick keeps a still value from going stale. */
+    private fun pushBlendShader() {
+        blendTick = if (blendTick == 0f) 1f else 0f
+        val fade = com.questtube.scene.VideoBlend.fadeWidth(blendModeSetting.value, blendAmountSetting.value)
+        scene.setGlobalAttribute(com.questtube.scene.VideoBlend.SHADER_PARAM, com.meta.spatial.core.Vector4(fade, blendTick, 0f, 0f))
+    }
+
     private fun openInBrowser(url: String) {
         runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
             .onFailure { Log.w(QuestLog.tag("Account"), "could not open the browser: ${it.javaClass.simpleName}") }
@@ -2299,7 +2369,10 @@ class QuestTubeActivity : AppSystemActivity() {
         "top-with-bar on" -> { setTopWithTransport(true); "top nav with progress bar on" }
         "top-with-bar off" -> { setTopWithTransport(false); "top nav with progress bar off" }
         "settings" -> "curved ${curvedSetting.value}, autoplay ${autoplaySetting.value}, top with bar ${topWithTransportSetting.value}, " +
+            "blend ${if (blendModeSetting.value) "on ${com.questtube.scene.VideoBlend.percentLabel(blendAmountSetting.value)}" else "off"}, " +
             "version ${BuildConfig.VERSION_NAME}, sign-out asking ${confirmingSignOut.value}"
+        "blend on" -> { setBlendMode(true); "blend mode on, ${com.questtube.scene.VideoBlend.percentLabel(blendAmountSetting.value)}" }
+        "blend off" -> { setBlendMode(false); "blend mode off" }
         "signout-ask" -> { confirmingSignOut.value = true; "sign-out confirmation showing" }
         // Store intents, the same ones real input sends (03-architecture.md section 7).
         "menus" -> intent(Intent.PressB)
@@ -2331,7 +2404,16 @@ class QuestTubeActivity : AppSystemActivity() {
         "hide-pick channel" -> { tileFeedback.askChannel(true); "asking to confirm" }
         "hide-pick confirm" -> { tileFeedback.send(com.questtube.browse.HideKind.CHANNEL); "sent" }
         "hide-pick back" -> { tileFeedback.askChannel(false); "back" }
-        else -> if (command.startsWith("hide ")) {
+        else -> if (command.startsWith("blend ")) {
+            val n = command.removePrefix("blend ").trim().toFloatOrNull()
+            if (n == null) "blend takes on, off, or a fade from 0 to 1 (or 0 to 100)"
+            else {
+                setBlendMode(true)
+                setBlendAmount(if (n > 1f) n / 100f else n)
+                saveBlendAmount()
+                "blend mode on, ${com.questtube.scene.VideoBlend.percentLabel(blendAmountSetting.value)}"
+            }
+        } else if (command.startsWith("hide ")) {
             val n = command.removePrefix("hide ").trim().toIntOrNull()
             val items = pageOnShow()?.let(::sourceFor)?.pager?.state?.value?.items
             val v = (if (n != null && items != null) items.getOrNull(n - 1) else null) as? VideoItem
@@ -2680,6 +2762,11 @@ class QuestTubeActivity : AppSystemActivity() {
         onScreenTilt = ::setScreenTilt,
         hideControllers = hideControllersSetting.value,
         onHideControllers = ::setHideControllers,
+        blendMode = blendModeSetting.value,
+        onBlendMode = ::setBlendMode,
+        blendAmount = blendAmountSetting.value,
+        onBlendAmount = ::setBlendAmount,
+        onBlendDone = ::saveBlendAmount,
         overVideo = overVideo,
     )
 

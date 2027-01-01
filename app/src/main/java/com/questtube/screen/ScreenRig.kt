@@ -76,6 +76,19 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         }
     }
 
+    /**
+     * Builds the video panel again (issue #56: Blend Mode changes the panel's shader, which is fixed
+     * at creation). The player lets go of the surface first, as for a curve or a new shape.
+     */
+    fun rebuildVideo() {
+        beforeVideoRebuild?.invoke()
+        val showing = PanelId.SCREEN_VIDEO in this.visible
+        entities.remove(PanelId.SCREEN_VIDEO)?.destroy()
+        entities[PanelId.SCREEN_VIDEO] = build(PanelId.SCREEN_VIDEO, rig, curved, showing, fit)
+        applyLayout()
+        if (!curved) panels.getValue(PanelId.SCREEN_VIDEO).setComponent(Scale(Vector3(fit.x, fit.y, 1f)))
+    }
+
     fun applyLayout() {
         for ((id, entity) in panels) entity.setComponent(localTransform(ScreenLayout.pose(id, curved)))
     }
@@ -112,6 +125,11 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         @Volatile var buildFit = VideoFit.Fit(1f, 1f)
             private set
 
+        /** Issue #56: Blend Mode, read by the video panel's registration when it is built. */
+        @Volatile var startBlend = false
+        @Volatile var buildBlend = false
+            private set
+
         fun create(): ScreenRig {
             val rig = Entity.create(listOf(ScreenPlacement.facingUser()))
             val curved = startCurved
@@ -122,6 +140,7 @@ class ScreenRig private constructor(val rig: Entity, private val entities: Mutab
         private fun build(id: PanelId, rig: Entity, curved: Boolean, visible: Boolean, fit: VideoFit.Fit = VideoFit.Fit(1f, 1f)): Entity {
             buildCurved = curved
             buildFit = fit
+            buildBlend = startBlend
             return Entity.createPanelEntity(
                 registrationId(id),
                 localTransform(ScreenLayout.pose(id, curved)),
