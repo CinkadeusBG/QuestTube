@@ -4,7 +4,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Now
 
-- **Issue #56, Blend Mode (your GitHub issue, 1 Jan 2027).** Branch `issue-56-blend-mode`, from `main` after pull request #55 (merged). **This is version 13** (`appVersion` in `app/build.gradle.kts`). Settings → Screen has a **Blend Mode** switch, off by default. On, the video's edges fade and soften so the room shows through them, and a **Softness** slider appears to set how far that fade runs. Off, the slider goes, and the picture is as it was. The choice and the slider are saved. VR180 is unchanged.
+- **Issue #56, Blend Mode (your GitHub issue, 1 Jan 2027).** Branch `issue-56-blend-mode`, from `main` after pull request #55 (merged). **This is version 13** (`appVersion` in `app/build.gradle.kts`). Committed (cb60779), pushed, pull request #57 (https://github.com/CinkadeusBG/QuestTube/pull/57) closes #56 when merged, which is yours to do. Settings → Screen has a **Blend Mode** switch, off by default. On, the video's edges fade and soften so the room shows through them, and a **Softness** slider appears to set how far that fade runs. Off, the slider goes, and the picture is as it was. The choice and the slider are saved. VR180 is unchanged.
   - **Checked on the PC:** `gradlew :app:assembleDebug :app:testDebugUnitTest`: BUILD SUCCESSFUL; 417 app tests, 0 failed. New: `VideoBlendTest` (the fade is none when off, grows with the slider, stays solid in the middle, and is as wide on every side of a 16:9 picture) and `BlendModeSettingsTest` (the switch is on Settings, the slider is hidden while off, shown while on, and the percentage follows the slider). The debug APK reads versionCode 13, versionName "13". The shader `questtube_video` compiled and is in the APK.
   - **Not checked:** the headset. This machine has no headset. See "Waiting on you".
 - **Issue #52, Mono as an icon button (your word on the issue, 31 Dec 2026: "This needs to be updated to be just an Icon button without the MONO text on it to reduce its size.").** Merged in pull request #55 (version 12). Branch `cursor/github-issue-implementation-9d7e`, from `main` after pull request #54 (merged). The labelled **Mono** button on the progress bar is now a round icon button, the same kind as play/pause: headphones outline while off, solid cups on a lifted background while on. A second press still turns it off. It stays before Settings. The mix, the per-video list and the rest of version 11 are unchanged.
@@ -75,6 +75,7 @@ Kept up to date by the coding agent. Newest entry first. One entry per finished 
 
 ## Waiting on you
 
+- **Pull request #57 (version 13, issue #56): merging it is yours**, after a look on the headset.
 - **Issue #56, Blend Mode (version 13).** The agent cannot see the picture in the headset. On the headset, in the debug build, play a video, open Settings → Screen:
   - Blend Mode off: the picture's edges are as sharp as before.
   - Blend Mode on: the edges soften and the room shows through them. The Softness slider appears.
