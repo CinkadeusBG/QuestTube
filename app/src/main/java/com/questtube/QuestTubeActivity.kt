@@ -775,8 +775,9 @@ class QuestTubeActivity : AppSystemActivity() {
     @Volatile private var directPlayback = false
     /** Until this time (elapsed realtime), a seek made with the menus hidden shows the transport bar (P5-2). */
     @Volatile private var transportPeekUntil = 0L
-    /** The trigger showed the bar with the menus hidden, and it stays until the trigger hides it (your request). */
+    /** The trigger showed the bar with the menus hidden. Issue #60: it hides after 8 s with no click or hover. */
     @Volatile private var transportPinned = false
+    private val transportIdle = com.questtube.input.TransportIdle()
     /** The pointer is on the transport bar or its open menu, so a trigger press there is a click, not a toggle. */
     @Volatile private var pointerOnTransport = false
     /** The pointer is on the top bar's icons: with issue #26's setting on, a trigger press there is a click too. */
@@ -979,6 +980,10 @@ class QuestTubeActivity : AppSystemActivity() {
             override fun execute() { pushBlendShader() }
         })
         pushBlendShader()
+        // Issue #60: trigger-opened bars hide after 8 s with no click or hover.
+        systemManager.registerSystem(object : com.meta.spatial.core.SystemBase() {
+            override fun execute() { tickTransportIdle() }
+        })
         // P7-1: the display runs at a whole multiple of the playing video's frame rate.
         systemManager.registerSystem(
             com.questtube.display.DisplayRateSystem(
@@ -1095,6 +1100,7 @@ class QuestTubeActivity : AppSystemActivity() {
         if ((to as? AppState.Watching)?.menusVisible != true) transportMenu.value = false
         if (!com.questtube.browse.PlaylistEdits.dialogStays(from, to)) { playlistEdits.closeDialog(); tileFeedback.close() }
         transportPinned = false
+        transportIdle.closed()
         val wasVideo = (from as? AppState.Watching)?.videoId
         val nowVideo = (to as? AppState.Watching)?.videoId
         if (nowVideo != null && nowVideo != wasVideo && !trailMoving) watchTrail.chose(wasVideo)
@@ -2107,16 +2113,16 @@ class QuestTubeActivity : AppSystemActivity() {
                         val s by store.state.collectAsState()
                         TopBar(
                             canGoBack = (s as? AppState.Browsing)?.stack?.size?.let { it > 1 } ?: (s is AppState.Watching),
-                            onBack = { back(Intent.Back) },
-                            onSearch = { store.dispatch(Intent.Navigate(Page.Search("", searchFilters))) },
-                            onHome = ::goHome,
-                            onAccount = { store.dispatch(Intent.Navigate(Page.Account)) },
-                            onSettings = { store.dispatch(Intent.Navigate(Page.Settings)) },
+                            onBack = { noteBarActivity(); back(Intent.Back) },
+                            onSearch = { noteBarActivity(); store.dispatch(Intent.Navigate(Page.Search("", searchFilters))) },
+                            onHome = { noteBarActivity(); goHome() },
+                            onAccount = { noteBarActivity(); store.dispatch(Intent.Navigate(Page.Account)) },
+                            onSettings = { noteBarActivity(); store.dispatch(Intent.Navigate(Page.Settings)) },
                             onPointerOver = { pointerOnTop = it },
-                            onEnvironment = ::nextEnvironment,
+                            onEnvironment = { noteBarActivity(); nextEnvironment() },
                             sleep = sleepTimer.value,
-                            onSleep = { onSleepIcon() },
-                            onToVideo = if ((s as? AppState.Watching)?.overlay != null) ({ back(Intent.ReturnToVideo) }) else null,
+                            onSleep = { noteBarActivity(); onSleepIcon() },
+                            onToVideo = if ((s as? AppState.Watching)?.overlay != null) ({ noteBarActivity(); back(Intent.ReturnToVideo) }) else null,
                         )
                     }
                 }
@@ -2163,7 +2169,7 @@ class QuestTubeActivity : AppSystemActivity() {
                     setFadingContent(PanelId.TRANSPORT) {
                         TransportBar(
                             read = ::transportSnapshot,
-                            onSeekTo = { dispatch(PlayerIntent.SeekTo(it)) },
+                            onSeekTo = { noteBarActivity(); dispatch(PlayerIntent.SeekTo(it)) },
                             settings = PlayerSettings(
                                 qualities = qualityOptions(started.value),
                                 quality = started.value?.selection?.video?.height,
@@ -2181,13 +2187,13 @@ class QuestTubeActivity : AppSystemActivity() {
                                 onFloor = ::setFloorAdjust,
                             ),
                             menuOpen = transportMenu.value,
-                            onMenu = { transportMenu.value = it },
-                            onGoLive = { playback.goLive() },
-                            onPlayPause = { dispatch(PlayerIntent.TogglePause) },
+                            onMenu = { noteBarActivity(); transportMenu.value = it },
+                            onGoLive = { noteBarActivity(); playback.goLive() },
+                            onPlayPause = { noteBarActivity(); dispatch(PlayerIntent.TogglePause) },
                             title = playingTitle(),
                             onPointerOver = { pointerOnTransport = it },
                             mono = monoSetting.value,
-                            onMono = if (monoButtonShown()) ({ setMono(it) }) else null,
+                            onMono = if (monoButtonShown()) ({ on -> noteBarActivity(); setMono(on) }) else null,
                         )
                     }
                 }
@@ -2213,7 +2219,7 @@ class QuestTubeActivity : AppSystemActivity() {
     /**
      * With the menus hidden, the trigger shows the transport bar without pausing, so you can scrub or open
      * Settings while the video plays (your request, 17 Dec 2026). Pressed again away from the bar, it hides it.
-     * Pressed on the bar, it is a click on the bar and the bar stays.
+     * Pressed on the bar, it is a click on the bar and the bar stays. Issue #60: left alone for 8 s, it hides.
      */
     private fun onTrigger(): String {
         val s = store.state.value as? AppState.Watching ?: return "not watching"
@@ -2223,13 +2229,42 @@ class QuestTubeActivity : AppSystemActivity() {
         // The top bar is up with the bar, or for the alarm's icon: a press on its icons is a click.
         val onTopBar = pointerOnTop && (topWithTransportSetting.value || sleepTimer.value.ringing)
         if (!showTransportAlone()) {
-            if (!onTopBar) transportPinned = true
+            if (!onTopBar) {
+                transportPinned = true
+                transportIdle.opened(SystemClock.elapsedRealtime())
+            }
         } else if (!pointerOnTransport && !onTopBar) {
-            transportPinned = false
-            transportPeekUntil = 0L
-            transportMenu.value = false
+            hideTriggerBars()
+        } else {
+            noteBarActivity()
         }
         return "bar alone ${showTransportAlone()}"
+    }
+
+    /** Hides the bars the trigger opened, and the player menu with them. */
+    private fun hideTriggerBars() {
+        transportPinned = false
+        transportPeekUntil = 0L
+        transportMenu.value = false
+        transportIdle.closed()
+    }
+
+    /** Issue #60: a click on the trigger-opened bars restarts the 8 s wait. */
+    private fun noteBarActivity() {
+        if (transportPinned) transportIdle.activity(SystemClock.elapsedRealtime())
+    }
+
+    /**
+     * Issue #60: while the trigger-opened bars are up, a hover on them restarts the wait; 8 s with no
+     * click and no hover hides them. Pause still shows the bar on its own.
+     */
+    private fun tickTransportIdle() {
+        if (!transportPinned) return
+        val now = SystemClock.elapsedRealtime()
+        if (pointerOnTransport || pointerOnTop) transportIdle.activity(now)
+        if (!transportIdle.expired(now)) return
+        hideTriggerBars()
+        Log.i(QuestLog.tag("Input"), "trigger bars hidden: left alone ${com.questtube.input.TransportIdle.IDLE_MS / 1000} s")
     }
 
     /**
@@ -2264,6 +2299,8 @@ class QuestTubeActivity : AppSystemActivity() {
             is PlayerIntent.SeekTo -> playback.seekTo(intent.positionMs)
             PlayerIntent.TogglePause -> playback.togglePause()
         }
+        // A, or a click on the bar, counts as activity for the trigger-opened bars (issue #60). Stick seeks do not.
+        if (intent !is PlayerIntent.Seek) noteBarActivity()
         // A seek with the menus hidden shows the transport bar for a moment, so you see where you landed.
         val s = store.state.value
         if (intent !is PlayerIntent.TogglePause && s is AppState.Watching && !s.menusVisible) {
@@ -2333,6 +2370,9 @@ class QuestTubeActivity : AppSystemActivity() {
         "state" -> describe(store.state.value)
         "b" -> { back(Intent.PressB); describe(store.state.value) }
         "trigger" -> onTrigger()
+        "bar" -> "bar pinned $transportPinned, peek ${SystemClock.elapsedRealtime() < transportPeekUntil}, " +
+            "idle ${transportIdle.remainingMs(SystemClock.elapsedRealtime())?.let { "${it} ms" } ?: "off"}, " +
+            "alone ${showTransportAlone()}"
         "list" -> "screen list at row ${screenList.firstVisibleItemIndex + 1}, pointer over ${ListFocus.hovered?.name ?: "no list"}"
         "screen" -> motion?.let { "${it.describe()}, facing off by ${"%.1f".format(it.facingErrorDegrees())}°" } ?: "no rig"
         "doctor" -> runDoctor()
