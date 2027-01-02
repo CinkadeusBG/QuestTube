@@ -345,7 +345,7 @@ Everything works from the right controller alone. On Quest controllers A and B a
 
 | Right controller | Browsing | Watching, menus hidden | Watching, menus visible |
 | --- | --- | --- | --- |
-| Point + trigger | Select. Drag to scroll a list. | Nothing | Select. Drag to scroll a list. |
+| Point + trigger | Select. Drag to scroll a list. | Show the progress bar, and the top nav if that setting is on. Pressed again away from the bars, hide them. | Select. Drag to scroll a list. |
 | Thumbstick left / right | Nothing | Back / forward 10 s. On a Short: Previous / Next | Back / forward 10 s. On a Short: Previous / Next |
 | Thumbstick forward / back | On a list: scroll it. Elsewhere: screen farther / closer. | Screen farther / closer. With Settings over the video: scroll Settings. | On a list: scroll it. Elsewhere: screen farther / closer. |
 | Hold grip on the screen, move the controller | Drag the screen left, right, up, down | Drag the screen left, right, up, down | Drag the screen left, right, up, down |
@@ -354,6 +354,8 @@ Everything works from the right controller alone. On Quest controllers A and B a
 | B | Back | Show menus | Hide menus |
 | B, with pages over the video (issue #47) | — | Back one page; from the first, the video again | Back one page; from the first, the video again |
 | Hold B | Nothing | Stop, return to browsing | Stop, return to browsing (to the page on show, if one was over the video) |
+
+**Issue #60:** the progress bar and top nav opened with the trigger, while the menus are hidden, hide again after 8 seconds with no click and no hover on those bars. A hover or a click restarts the wait. Pause still shows the bar on its own. B-opened menus stay until B hides them.
 
 A Short is any video taller than wide. On one, a push of the stick left or right skips instead of scrubbing, because Shorts are watched by skipping. One skip per push: holding the stick does not repeat it. Next goes to the playlist's next video, else the first related one, as the end of a video does. Previous goes back to the Short just before (the app keeps the trail of what was watched in one stay), else the playlist's previous, else restarts the video. After a Previous, Next comes forward along the trail before asking for anything new. The decision lives in `onSkip` in `QuestTubeActivity`; the trail is `WatchTrail`; the debug command `skip 1` or `skip -1` takes the same decision without a controller.
 
